@@ -1,3 +1,0 @@
-# Secure Boot makes the kernel lock down at integrity, and confidentiality also blocks the reads of
-# kernel memory that integrity allows, such as /proc/kcore and BPF reads. Nothing on the VM needs them.
-kargs = ["lockdown=confidentiality"]

@@ -1,3 +1,0 @@
-# Fedora's kernel continues after an oops and halts at a panic. Nothing logs in to restart the VM, so
-# an oops panics the kernel, which reboots the VM ten seconds later.
-kargs = ["oops=panic", "panic=10"]
