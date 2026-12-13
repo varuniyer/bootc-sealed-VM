@@ -1,4 +1,5 @@
-# bootc install records the image as ostree-image-signed, so updates also
-# refuse a policy.json whose default is insecureAcceptAnything.
+# bootc's composefs backend ignores this setting and records the image as unverified, so each
+# update passes policy.json's check alone, which the image proxy applies to every fetch. With bootc#2734,
+# install records ostree-image-signed and updates also refuse an insecureAcceptAnything default.
 [install]
 enforce-container-sigpolicy = true

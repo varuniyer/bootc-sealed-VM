@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# boot-configuration.sh writes the hash file.
-postgresql_experiments_password_hash_file=/run/boot-postgresql/postgresql-experiments-password-hash
-if [ -f "$postgresql_experiments_password_hash_file" ]; then
-    /opt/scripts/bootstrap.sh < "$postgresql_experiments_password_hash_file"
+# Each boot bootstraps until one bootstrap succeeds. vm-resources removes the experiments password's
+# hash from Parameter Store only once PostgreSQL accepts connections.
+if [ ! -d "$PGDATA" ]; then
+    /opt/scripts/fetch-parameter postgresql-experiments-password-hash |
+        setpriv --reuid=postgres --regid=postgres --init-groups --no-new-privs /opt/scripts/bootstrap.sh
 fi

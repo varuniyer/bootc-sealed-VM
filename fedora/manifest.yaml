@@ -1,0 +1,61 @@
+# compose.sh runs rpm-ostree compose rootfs over this manifest, which builds the fedora-base stage's
+# tree from the packages below and their dependencies. The settings follow Fedora's own bootc recipe.
+edition: "2024"
+repos:
+  - rawhide
+  - rebuilt
+recommends: false
+documentation: false
+# setup.sh builds the initramfs after the rootfs stage adds setup-root-conf.toml, which bootc's dracut
+# module embeds.
+no-initramfs: true
+# The image's /etc/machine-id stays empty, so systemd treats no boot as a first boot and applies no presets.
+machineid-compat: true
+rpmdb: target
+rpmdb-normalize: true
+opt-usrlocal: root
+ignore-removed-users:
+  - root
+ignore-removed-groups:
+  - root
+# These groups keep members that packages add, which rpm-ostree moves into /usr/lib/group otherwise.
+etc-group-members:
+  - wheel
+  - systemd-journal
+  - tss
+  - adm
+check-passwd:
+  type: none
+check-groups:
+  type: none
+remove-from-packages:
+  - [systemd, /usr/lib/systemd/system/sysinit.target.wants/systemd-firstboot.service]
+add-files:
+  - [dracut.conf, /usr/lib/dracut/dracut.conf.d/20-bootc.conf]
+postprocess-script: postprocess.sh
+# Rawhide also carries bootc, so the image's bootc comes from the bootc-rpm stage alone.
+repo-packages:
+  - repo: rebuilt
+    packages:
+      - bootc
+packages:
+  # The firmware trusts only the Secure Boot key, so the rootfs stage puts the systemd-boot binary
+  # that key signed beside the unsigned one from systemd-boot-unsigned.
+  - kernel systemd-boot-unsigned
+  - systemd systemd-udev systemd-pam dbus-broker
+  - nss-altfiles selinux-policy-targeted policycoreutils container-selinux
+  # bootc install formats the ESP and the root partition, and systemd-repart and systemd-cryptsetup
+  # make and unlock /var.
+  - util-linux e2fsprogs dosfstools cryptsetup tpm2-tss tpm2-tools
+  - NetworkManager iproute nftables chrony wireguard-tools
+  # rpm-ostree runs rpm inside the tree to write its package database.
+  - rpm
+  - bash coreutils findutils grep sed gawk diffutils tar gzip procps-ng kmod shadow-utils
+  - curl openssl ca-certificates
+  - postgresql19 postgresql19-server
+exclude-packages:
+  - kernel-debug
+  - kernel-debug-core
+  - kernel-debug-modules
+  - kernel-debug-modules-core
+  - kernel-debug-modules-extra

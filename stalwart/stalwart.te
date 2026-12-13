@@ -6,16 +6,23 @@ init_daemon_domain(stalwart_t, stalwart_exec_t)
 # service-restrictions.conf sets NoNewPrivileges, under which systemd enters a domain only with
 # nnp_transition.
 init_nnp_daemon_domain(stalwart_t)
+# stalwart-apply.sh runs as unconfined_service_t, so the recovery-mode server it starts also enters
+# stalwart_t, under the same NoNewPrivileges.
+gen_require(`
+	type unconfined_service_t;
+')
+domain_auto_transition_pattern(unconfined_service_t, stalwart_exec_t, stalwart_t)
+allow unconfined_service_t stalwart_t:process2 nnp_transition;
 
 type stalwart_etc_t;
 files_config_file(stalwart_etc_t)
 
-# /var/lib/stalwart holds the RocksDB store: mail, calendars, contacts, certificates, and settings.
+# /var/lib/stalwart holds the RocksDB store: mail, calendars, contacts, files, certificates, and settings.
 type stalwart_var_lib_t;
 files_type(stalwart_var_lib_t)
 
-# boot-configuration.sh copies the DKIM key, the Web Push key, and the relay password to
-# /run/stalwart, and stalwart_t reads files of this type.
+# boot-configuration.sh copies the DKIM key, the Web Push key, the relay password, and the deSEC
+# token to /run/stalwart.
 type stalwart_runtime_t;
 files_pid_file(stalwart_runtime_t)
 
@@ -38,12 +45,13 @@ files_read_usr_files(stalwart_t)
 miscfiles_read_generic_certs(stalwart_t)
 
 corenet_tcp_bind_generic_node(stalwart_t)
-# Inbound SMTP on 25 and submission on 587, IMAP on 143, and HTTP on 9000.
+# Stalwart binds inbound SMTP on 25, submission on 465, IMAP on 993, HTTPS on 8443, and recovery
+# mode's management API on 127.0.0.1:8008.
 corenet_tcp_bind_smtp_port(stalwart_t)
 corenet_tcp_bind_pop_port(stalwart_t)
 corenet_tcp_bind_http_port(stalwart_t)
-# Forward Email's relay listens on 465, an SMTP port. ACME, the spam filter's lookup lists, the
-# IP-to-ASN data, and Web Push deliveries reach HTTPS servers.
+# Forward Email's relay listens on 465, an SMTP port. ACME, deSEC's API, the spam filter's lookup
+# lists, the IP-to-ASN data, and Web Push deliveries reach HTTPS servers.
 corenet_tcp_connect_smtp_port(stalwart_t)
 corenet_tcp_connect_http_port(stalwart_t)
 sysnet_dns_name_resolve(stalwart_t)

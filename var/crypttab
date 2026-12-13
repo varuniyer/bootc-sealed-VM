@@ -1,2 +1,3 @@
-# The NitroTPM holds the volume's only key, so headless=true makes an unlock it refuses fail at once.
-var /dev/disk/by-partlabel/var - tpm2-device=auto,headless=true
+# systemd-cryptsetup-generator makes systemd-cryptsetup@var.service from this entry. unlock-var.sh,
+# the unit's ExecStart=, names the partition and the options.
+var /dev/disk/by-partlabel/var

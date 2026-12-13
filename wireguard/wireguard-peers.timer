@@ -1,0 +1,11 @@
+[Unit]
+Description=Apply the WireGuard peers every minute, so a job leaves wg0 within a minute of leaving its project's view
+
+[Timer]
+# wg0 holds no key and no peers until the first sync, so the first runs at boot.
+OnActiveSec=0
+OnCalendar=minutely
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

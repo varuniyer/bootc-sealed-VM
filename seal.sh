@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Runs in the sealing-tools image without a network, on the directory that build-and-publish.sh
+# This script runs in the sealing-tools image without a network, on the directory that build-and-publish.sh
 # mounts at /sealed. The Secure Boot and PCR keys stay in KMS, so each step here stops where a
 # signature is due, and build-and-publish.sh has KMS make it before the next step.
 sealed=/sealed
@@ -15,7 +15,7 @@ create_pesign_database() {
     certutil -A -d /tmp/nss -n secureboot -t ,,P -i $sealed/secureboot.crt
 }
 
-# Writes the attributes that the signature on each EFI binary in the directory $1 covers.
+# export_attributes writes the attributes that the signature on each EFI binary in the directory $1 covers.
 export_attributes() {
     local binary
     create_pesign_database
@@ -24,12 +24,12 @@ export_attributes() {
     done
 }
 
-# Builds the flattened image's UKI into the directory $1. The image is mounted at /target, and
+# build_uki builds the flattened image's UKI into the directory $1. The image is mounted at /target, and
 # split-kernel-and-rootfs left its kernel in /kernel.
 build_uki() {
     local kernel_version
     kernel_version=$(ls /target/kernel)
-    bootc container ukify --rootfs /target --kernel-dir "/target/kernel/$kernel_version" -- --output "$1/$kernel_version.efi" --pcr-banks sha256 "${@:2}"
+    bootc container ukify --rootfs /target --kernel-dir "/target/kernel/$kernel_version" -- --output "$1/$kernel_version.efi" "${@:2}"
 }
 
 case $1 in
@@ -38,12 +38,12 @@ case $1 in
         cp /usr/lib/systemd/boot/efi/systemd-boot*.efi $systemd_boot
         export_attributes $systemd_boot
         ;;
-    # RHEL's crypto policy rejects SHA-1 signatures, so the PCR 11 policy covers the SHA-256 bank
+    # Fedora's crypto policy rejects SHA-1 signatures, so the PCR 11 policy covers the SHA-256 bank
     # alone. The signature covers PCR 11 only through leave-initrd. fstab's /var mount orders the
     # unlock before sysinit.target, after which systemd-pcrphase-sysinit extends PCR 11.
     uki-policy)
         openssl genrsa -out /tmp/policy.key 2048
-        build_uki /tmp --pcr-private-key /tmp/policy.key --pcr-public-key $sealed/pcr.pub.pem --phases=enter-initrd:leave-initrd
+        build_uki /tmp --pcr-banks sha256 --pcr-private-key /tmp/policy.key --pcr-public-key $sealed/pcr.pub.pem --phases=enter-initrd:leave-initrd
         objcopy -O binary --only-section=.pcrsig /tmp/*.efi $sealed/pcr-policy.json
         ;;
     # The UKI's signature covers the embedded kernel, which systemd-stub starts without verifying it
@@ -61,6 +61,9 @@ case $1 in
         mkdir "$sealed/$2/signed"
         for binary in "$sealed/$2"/*.efi; do
             pesign --certdir /tmp/nss -c secureboot -d sha256 -i "$binary" -I "$binary.sattrs" -R "$binary.sig" -o "$sealed/$2/signed/${binary##*/}${3-}"
+            # The firmware accepts a binary only under this certificate, so a signature that fails
+            # under it stops the build before the image is pushed.
+            sbverify --cert $sealed/secureboot.crt "$sealed/$2/signed/${binary##*/}${3-}"
         done
         ;;
 esac

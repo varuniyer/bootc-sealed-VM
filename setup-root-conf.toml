@@ -2,6 +2,6 @@
 [etc]
 mount = "transient"
 
-# /var stays the image's empty directory, which fstab mounts the encrypted partition over.
+# /var stays the composefs image's own /var, which fstab mounts the encrypted partition over.
 [var]
 mount = "none"

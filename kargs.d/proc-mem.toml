@@ -1,0 +1,3 @@
+# Fedora's kernel builds PROC_MEM_ALWAYS_FORCE, which lets a writer of /proc/<pid>/mem change read-only
+# pages. With ptrace, only a process that traces the target may.
+kargs = ["proc_mem.force_override=ptrace"]

@@ -1,0 +1,2 @@
+# Fedora's kernel builds debugfs in and mounts it on request. Nothing on the VM reads it.
+kargs = ["debugfs=off"]

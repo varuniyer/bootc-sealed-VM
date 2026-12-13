@@ -14,7 +14,7 @@ files_config_file(caddy_etc_t)
 type caddy_var_lib_t;
 files_type(caddy_var_lib_t)
 
-# boot-configuration.sh renders caddy.service's environment and the MTA-STS policy under /run/caddy.
+# boot-configuration.sh writes caddy.service's environment and the MTA-STS policy under /run/caddy.
 type caddy_runtime_t;
 files_pid_file(caddy_runtime_t)
 
@@ -40,8 +40,7 @@ miscfiles_read_generic_certs(caddy_t)
 # ports 80 and 443 against caddy_t.
 corenet_tcp_bind_generic_node(caddy_t)
 corenet_tcp_bind_http_port(caddy_t)
-# ACME and OCSP reach their servers on 80 and 443, and the Caddyfile's reverse_proxy reaches Stalwart's
-# HTTP listener on 127.0.0.1:9000, which http_port_t also covers.
+# ACME reaches Let's Encrypt on 443.
 corenet_tcp_connect_http_port(caddy_t)
 sysnet_dns_name_resolve(caddy_t)
 

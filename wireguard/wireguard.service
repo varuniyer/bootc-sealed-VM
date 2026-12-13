@@ -1,0 +1,15 @@
+[Unit]
+Description=WireGuard interface wg0 at the VM's tunnel address
+# nftables.conf filters what a peer reaches through wg0.
+Requires=nftables.service
+After=systemd-modules-load.service nftables.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/scripts/wireguard-up.sh
+RemainAfterExit=yes
+
+RestrictAddressFamilies=AF_NETLINK
+
+[Install]
+WantedBy=multi-user.target

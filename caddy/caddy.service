@@ -1,7 +1,8 @@
 [Unit]
 Description=Caddy web server
-Requires=boot-configuration.service caddy.socket
-After=network-online.target boot-configuration.service caddy.socket
+# Caddy may connect to port 80 at any address, and nftables.conf keeps its user from IMDS.
+Requires=boot-configuration.service caddy.socket nftables.service
+After=network-online.target boot-configuration.service caddy.socket nftables.service
 Wants=network-online.target
 
 [Service]
@@ -9,7 +10,7 @@ Type=notify
 User=caddy
 Environment=XDG_DATA_HOME=/var/lib
 EnvironmentFile=/run/caddy/environment
-ExecStart=/usr/bin/caddy run --environ --config /etc/caddy/Caddyfile
+ExecStart=/usr/libexec/caddy run --environ --config /etc/caddy/Caddyfile
 TimeoutStopSec=5s
 LimitNOFILE=1048576
 

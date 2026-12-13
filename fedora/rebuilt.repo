@@ -1,0 +1,9 @@
+# The postgresql-rpm, bootc-rpm, and fedora-rpms stages rebuilt these packages from sources whose
+# signature or attestation the build checked, so the packages carry no signature of their own. The
+# priority makes rpm-ostree take a rebuilt package over Rawhide's package of the same version.
+[rebuilt]
+name=Packages rebuilt from checked sources
+baseurl=file:///rebuilt-rpms
+enabled=1
+gpgcheck=0
+priority=1

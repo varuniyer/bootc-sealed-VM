@@ -1,0 +1,4 @@
+# systemd-gpt-auto-generator uses the partitions it finds by type on the disk that holds the root
+# partition. The VM takes only the root partition and the ESP that way, and fstab mounts /var, so the
+# policy has the generator ignore every other partition, and systemd.swap=0 keeps it from adding swap.
+kargs = ["systemd.swap=0", "systemd.image_policy=root=unprotected+absent:esp=unprotected+absent:=unused+absent"]

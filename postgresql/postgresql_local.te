@@ -1,9 +1,11 @@
 policy_module(postgresql_local, 1.0.0)
 
 gen_require(`
-	type postgresql_t;
+	type unconfined_service_t, postgresql_t, postgresql_exec_t;
 ')
 
-# RHEL's policy lets systemd enter postgresql_t only without NoNewPrivileges, which
-# service-restrictions.conf sets.
-init_nnp_daemon_domain(postgresql_t)
+# bootstrap.sh runs as unconfined_service_t, so its initdb and pg_ctl, and the server pg_ctl starts,
+# enter postgresql_t as postgresql.service's server does. service-restrictions.conf sets
+# NoNewPrivileges, under which a domain change on exec takes nnp_transition.
+domain_auto_transition_pattern(unconfined_service_t, postgresql_exec_t, postgresql_t)
+allow unconfined_service_t postgresql_t:process2 nnp_transition;

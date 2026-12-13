@@ -1,0 +1,18 @@
+# The metalink comes from Fedora's own servers and names the expected repository metadata, so a
+# mirror cannot serve older metadata. dnf and rpm-ostree check every package against the release's
+# key, which fedora-gpg-keys installs.
+[rawhide]
+name=Fedora Rawhide
+metalink=https://mirrors.fedoraproject.org/metalink?repo=rawhide&arch=$basearch
+enabled=1
+gpgcheck=1
+gpgkey=file:///usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-$releasever-primary
+
+# The fedora-source-rpms stage downloads the source RPMs that the fedora-rpms stage rebuilds from this
+# repository, and checks each against the release's key with rpmkeys.
+[rawhide-source]
+name=Fedora Rawhide source packages
+metalink=https://mirrors.fedoraproject.org/metalink?repo=rawhide-source&arch=source
+enabled=0
+gpgcheck=1
+gpgkey=file:///usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-$releasever-primary

@@ -1,7 +1,8 @@
 [Unit]
-Description=Stalwart mail, calendar, and contacts server
-Requires=boot-configuration.service stalwart-apply.service
-After=boot-configuration.service stalwart-apply.service network-online.target
+Description=Stalwart mail, calendar, contacts, and file server
+# The listeners for WireGuard peers bind wg0's address, and nftables.conf keeps Stalwart's user from IMDS.
+Requires=boot-configuration.service stalwart-apply.service wireguard.service nftables.service
+After=boot-configuration.service stalwart-apply.service wireguard.service nftables.service network-online.target
 Wants=network-online.target
 
 [Service]

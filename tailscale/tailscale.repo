@@ -1,9 +1,0 @@
-[tailscale-stable]
-name=Tailscale stable
-baseurl=https://pkgs.tailscale.com/stable/rhel/10/$basearch
-enabled=1
-type=rpm
-repo_gpgcheck=1
-gpgcheck=1
-# The image contains the key, so Tailscale's repository server cannot substitute its own.
-gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-tailscale

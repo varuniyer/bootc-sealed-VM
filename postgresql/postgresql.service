@@ -1,17 +1,25 @@
 [Unit]
 Description=PostgreSQL database server
-Requires=boot-postgresql.service
-After=network.target boot-postgresql.service
+# The server listens on wg0's address, and nftables.conf filters the peers' connections to it.
+Requires=boot-postgresql.service wireguard.service nftables.service
+After=network.target boot-postgresql.service wireguard.service nftables.service
 
 [Service]
 Type=notify
-ExecStart=/usr/pgsql-17/bin/postgres -c config_file=/etc/postgresql/postgresql.conf
+User=postgres
+ReadWritePaths=/var/lib/pgsql /run/postgresql
+NoExecPaths=/run/postgresql
+ExecStart=/usr/pgsql-19/bin/postgres -c config_file=/etc/postgresql/postgresql.conf
 KillMode=mixed
 KillSignal=SIGINT
 TimeoutStartSec=infinity
 TimeoutStopSec=120
+# When memory runs out, the kernel kills a backend instead of the postmaster, which then ends every
+# connection, recovers, and accepts connections again. Each backend sets its own score back to 0.
+OOMScoreAdjust=-1000
+Environment=PG_OOM_ADJUST_FILE=/proc/self/oom_score_adj PG_OOM_ADJUST_VALUE=0
 
-IPAddressAllow=localhost
+IPAddressAllow=10.0.0.0/8
 
 [Install]
 WantedBy=multi-user.target

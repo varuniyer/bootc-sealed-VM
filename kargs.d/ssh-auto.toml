@@ -1,0 +1,2 @@
+# systemd's ssh generator makes a vsock and a local SSH socket on its own. Nothing logs in to the VM.
+kargs = ["systemd.ssh_auto=no"]

@@ -1,0 +1,2 @@
+# The console's kernel messages reach every reader of get-console-output, so a pointer in one prints as a hash.
+kargs = ["hash_pointers=always"]

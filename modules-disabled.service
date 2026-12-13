@@ -1,8 +1,9 @@
 [Unit]
 Description=Stop the kernel from loading further modules
-# By multi-user.target every service has started and loaded the modules it uses. After this unit the
-# kernel refuses every module, a signed one included, until the next boot.
-After=multi-user.target
+# systemd-modules-load.service loads the modules-load.d modules, nftables.service's ruleset loads the
+# nf_tables modules, and the units that unlock and mount /var load theirs before local-fs.target.
+# After this unit the kernel refuses every module, a signed one included, until the next boot.
+After=systemd-modules-load.service nftables.service local-fs.target
 
 [Service]
 Type=oneshot

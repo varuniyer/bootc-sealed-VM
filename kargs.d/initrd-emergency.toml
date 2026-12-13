@@ -1,0 +1,3 @@
+# dracut starts a shell on the console when the initramfs fails. Nothing logs in to use one, so a
+# failure in the initramfs reboots the VM.
+kargs = ["rd.shell=0", "rd.emergency=reboot"]

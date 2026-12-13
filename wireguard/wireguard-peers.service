@@ -1,0 +1,20 @@
+[Unit]
+Description=WireGuard peers from Parameter Store and each project's wireguard_peers view
+# The sync admits the peers, and nftables.conf filters what each one reaches.
+Requires=boot-configuration.service wireguard.service nftables.service
+After=boot-configuration.service wireguard.service nftables.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/usr/lib/systemd/wireguard-port.env
+Environment=PATH=/usr/pgsql-19/bin:/usr/bin
+ExecStart=/opt/scripts/wireguard-peers
+# The timer starts no sync while one still runs, so a sync that lasts 45 seconds stops.
+TimeoutStartSec=45
+ReadWritePaths=/run/wireguard
+NoExecPaths=/run/wireguard
+
+RestrictAddressFamilies=AF_NETLINK
+# The sync reaches IMDS and Parameter Store through the fetch-parameter command. Peers' packets
+# pass wg0's socket whatever this filter says.
+IPAddressAllow=any

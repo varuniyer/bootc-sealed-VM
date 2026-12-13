@@ -1,9 +1,8 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
-  The AWS resources that remain when the VM is deleted. provision.sh deploys this as the bootc stack
-  and creates the VM and its parameters itself, entitlement.sh creates the build's secrets, and
-  create-codecommit-repositories.sh creates this repository's and the website's CodeCommit
-  repositories.
+  This template defines the deployment's AWS resources, apart from the VM and those that
+  build-and-publish.sh and the vm-resources commands create outside the stack. vm-resources
+  provision and apply-settings deploy it as the bootc stack.
 
 Parameters:
   Repository:
@@ -16,9 +15,7 @@ Parameters:
     Type: String
   ImageKey:
     Type: String
-  RedhatCredentialsSecret:
-    Type: String
-  EntitlementCertificateSecret:
+  RpmCacheKey:
     Type: String
   BuildParameterPath:
     Type: String
@@ -27,6 +24,8 @@ Parameters:
   BuildInstanceType:
     Type: String
   BuildInstanceName:
+    Type: String
+  VmAmiName:
     Type: String
   BuildLog:
     Type: String
@@ -38,8 +37,9 @@ Parameters:
     Type: Number
 
 Resources:
-  # Each build replaces the latest tag, which leaves the last image untagged, and adds a signature
-  # tagged sha256-<digest>.sig.
+  # Each build pushes its image under the candidate tag, moves the latest tag once the registry holds the
+  # image's signature, tagged sha256-<digest>.sig, and then removes every other signature tag. The move
+  # leaves the previous image untagged.
   ImageRepository:
     Type: AWS::ECR::Repository
     Properties:
@@ -48,8 +48,7 @@ Resources:
       LifecyclePolicy:
         LifecyclePolicyText: |
           {"rules": [
-            {"rulePriority": 1, "selection": {"tagStatus": "untagged", "countType": "sinceImagePushed", "countUnit": "days", "countNumber": 1}, "action": {"type": "expire"}},
-            {"rulePriority": 2, "selection": {"tagStatus": "tagged", "tagPrefixList": ["sha256-"], "countType": "imageCountMoreThan", "countNumber": 2}, "action": {"type": "expire"}}
+            {"rulePriority": 1, "selection": {"tagStatus": "untagged", "countType": "sinceImagePushed", "countUnit": "days", "countNumber": 1}, "action": {"type": "expire"}}
           ]}
 
   BuildLogBucket:
@@ -61,6 +60,53 @@ Resources:
         BlockPublicPolicy: true
         IgnorePublicAcls: true
         RestrictPublicBuckets: true
+
+  # build-and-publish.sh keeps each rebuilt Fedora package's binary packages here, under the SHA-256 of
+  # its source RPM and a digest of the files that shape its build, with the RPM cache key's signature in
+  # the object's metadata. An entry whose package Rawhide still carries costs one rebuild once it expires.
+  BuildRpmBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub bootc-build-rpms-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire
+            Status: Enabled
+            ExpirationInDays: 180
+  # A write without If-None-Match, which only creates a new key, is refused to every principal, so no
+  # build replaces an entry that an earlier build wrote. S3 authorizes CopyObject and every multipart
+  # upload as s3:PutObject without the header, so the policy refuses them too.
+  BuildRpmBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BuildRpmBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action: s3:PutObject
+            Resource: !Sub ${BuildRpmBucket.Arn}/*
+            Condition:
+              'Null':
+                s3:if-none-match: 'true'
+          # The bucket refuses each write and delete of an entry to every principal but the build
+          # instances' role, whatever an IAM policy grants, so vm-resources deprovision deletes this
+          # policy before it empties the bucket.
+          - Effect: Deny
+            Principal: '*'
+            Action:
+              - s3:PutObject
+              - s3:DeleteObject
+            Resource: !Sub ${BuildRpmBucket.Arn}/*
+            Condition:
+              ArnNotEquals:
+                aws:PrincipalArn: !GetAtt BuildRole.Arn
 
   BuildRole:
     Type: AWS::IAM::Role
@@ -88,6 +134,7 @@ Resources:
                 Resource: '*'
               - Effect: Allow
                 Action:
+                  - ecr:ListImages
                   - ecr:BatchCheckLayerAvailability
                   - ecr:BatchGetImage
                   - ecr:GetDownloadUrlForLayer
@@ -95,12 +142,12 @@ Resources:
                   - ecr:UploadLayerPart
                   - ecr:CompleteLayerUpload
                   - ecr:PutImage
+                  - ecr:BatchDeleteImage
                 Resource: !GetAtt ImageRepository.Arn
-              # provision.sh creates the three signing keys, and a key rotation moves an alias to a new key.
+              # vm-resources provision creates the four signing keys, and a provision after deprovision
+              # moves each alias to a new key.
               - Effect: Allow
-                Action:
-                  - kms:Sign
-                  - kms:GetPublicKey
+                Action: kms:Sign
                 Resource: !Sub arn:aws:kms:${AWS::Region}:${AWS::AccountId}:key/*
                 Condition:
                   ForAnyValue:StringEquals:
@@ -108,32 +155,85 @@ Resources:
                       - !Ref SecurebootKey
                       - !Ref PcrKey
                       - !Ref ImageKey
+                      - !Ref RpmCacheKey
+              # ukify embeds the PCR key's public half in the UKI, the image carries the image key's,
+              # and the build checks the signature of each entry in the RPM bucket against the RPM cache
+              # key's.
               - Effect: Allow
-                Action: secretsmanager:GetSecretValue
-                Resource:
-                  - !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${RedhatCredentialsSecret}-??????
-                  - !Sub arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${EntitlementCertificateSecret}-??????
+                Action: kms:GetPublicKey
+                Resource: !Sub arn:aws:kms:${AWS::Region}:${AWS::AccountId}:key/*
+                Condition:
+                  ForAnyValue:StringEquals:
+                    kms:ResourceAliases:
+                      - !Ref PcrKey
+                      - !Ref ImageKey
+                      - !Ref RpmCacheKey
               - Effect: Allow
                 Action: ssm:GetParameter
                 Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BuildParameterPath}*
               - Effect: Allow
                 Action: s3:PutObject
                 Resource: !Sub ${BuildLogBucket.Arn}/${BuildLog}
-              # tailscale/apply-policy.sh exchanges this token for a Tailscale API token.
               - Effect: Allow
-                Action: sts:GetWebIdentityToken
-                Resource: '*'
+                Action: s3:ListBucket
+                Resource: !GetAtt BuildRpmBucket.Arn
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
+                Resource: !Sub ${BuildRpmBucket.Arn}/*
               - Effect: Allow
                 Action:
                   - ec2:DescribeInstances
                   - ec2:DescribeVolumes
                   - ec2:DescribeImages
                   - ec2:DescribeSnapshots
-                  - ec2:CreateSnapshot
-                  - ec2:DeleteSnapshot
-                  - ec2:RegisterImage
-                  - ec2:DeregisterImage
                 Resource: '*'
+              # The launch template tags a build instance's volumes with the instance's name, and
+              # build-and-publish.sh tags the snapshot and the AMI it creates with the VM AMI's name. A
+              # build snapshots only such a volume, and registers and deletes only what has that name.
+              - Effect: Allow
+                Action: ec2:CreateSnapshot
+                Resource: !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:volume/*
+                Condition:
+                  StringEquals:
+                    ec2:ResourceTag/Name: !Ref BuildInstanceName
+              - Effect: Allow
+                Action: ec2:CreateSnapshot
+                Resource: !Sub arn:aws:ec2:${AWS::Region}::snapshot/*
+                Condition:
+                  StringEquals:
+                    aws:RequestTag/Name: !Ref VmAmiName
+              - Effect: Allow
+                Action: ec2:RegisterImage
+                Resource: !Sub arn:aws:ec2:${AWS::Region}::image/*
+                Condition:
+                  StringEquals:
+                    aws:RequestTag/Name: !Ref VmAmiName
+              - Effect: Allow
+                Action:
+                  - ec2:RegisterImage
+                  - ec2:DeleteSnapshot
+                Resource: !Sub arn:aws:ec2:${AWS::Region}::snapshot/*
+                Condition:
+                  StringEquals:
+                    ec2:ResourceTag/Name: !Ref VmAmiName
+              - Effect: Allow
+                Action: ec2:DeregisterImage
+                Resource: !Sub arn:aws:ec2:${AWS::Region}::image/*
+                Condition:
+                  StringEquals:
+                    ec2:ResourceTag/Name: !Ref VmAmiName
+              - Effect: Allow
+                Action: ec2:CreateTags
+                Resource:
+                  - !Sub arn:aws:ec2:${AWS::Region}::snapshot/*
+                  - !Sub arn:aws:ec2:${AWS::Region}::image/*
+                Condition:
+                  StringEquals:
+                    ec2:CreateAction:
+                      - CreateSnapshot
+                      - RegisterImage
               - Effect: Allow
                 Action: ec2:TerminateInstances
                 Resource: '*'
@@ -148,7 +248,7 @@ Resources:
         - !Ref BuildRole
 
   # Nothing connects to a build instance, and every service the build calls answers on 80 or 443.
-  # Security groups do not filter DNS to the VPC's resolver or IMDS.
+  # Security groups pass DNS queries to the VPC's resolver, and requests to IMDS, without a rule.
   BuildSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
@@ -163,9 +263,9 @@ Resources:
           FromPort: 443
           ToPort: 443
           CidrIp: 0.0.0.0/0
-  # Each build runs on its own instance, which Fedora's cloud image boots with podman's needs met: a
-  # current kernel and cgroups v2. A hop limit of 1 keeps the role's credentials from the build's
-  # containers. provision.sh records the AMI to boot under the build-instance-ami-id parameter.
+  # Each build runs on its own instance, whose Fedora cloud image has the cgroups v2 that Podman 6 and
+  # bootc's composefs install need. A hop limit of 1 keeps the role's credentials from the build's
+  # containers. vm-resources records the AMI to boot under the build-instance-ami-id parameter.
   BuildLaunchTemplate:
     Type: AWS::EC2::LaunchTemplate
     Properties:
@@ -196,6 +296,10 @@ Resources:
             Tags:
               - Key: Name
                 Value: !Ref BuildInstanceName
+          - ResourceType: volume
+            Tags:
+              - Key: Name
+                Value: !Ref BuildInstanceName
         UserData:
           Fn::Base64: !Sub |
             #!/usr/bin/env bash
@@ -208,7 +312,7 @@ Resources:
                 git config --global credential.helper '!aws codecommit credential-helper $@' && git config --global credential.UseHttpPath true &&
                 git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/bootc-sealed-vm &&
                 git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${WebsiteRepository} /root/website &&
-                cd /root/bootc-sealed-vm && bash build-and-publish.sh
+                cd /root/bootc-sealed-vm && RPM_BUCKET=${BuildRpmBucket} bash build-and-publish.sh
                 echo "The build exited with status $?."
             } > /root/build.log 2>&1
             aws s3 cp --quiet /root/build.log "s3://${BuildLogBucket}/${BuildLog}"
@@ -236,6 +340,14 @@ Resources:
                 Condition:
                   ArnEquals:
                     ec2:LaunchTemplate: !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:launch-template/${BuildLaunchTemplate}
+              # Fedora's account owns the AMI that vm-resources records under build-instance-ami-id, so
+              # a launch fails while the parameter names another account's AMI.
+              - Effect: Deny
+                Action: ec2:RunInstances
+                Resource: !Sub arn:aws:ec2:${AWS::Region}::image/*
+                Condition:
+                  StringNotEquals:
+                    ec2:Owner: '125523088429'
               - Effect: Allow
                 Action: ec2:CreateTags
                 Resource: '*'
@@ -248,8 +360,9 @@ Resources:
               - Effect: Allow
                 Action: ssm:GetParameters
                 Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BuildParameterPath}build-instance-ami-id
-  # One execution starts one build instance. The daily rule, the push rule, and provision.sh all
-  # start builds through this state machine.
+  # One execution starts one build instance. The daily rule, the push rule, and vm-resources
+  # provision all start builds through this state machine. RunInstances takes a launch template's
+  # default version unless the request names one, so each launch names the latest.
   BuildStateMachine:
     Type: AWS::StepFunctions::StateMachine
     Properties:
@@ -264,6 +377,7 @@ Resources:
             Parameters:
               LaunchTemplate:
                 LaunchTemplateId: !Ref BuildLaunchTemplate
+                Version: !GetAtt BuildLaunchTemplate.LatestVersionNumber
               MinCount: 1
               MaxCount: 1
             End: true
@@ -287,8 +401,8 @@ Resources:
               - Effect: Allow
                 Action: states:StartExecution
                 Resource: !Ref BuildStateMachine
-  # The daily build includes the latest package updates. It starts at half past the hour, so the
-  # image is published before the VM's fetch at the top of the next
+  # The daily build includes the latest package updates. It starts at half past the hour, so it
+  # publishes the image before the VM's fetch at the top of the next
   # (bootc-fetch-apply-updates-hourly.conf).
   DailyBuild:
     Type: AWS::Events::Rule
@@ -366,7 +480,7 @@ Resources:
     Type: AWS::EC2::SecurityGroup
     Properties:
       GroupName: bootc-vm
-      GroupDescription: Web, SMTP, and direct WireGuard paths from Tailscale peers
+      GroupDescription: Web, SMTP, and WireGuard
       SecurityGroupIngress:
         - IpProtocol: tcp
           FromPort: 80
@@ -390,8 +504,8 @@ Resources:
     Type: AWS::EC2::PlacementGroup
     Properties:
       Strategy: precision-time
-  # The network interface remains after the VM is deleted and holds the address that
-  # reserve-address.sh allocates, so a new VM has the address from its first packet.
+  # The stack associates the address that vm-resources reserve-address allocates with this interface
+  # before vm-resources provision creates the VM, so the VM has the address from its first packet.
   VmInterface:
     Type: AWS::EC2::NetworkInterface
     Properties:
@@ -408,8 +522,6 @@ Resources:
       NetworkInterfaceId: !Ref VmInterface
 
 Outputs:
-  BuildRoleArn:
-    Value: !GetAtt BuildRole.Arn
   BuildStateMachineArn:
     Value: !Ref BuildStateMachine
   VmInterface:
