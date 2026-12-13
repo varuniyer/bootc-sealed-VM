@@ -8,7 +8,7 @@ I want the running VM to hold only what a signed build put there. Four choices f
 
 The VM's OS is a container image that `Containerfile` and `setup.sh` define, Podman builds, and each build signs and publishes. It is Fedora, composed from Fedora's signed packages, with systemd units and shell scripts.
 
-bootc makes that image the VM's root. It fetches each update from the registry, stages it, and boots it (see [Automatic Updates](architecture.md)). Its composefs backend lets the unified kernel image (UKI) carry the digest of the root tree. The build fixes that digest when it runs, so the root the VM boots is the root the build signed.
+bootc makes that image the VM's root. It fetches each update from the registry, stages it, and boots it (see [Automatic Updates](architecture.md)). Its composefs backend gives the root tree one digest, which the boot chain can pin (see [A sealed boot chain](#a-sealed-boot-chain)).
 
 ### Signed sources
 
@@ -20,11 +20,13 @@ Fedora publishes its bootc base images unsigned ([releng#10624](https://forge.fe
 
 ### A sealed boot chain
 
-Signed sources cover what enters the build. The seal covers what the VM runs: the firmware boots only the signed image, and `/var` unlocks only for it. The closest comparison is Fedora CoreOS.
+Signed sources cover what enters the build. The seal covers what the VM runs: the firmware boots only the signed image, and `/var` unlocks only for it.
+
+Each build makes a unified kernel image (UKI) that holds the kernel, the initramfs, and a command line naming the composefs digest of the root. The build fixes that digest when it runs. The VM AMI carries the deployment's Secure Boot certificate, so the firmware boots only a UKI signed with the matching key (see [OS Integrity](hardening.md#boot-chain-and-disk)). The NitroTPM releases `/var`'s key only under a policy that a PCR key signed for the UKI (see [Disk Encryption](hardening.md#boot-chain-and-disk)). The closest comparison is Fedora CoreOS.
 
 Fedora CoreOS signs its packages and OS updates, and its boot chain verifies up to the kernel. On GCE it boots through a shim that Microsoft's UEFI CA signs, which the firmware's default keys trust ([fedora-coreos-tracker#346](https://github.com/coreos/fedora-coreos-tracker/issues/346)). GRUB then loads the initramfs from `/boot` outside any signature ([Unified Kernel Support](https://fedoraproject.org/wiki/Changes/Unified_Kernel_Support_Phase_1)), and the boot checks no digest of its composefs root ([Composefs](https://docs.fedoraproject.org/en-US/fedora-coreos/composefs/)). Its TPM2 encryption of the root binds to no PCR by default and to PCR 7 at most, because the kernel command line changes with every update ([Storage](https://docs.fedoraproject.org/en-US/fedora-coreos/storage/)). Someone holding the disk can therefore change the initramfs, and the TPM still unlocks the root.
 
-Here the firmware trusts only the deployment's Secure Boot certificate, the signed UKI covers the initramfs and the command line that pins the root's digest, and `/var` unlocks only under a UKI the PCR key signed. The comparison holds because the image's bootc enforces that digest (see [Digest Enforcement](hardening.md#boot-chain-and-disk)). Fedora CoreOS plans the same sealed images ([fedora-coreos-tracker#1719](https://github.com/coreos/fedora-coreos-tracker/issues/1719)).
+The seal closes each of these gaps: the firmware's keys, the initramfs, the root's digest, and the PCR binding. The comparison holds because the image's bootc enforces that digest (see [Digest Enforcement](hardening.md#boot-chain-and-disk)). Fedora CoreOS plans the same sealed images ([fedora-coreos-tracker#1719](https://github.com/coreos/fedora-coreos-tracker/issues/1719)).
 
 ### Operation without a login
 
