@@ -522,6 +522,10 @@ Resources:
       NetworkInterfaceId: !Ref VmInterface
 
 Outputs:
+  BuildLogBucket:
+    Value: !Ref BuildLogBucket
+  BuildRpmBucket:
+    Value: !Ref BuildRpmBucket
   BuildStateMachineArn:
     Value: !Ref BuildStateMachine
   VmInterface:

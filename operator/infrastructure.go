@@ -99,8 +99,4 @@ func fixedStackParameters(s settings.Settings) []fixedStackParameter {
 	}
 }
 
-// buildLogBucket names the bucket that holds the build's log, which infrastructure.yaml names after
-// the account.
-func buildLogBucket(accountID string) string {
-	return "bootc-build-logs-" + accountID
-}
+const buildLogBucketOutput = "BuildLogBucket"

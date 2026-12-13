@@ -238,7 +238,11 @@ func (env environment) provision() (failure string) {
 		}
 		building := len(buildInstances) > 0 || vmAMI.State == "pending"
 		if seen && !building && vmAMI.State != "available" {
-			return "the build ended without an available VM AMI. Read its log in s3://" + buildLogBucket(accountID) + "/" + s.BuildLog
+			logBucket, failure := stack.FetchOutputValue(buildLogBucketOutput)
+			if failure != "" {
+				return failure
+			}
+			return "the build ended without an available VM AMI. Read its log in s3://" + logBucket + "/" + s.BuildLog
 		}
 		seen = seen || building
 	}

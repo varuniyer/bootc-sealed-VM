@@ -178,32 +178,40 @@ func (env environment) deprovision() (failure string) {
 	// CloudFormation deletes only an empty bucket. The stack's ECR repository sets EmptyOnDelete. The
 	// RPM bucket's policy lets the build instances' role alone delete an entry, so the policy goes
 	// before the entries.
-	accountID, failure := machine.AccountID()
+	described, stackListed, failure := machine.DescribeStack(stack.Name)
 	if failure != "" {
 		return failure
 	}
-	rpmBucket := "bootc-build-rpms-" + accountID
-	failure = machine.DeleteBucketPolicy(rpmBucket)
-	if failure != "" {
-		return failure
-	}
-	for _, bucket := range []string{buildLogBucket(accountID), rpmBucket} {
-		continuation := ""
-		for {
-			keys, next, bucketFound, failure := machine.ListObjects(bucket, continuation)
-			if failure != "" {
-				return failure
-			}
-			if len(keys) > 0 {
-				failure = machine.DeleteObjects(bucket, keys)
+	if stackListed {
+		for _, output := range described.Outputs {
+			switch output.Key {
+			case "BuildRpmBucket":
+				failure = machine.DeleteBucketPolicy(output.Value)
 				if failure != "" {
 					return failure
 				}
+			case buildLogBucketOutput:
+			default:
+				continue
 			}
-			if !bucketFound || next == "" {
-				break
+			bucket := output.Value
+			continuation := ""
+			for {
+				keys, next, bucketFound, failure := machine.ListObjects(bucket, continuation)
+				if failure != "" {
+					return failure
+				}
+				if len(keys) > 0 {
+					failure = machine.DeleteObjects(bucket, keys)
+					if failure != "" {
+						return failure
+					}
+				}
+				if !bucketFound || next == "" {
+					break
+				}
+				continuation = next
 			}
-			continuation = next
 		}
 	}
 	machine.Log("deprovision is deleting the stack and waiting until CloudFormation finishes.")
