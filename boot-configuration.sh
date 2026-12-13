@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-fetch_parameter=/opt/scripts/fetch-parameter
+script_utils=/opt/scripts/script-utils
 # An empty key lists the VM's Parameter Store keys.
-keys=$($fetch_parameter '')
+keys=$($script_utils fetch-parameter '')
 # The vm-resources commands remove pending-secrets from Parameter Store once a boot has stored it, so
 # each boot stores the pending secrets and reads them from the secret store. A key that
 # pending-secrets lacks keeps its stored value, and the sync keeps the stored values after a reboot.
 if grep -qx pending-secrets <<< "$keys"; then
-    $fetch_parameter pending-secrets | /opt/scripts/store-pending-secrets "$STATE_DIRECTORY"
+    $script_utils fetch-parameter pending-secrets | $script_utils store-pending-secrets "$STATE_DIRECTORY"
     sync -f "$STATE_DIRECTORY"
 fi
 
@@ -16,7 +16,7 @@ fi
 # the whole value of the type $2. systemd, Caddy, openssl, and mail senders parse the files these
 # values reach.
 fetch_matching_parameter() {
-    $fetch_parameter "$1" | /opt/scripts/matching-value "$2" "$1"
+    $script_utils fetch-parameter "$1" | $script_utils matching-value "$2" "$1"
 }
 
 # caddy.service loads this file with EnvironmentFile=, and Caddy fills the Caddyfile's {$VAR}
@@ -37,21 +37,21 @@ printf '%s\n' "$mta_sts_policy" > /run/caddy/mta-sts/.well-known/mta-sts.txt
 
 # stalwart-apply.sh applies the plan rendered here, and Stalwart reads its DKIM and Web Push keys,
 # its relay password, and its deSEC token from the files the plan names.
-mail_user=$($fetch_parameter mail-user)
-dkim_selector=$($fetch_parameter dkim-selector)
+mail_user=$($script_utils fetch-parameter mail-user)
+dkim_selector=$($script_utils fetch-parameter dkim-selector)
 tunnel_name=$(fetch_matching_parameter tunnel-name hostname)
-/opt/scripts/stalwart-plan "$domain" "$mail_alias_domains" "$acme_email" "$dkim_selector" "$mail_user" "$tunnel_name" < "$STATE_DIRECTORY/mail-password-hash" > /run/stalwart/plan.ndjson
+$script_utils stalwart-plan "$domain" "$mail_alias_domains" "$acme_email" "$dkim_selector" "$mail_user" "$tunnel_name" < "$STATE_DIRECTORY/mail-password-hash" > /run/stalwart/plan.ndjson
 cp "$STATE_DIRECTORY/dkim-key" "$STATE_DIRECTORY/web-push-key" "$STATE_DIRECTORY/relay-password" "$STATE_DIRECTORY/desec-token" /run/stalwart/
 # wireguard-peers gives wg0 the VM's key, whose public half vm-resources provision recorded.
 cp "$STATE_DIRECTORY/wireguard-key" /run/wireguard/private-key
 # It also reads each device's preshared key, which vm-resources add-device sent through pending-secrets,
 # from one JSON object of device name to key. vm-resources remove-device removes a device from
 # wireguard-devices alone, so the secret store drops an unlisted device's key.
-$fetch_parameter wireguard-devices | /opt/scripts/device-preshared-keys "$STATE_DIRECTORY" > /run/wireguard/device-preshared-keys
+$script_utils fetch-parameter wireguard-devices | $script_utils device-preshared-keys "$STATE_DIRECTORY" > /run/wireguard/device-preshared-keys
 # PostgreSQL clients reach it over WireGuard under the tunnel name and trust only the tunnel CA,
 # which vm-resources provision makes. Each boot issues PostgreSQL a certificate for a key made for that boot,
 # so the CA key stays in the secret store.
-tunnel_ca_certificate=$($fetch_parameter tunnel-ca-certificate)
+tunnel_ca_certificate=$($script_utils fetch-parameter tunnel-ca-certificate)
 # PostgreSQL reads the key through its group, which the directory's setgid bit gives the files, and
 # openssl writes a key with mode 0600. The certificate lasts under Apple's 825-day limit.
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /run/postgresql-tls/tunnel-key

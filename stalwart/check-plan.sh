@@ -12,12 +12,12 @@ openssl genpkey -quiet -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out web-p
 printf 'relay-password' > relay-password
 printf 'desec-token' > desec-token
 
-# render_plan renders the plan with the stalwart-plan command at $1, without the AcmeProvider, whose creation registers
+# render_plan renders the plan with the script-utils binary at $1, without the AcmeProvider, whose creation registers
 # a Let's Encrypt account. The hash is the one that operator/change_passwords.go's bcrypt call made of
 # check-password.
 render_plan() {
     # shellcheck disable=SC2016
-    printf '%s' '$2a$12$/PvNqAg4.UpUacGcHBdDr.AKG6WZib8hNpFRzc9KhkN.pm1XaeDdO' | "$1" --without-acme example.org example.net postmaster@example.org check mailbox vm.example.org
+    printf '%s' '$2a$12$/PvNqAg4.UpUacGcHBdDr.AKG6WZib8hNpFRzc9KhkN.pm1XaeDdO' | "$1" stalwart-plan --without-acme example.org example.net postmaster@example.org check mailbox vm.example.org
 }
 # apply_plan starts the server $1 in recovery mode and applies the rendered plan $3 with the CLI $2.
 apply_plan() {
@@ -32,9 +32,9 @@ fetch_login_status() { curl -q -so /dev/null -w '%{http_code}' --user "mailbox@e
 # planned types and drops the references to the types --allow-unresolved names. $1 names the store.
 check_stored() {
     local planned_objects failures accepted_status refused_status
-    planned_objects=$(planned-objects < plan.ndjson | sort -u)
+    planned_objects=$(script-utils planned-objects < plan.ndjson | sort -u)
     run_with_admin_login stalwart-cli snapshot --quiet --include-secrets --allow-unresolved AcmeProvider,Certificate,Directory,PublicKey,Role,SymmetricKey,Tenant --output snapshot.ndjson $planned_objects
-    failures=$(plan-differences plan.ndjson snapshot.ndjson)
+    failures=$(script-utils plan-differences plan.ndjson snapshot.ndjson)
     [ -z "$failures" ] || { printf 'In %s, the store of this Stalwart release differs from the plan:\n%s\n' "$1" "$failures" >&2; exit 1; }
     # The snapshot masks the password hash, so a login shows whether Stalwart verifies the planned one. Only
     # recovery mode has opened the store, which therefore holds no role, so the session endpoint answers a
@@ -44,17 +44,17 @@ check_stored() {
     [ "$accepted_status $refused_status" = '403 401' ] || { printf 'In %s, this Stalwart release answered %s to the mailbox password and %s to another password.\n' "$1" "$accepted_status" "$refused_status" >&2; exit 1; }
 }
 
-render_plan stalwart-plan > plan.ndjson
+render_plan script-utils > plan.ndjson
 apply_plan /usr/bin/stalwart stalwart-cli plan.ndjson
 check_stored 'a new store'
 stop_server
-# build-and-publish.sh copies the server, CLI, and stalwart-plan of the previous image to /previous, and
+# build-and-publish.sh copies the server, CLI, and script-utils binary of the previous image to /previous, and
 # leaves it empty before the first image.
 previous_files=$(ls -A /previous)
 if [ -n "$previous_files" ]; then
     rm -r /var/lib/stalwart
     mkdir /var/lib/stalwart
-    render_plan /previous/stalwart-plan > previous-plan.ndjson
+    render_plan /previous/script-utils > previous-plan.ndjson
     apply_plan /previous/stalwart /previous/stalwart-cli previous-plan.ndjson
     stop_server
     apply_plan /usr/bin/stalwart stalwart-cli plan.ndjson

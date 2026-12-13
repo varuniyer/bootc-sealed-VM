@@ -16,7 +16,7 @@ import (
 
 // fetchParameter returns the VM parameter key, as the fetch-parameter command prints it.
 var fetchParameter = func(key string) (string, bool) {
-	command := exec.Command("/opt/scripts/fetch-parameter", key)
+	command := exec.Command("/opt/scripts/script-utils", "fetch-parameter", key)
 	command.Stderr = os.Stderr
 	answer, err := command.Output()
 	return string(answer), err == nil

@@ -57,19 +57,18 @@ RUN bash /install-go.sh "$(</go-version)"
 
 
 # The module imports only Go's standard library. gofmt -l exits 0 whatever it lists, so the negated
-# grep fails the step on any file whose formatting differs and prints its path. The VM's commands go
-# to /vm-commands/bin, which the rootfs stage copies, and the build's to /build-commands/bin.
+# grep fails the step on any file whose formatting differs and prints its path.
 FROM localhost/fedora-builder AS commands-compile
 COPY --from=go-release /go /go
 COPY commands/ /commands/
 WORKDIR /commands
-RUN export PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 && ! gofmt -l . | grep . && go vet ./... && go test ./... && go build -trimpath -o /vm-commands/bin/ ./cmd/vm/... && go build -trimpath -o /build-commands/bin/ ./cmd/build/...
+RUN export PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 && ! gofmt -l . | grep . && go vet ./... && go test ./... && go build -trimpath -o /usr/local/bin/ ./script-utils ./wireguard-peers ./wireguard-peer-traffic
 
 
 # spam-filter-build.sh generates the spam filter's rule set from its latest release tag, which it
 # accepts only under the signature of Stalwart Labs' key on the tag's commit.
 FROM localhost/fedora-builder AS spam-filter
-COPY --from=commands-compile /build-commands/bin/member-text /usr/local/bin/
+COPY --from=commands-compile /usr/local/bin/script-utils /usr/local/bin/
 COPY fetch-url.sh stalwart/spam-filter-build.sh stalwart/spam-filter-allowed_signers /
 RUN bash /spam-filter-build.sh
 
@@ -87,7 +86,7 @@ FROM localhost/fedora-base AS stalwart-check
 COPY --chmod=0755 --from=stalwart /stalwart/stalwart /stalwart/stalwart-cli-aarch64-unknown-linux-gnu/stalwart-cli /usr/bin/
 COPY previous-stalwart/ /previous/
 COPY stalwart/config.json /etc/stalwart/config.json
-COPY --from=commands-compile /vm-commands/bin/stalwart-plan /build-commands/bin/planned-objects /build-commands/bin/plan-differences /usr/local/bin/
+COPY --from=commands-compile /usr/local/bin/script-utils /usr/local/bin/
 COPY stalwart/check-plan.sh stalwart/start-recovery-mode.sh /check/
 RUN bash /check/check-plan.sh
 
@@ -95,7 +94,7 @@ RUN bash /check/check-plan.sh
 # build.sh compiles Caddy from its latest release tag, which it accepts only under a maintainer's
 # signature, and fails unless the binary it compiles equals the release binary.
 FROM localhost/fedora-builder AS caddy-compile
-COPY --from=commands-compile /build-commands/bin/member-text /usr/local/bin/
+COPY --from=commands-compile /usr/local/bin/script-utils /usr/local/bin/
 COPY fetch-url.sh install-go.sh google-linux-signing-key.pub caddy/build.sh caddy/allowed_signers /
 RUN bash /build.sh
 
@@ -138,7 +137,7 @@ RUN make -C /selinux -f /usr/share/selinux/devel/Makefile
 FROM localhost/fedora-base AS rootfs
 
 COPY --chown=0:0 --from=caddy-compile /build/caddy /usr/libexec/
-COPY --chown=0:0 --from=commands-compile /vm-commands/bin/ /opt/scripts/
+COPY --chown=0:0 --from=commands-compile /usr/local/bin/script-utils /usr/local/bin/wireguard-peers /usr/local/bin/wireguard-peer-traffic /opt/scripts/
 COPY --chown=0:0 site/ /usr/share/site/
 COPY --chown=0:0 sealed/systemd-boot/signed/ /usr/lib/systemd/boot/efi/
 # The server tarball stores its binary without the executable bit.

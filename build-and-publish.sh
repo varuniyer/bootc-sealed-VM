@@ -7,11 +7,11 @@ dnf install -y -q podman skopeo gh openssl python3-virt-firmware
 # The build reads JSON with the build's commands of commands/, which it compiles first with the Go
 # that go-version names and that install-go.sh accepts only under Google's signature.
 bash "$PWD/install-go.sh" "$(<go-version)"
-(cd commands && PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 go build -trimpath -o ../build-commands/bin/ ./cmd/build/...)
-PATH=$PWD/build-commands/bin:$PATH
+(cd commands && PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 go build -trimpath -o ../build-commands/script-utils ./script-utils)
+PATH=$PWD/build-commands:$PATH
 # setting-assignments prints a shell variable assignment for each key in settings.json. A list
 # becomes its items joined by ", ", the form the VM's parameters hold.
-settings_assignments=$(setting-assignments < "$PWD/settings.json")
+settings_assignments=$(script-utils setting-assignments < "$PWD/settings.json")
 eval "$settings_assignments"
 source "$PWD/fetch-url.sh"
 source "$PWD/imds.sh"
@@ -34,7 +34,7 @@ fetch_attested() {
     local hash
     fetch_url -o "$3" "https://github.com/$1/releases/download/$2/$3"
     hash=$(sha256sum "$3" | cut -d' ' -f1)
-    fetch_url "https://api.github.com/repos/$1/attestations/sha256:$hash" | attestation-bundles > "$3.jsonl"
+    fetch_url "https://api.github.com/repos/$1/attestations/sha256:$hash" | script-utils attestation-bundles > "$3.jsonl"
     gh attestation verify "$3" --bundle "$3.jsonl" --repo "$1" --signer-workflow "$1/.github/workflows/$4" "${@:5}"
 }
 # The instance cloned the website's main to /root/website (see infrastructure.yaml), and its
@@ -49,7 +49,7 @@ fetch_attested stalwartlabs/cli "$cli_tag" stalwart-cli-aarch64-unknown-linux-gn
 # bootc's release workflow attests both archives, built from the commit the release tag names, and the
 # bootc-rpm stage builds the image's bootc from them.
 bootc_tag=$(fetch_latest_release_tag bootc-dev/bootc)
-bootc_commit=$(fetch_url "https://api.github.com/repos/bootc-dev/bootc/commits/refs/tags/$bootc_tag" | member-text sha)
+bootc_commit=$(fetch_url "https://api.github.com/repos/bootc-dev/bootc/commits/refs/tags/$bootc_tag" | script-utils member-text sha)
 for archive in "bootc-${bootc_tag#v}.tar.zstd" "bootc-${bootc_tag#v}-vendor.tar.zstd"; do
     fetch_attested bootc-dev/bootc "$bootc_tag" "$archive" release.yml --source-digest "$bootc_commit"
 done
@@ -84,7 +84,7 @@ fetch_kms_public_key "$PCR_KEY" sealed/pcr.pub.pem
 fetch_kms_public_key "$IMAGE_KEY" image.pub
 # The base is Rawhide, and Fedora's update system names the release number whose key signs it, so
 # each branching reaches the image without a change here. A failed build publishes nothing.
-fedora_release=$(fetch_url 'https://bodhi.fedoraproject.org/releases/?rows_per_page=100' | rawhide-release)
+fedora_release=$(fetch_url 'https://bodhi.fedoraproject.org/releases/?rows_per_page=100' | script-utils rawhide-release)
 fedora/install-builder.sh "$fedora_release"
 # Every stage this script builds starts from scratch or from an image this build made, so no stage pulls an image.
 podman_build=(podman build --layers=false --pull=never -f Containerfile)
@@ -152,7 +152,7 @@ previous_image_digest=$(aws ecr list-images --repository-name "$REPOSITORY" --fi
 if [ -n "$previous_image_digest" ]; then
     podman pull -q --signature-policy containers/policy.json "${IMAGE%:*}@$previous_image_digest" >/dev/null
     previous_container=$(podman create -q "${IMAGE%:*}@$previous_image_digest")
-    for path in /usr/bin/stalwart /usr/bin/stalwart-cli /opt/scripts/stalwart-plan; do podman cp "$previous_container:$path" previous-stalwart/; done
+    for path in /usr/bin/stalwart /usr/bin/stalwart-cli /opt/scripts/script-utils; do podman cp "$previous_container:$path" previous-stalwart/; done
     podman rm "$previous_container" >/dev/null
     podman rmi "${IMAGE%:*}@$previous_image_digest" >/dev/null
 fi
@@ -164,11 +164,11 @@ sign_attributes systemd-boot
 
 "${podman_build[@]}" --target flattened -t localhost/flattened .
 "${seal[@]}" "${flattened_mount[@]}" localhost/sealing-tools bash /seal.sh uki-policy
-pcr-policy-digest < sealed/pcr-policy.json | basenc -d --base16 > sealed/pcr-policy-digest
+script-utils pcr-policy-digest < sealed/pcr-policy.json | basenc -d --base16 > sealed/pcr-policy-digest
 pcr_signature=$(sign_with_kms "$PCR_KEY" RSASSA_PKCS1_V1_5_SHA_256 sealed/pcr-policy-digest)
 # /var unlocks only under a policy signature that verifies under the public half the UKI embeds.
 verify_signature sealed/pcr.pub.pem sealed/pcr-policy-digest "$pcr_signature"
-pcr-signature "$pcr_signature" < sealed/pcr-policy.json > sealed/pcr-signature.json
+script-utils pcr-signature "$pcr_signature" < sealed/pcr-policy.json > sealed/pcr-signature.json
 "${seal[@]}" "${flattened_mount[@]}" localhost/sealing-tools bash /seal.sh uki-attributes
 sign_attributes uki
 "${seal[@]}" localhost/sealing-tools bash /seal.sh attach uki
