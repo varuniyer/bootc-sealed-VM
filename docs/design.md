@@ -2,13 +2,13 @@
 
 ## Why bootc
 
-I want the running VM to hold only what a signed build put there. Five choices follow from that goal: the OS is one image, each input to the image is signed, the base is composed from signed packages, the boot chain is sealed, and nothing logs in.
+I want the running VM to hold only what a signed build put there. Four choices follow from that goal: the OS is one image, each input to the image is signed, the boot chain is sealed, and nothing logs in.
 
 ### One image is the whole OS
 
 The VM's OS is a container image that `Containerfile` and `setup.sh` define, Podman builds, and each build signs and publishes. It is Fedora, composed from Fedora's signed packages, with systemd units and shell scripts.
 
-bootc makes that image the VM's root. It fetches each update from the registry, stages it, and boots it (see [Automatic Updates](architecture.md)). Its composefs backend lets the unified kernel image (UKI) carry the digest of the root tree, so the artifact that the build signs is the artifact that the firmware boots. A shell script or a package manager would leave the root as whatever its last run produced.
+bootc makes that image the VM's root. It fetches each update from the registry, stages it, and boots it (see [Automatic Updates](architecture.md)). Its composefs backend lets the unified kernel image (UKI) carry the digest of the root tree. The build fixes that digest when it runs, so the root the VM boots is the root the build signed.
 
 ### Signed sources
 
@@ -16,11 +16,11 @@ Every input to the image enters the root, so the build or the VM checks a signat
 
 A rebuilt package that a build keeps for later builds enters the image only under the RPM cache key's signature (see [Rebuilt-Package Cache](architecture.md)), and the build checks no signature on the site's base images (see [Site](architecture.md)). Each build also signs the boot chain with a Secure Boot key (see [OS Integrity](hardening.md#boot-chain-and-disk)).
 
-### A base composed from signed packages
-
 Fedora publishes its bootc base images unsigned ([releng#10624](https://forge.fedoraproject.org/releng/tickets/issues/10624)), and the signing server that would sign them runs only in staging ([infra#13655](https://forge.fedoraproject.org/infra/tickets/issues/13655)). The build therefore trusts no base image and composes its own from signed packages.
 
 ### A sealed boot chain
+
+Signed sources cover what enters the build. The seal covers what the VM runs: the firmware boots only the signed image, and `/var` unlocks only for it. The closest comparison is Fedora CoreOS.
 
 Fedora CoreOS signs its packages and OS updates, and its boot chain verifies up to the kernel. On GCE it boots through a shim that Microsoft's UEFI CA signs, which the firmware's default keys trust ([fedora-coreos-tracker#346](https://github.com/coreos/fedora-coreos-tracker/issues/346)). GRUB then loads the initramfs from `/boot` outside any signature ([Unified Kernel Support](https://fedoraproject.org/wiki/Changes/Unified_Kernel_Support_Phase_1)), and the boot checks no digest of its composefs root ([Composefs](https://docs.fedoraproject.org/en-US/fedora-coreos/composefs/)). Its TPM2 encryption of the root binds to no PCR by default and to PCR 7 at most, because the kernel command line changes with every update ([Storage](https://docs.fedoraproject.org/en-US/fedora-coreos/storage/)). Someone holding the disk can therefore change the initramfs, and the TPM still unlocks the root.
 
