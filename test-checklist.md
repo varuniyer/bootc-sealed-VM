@@ -8,6 +8,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - The postgresql-rpm, bootc-rpm, and fedora-rpms stages finish under the build instance's rootful podman. The first build must finish them.
 - The RPM cache reads and writes through S3 and KMS. The second build's log must show `Verified OK` once for each package and no fedora-rpms stage.
 - A compose of all 15 rebuilt packages passes both of compose.sh's checks. The first build's compose must pass them.
+- The stalwart-check stage passes under `podman build`. The first build's log must show that it passed on a new store, and the second build's log must show that it passed again on the previous image's store.
 - The RPM bucket's second policy statement denies `s3:PutObject` and `s3:DeleteObject` to every principal other than the `bootc-build` role. A write from another principal must fail on the bucket. The IAM policy simulator accepted the statement.
 - The test of Caddy's Go version accepts the latest Caddy release. The first build's caddy-compile stage must pass it. It must run on a build instance.
 - The publish sequence works against ECR. After the first build, `aws ecr describe-images` must list `latest` and `candidate` for one image. The tag `sha256-<digest>.sig` must name the same attachment before and after skopeo copies the image to `latest`.
@@ -33,6 +34,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - A command that adds pending secrets reboots the VM and removes the boot secrets after a boot that read them. A run against a real VM must show the reboot.
 - deprovision deletes `pending-secrets` and writes the kept device keys 30 seconds later. A run against a real account must delete and recreate the parameter.
 - PostgreSQL 19 runs under the repository's bounds. A sort past 5 GB must hit `temp_file_limit`, and a transaction idle for 10 minutes must hit `idle_in_transaction_session_timeout`.
+- The mailbox runs under its bounds. A JMAP submission while the queue holds 5 GiB must fail, and mail that arrives past the 40 GiB quota must wait in the queue.
 
 ## Checks against a specification or an outside service
 
