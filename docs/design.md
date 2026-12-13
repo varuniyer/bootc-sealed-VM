@@ -2,20 +2,40 @@
 
 ## Why bootc
 
+I want the running VM to hold only what a signed build put there. Five choices follow from that goal: the OS is one image, each input to the image is signed, the base is composed from signed packages, the boot chain is sealed, and nothing logs in.
+
+### One image is the whole OS
+
 The VM's OS is a container image that `Containerfile` and `setup.sh` define, Podman builds, and each build signs and publishes. It is Fedora, composed from Fedora's signed packages, with systemd units and shell scripts.
 
-Fedora publishes its bootc base images unsigned ([releng#10624](https://forge.fedoraproject.org/releng/tickets/issues/10624)), and the signing server that would sign them runs only in staging ([infra#13655](https://forge.fedoraproject.org/infra/tickets/issues/13655)). The build therefore trusts no base image and composes its own from signed packages.
+bootc makes that image the VM's root. It fetches each update from the registry, stages it, and boots it (see [Automatic Updates](architecture.md)). Its composefs backend lets the unified kernel image (UKI) carry the digest of the root tree, so the artifact that the build signs is the artifact that the firmware boots. A shell script or a package manager would leave the root as whatever its last run produced.
 
-The build or the VM checks a signature on eight links from a source to the VM. Each package repository signs its packages, PGDG's source package included (see [Base Image](architecture.md) and [Rebuilt Packages](architecture.md)). Upstream signs the archive of each Fedora package the build rebuilds (see [Rebuilt Fedora Packages](architecture.md)). bootc's release workflow attests the archives bootc is built from, and Stalwart's release workflows attest its server and CLI (see [Rebuilt Packages](architecture.md) and [Stalwart](architecture.md)). The `stalwart-labs` GitHub account's key signs the commit that the spam filter's rule set is generated from (see [Spam Rule Set](architecture.md)). A Caddy maintainer signs the release tag Caddy is built from (see [Caddy](architecture.md)). Google signs the Go release that compiles the commands in `commands/` (see [Commands](architecture.md)). Each build signs the published image (see [Signed Images](architecture.md)).
+### Signed sources
+
+Every input to the image enters the root, so the build or the VM checks a signature on eight links from a source to the VM. Each package repository signs its packages, PGDG's source package included (see [Base Image](architecture.md) and [Rebuilt Packages](architecture.md)). Upstream signs the archive of each Fedora package the build rebuilds (see [Rebuilt Fedora Packages](architecture.md)). bootc's release workflow attests the archives bootc is built from, and Stalwart's release workflows attest its server and CLI (see [Rebuilt Packages](architecture.md) and [Stalwart](architecture.md)). The `stalwart-labs` GitHub account's key signs the commit that the spam filter's rule set is generated from (see [Spam Rule Set](architecture.md)). A Caddy maintainer signs the release tag Caddy is built from (see [Caddy](architecture.md)). Google signs the Go release that compiles the commands in `commands/` (see [Commands](architecture.md)). Each build signs the published image (see [Signed Images](architecture.md)).
 
 A rebuilt package that a build keeps for later builds enters the image only under the RPM cache key's signature (see [Rebuilt-Package Cache](architecture.md)), and the build checks no signature on the site's base images (see [Site](architecture.md)). Each build also signs the boot chain with a Secure Boot key (see [OS Integrity](hardening.md#boot-chain-and-disk)).
 
+### A base composed from signed packages
+
+Fedora publishes its bootc base images unsigned ([releng#10624](https://forge.fedoraproject.org/releng/tickets/issues/10624)), and the signing server that would sign them runs only in staging ([infra#13655](https://forge.fedoraproject.org/infra/tickets/issues/13655)). The build therefore trusts no base image and composes its own from signed packages.
+
+### A sealed boot chain
+
 Fedora CoreOS signs its packages and OS updates, and its boot chain verifies up to the kernel. On GCE it boots through a shim that Microsoft's UEFI CA signs, which the firmware's default keys trust ([fedora-coreos-tracker#346](https://github.com/coreos/fedora-coreos-tracker/issues/346)). GRUB then loads the initramfs from `/boot` outside any signature ([Unified Kernel Support](https://fedoraproject.org/wiki/Changes/Unified_Kernel_Support_Phase_1)), and the boot checks no digest of its composefs root ([Composefs](https://docs.fedoraproject.org/en-US/fedora-coreos/composefs/)). Its TPM2 encryption of the root binds to no PCR by default and to PCR 7 at most, because the kernel command line changes with every update ([Storage](https://docs.fedoraproject.org/en-US/fedora-coreos/storage/)). Someone holding the disk can therefore change the initramfs, and the TPM still unlocks the root.
 
-Here the firmware trusts only the deployment's Secure Boot certificate, the signed unified kernel image (UKI) covers the initramfs and the command line that pins the root's digest, and `/var` unlocks only under a UKI the PCR key signed. The comparison holds because the image's bootc enforces that digest (see [Digest Enforcement](hardening.md#boot-chain-and-disk)). Fedora CoreOS plans the same sealed images ([fedora-coreos-tracker#1719](https://github.com/coreos/fedora-coreos-tracker/issues/1719)).
+Here the firmware trusts only the deployment's Secure Boot certificate, the signed UKI covers the initramfs and the command line that pins the root's digest, and `/var` unlocks only under a UKI the PCR key signed. The comparison holds because the image's bootc enforces that digest (see [Digest Enforcement](hardening.md#boot-chain-and-disk)). Fedora CoreOS plans the same sealed images ([fedora-coreos-tracker#1719](https://github.com/coreos/fedora-coreos-tracker/issues/1719)).
 
-The operator chose the running system's integrity as the priority, and NixOS and Guix chose build reproducibility. Both pin every source by hash and sign the binaries their caches serve, and Guix also checks that each commit it pulls carries an authorized developer's signature ([Channel Authentication](https://guix.gnu.org/manual/en/html_node/Channel-Authentication.html)). Both therefore verify package provenance more completely than this image. Neither seals its boot by default. NixOS signs its kernel and initramfs only through [Lanzaboote](https://github.com/nix-community/lanzaboote), a project outside nixpkgs, and protects its store with dm-verity only in images built with [`repart-verity-store.nix`](https://github.com/NixOS/nixpkgs/blob/master/nixos/modules/image/repart-verity-store.nix) and replaced whole. Guix System boots through GRUB, extlinux, or U-Boot, and none of them runs a signed UKI. Ansible configures a conventional host over SSH, so the host keeps its distribution's boot chain and a login path, and its state can diverge from the configuration between runs.
+### Operation without a login
 
 Nothing logs into the VM (see [Failed Boots](hardening.md#boot-chain-and-disk) and [Removed Services](hardening.md#services)), so the OS and its configuration change only through a signed image update (see [Signed Images](architecture.md) and [Automatic Updates](architecture.md)) or a Parameter Store change. Because `/etc` resets on every boot (see [Stateless Configuration](architecture.md)), each boot reproduces the configuration that the image, Parameter Store, and the secret store state.
 
 Every change to this repository, a one-line configuration edit included, takes a build. To recover from bad state, reboot the VM or reprovision it (see [FAQ](faq.md)).
+
+### NixOS, Guix, and Ansible
+
+I chose the running system's integrity as the priority, and NixOS and Guix chose build reproducibility. Both pin every source by hash and sign the binaries their caches serve, and Guix also checks that each commit it pulls carries an authorized developer's signature ([Channel Authentication](https://guix.gnu.org/manual/en/html_node/Channel-Authentication.html)). Both therefore verify package provenance more completely than this image.
+
+Neither seals its boot by default. NixOS signs its kernel and initramfs only through [Lanzaboote](https://github.com/nix-community/lanzaboote), a project outside nixpkgs, and protects its store with dm-verity only in images built with [`repart-verity-store.nix`](https://github.com/NixOS/nixpkgs/blob/master/nixos/modules/image/repart-verity-store.nix) and replaced whole. Guix System boots through GRUB, extlinux, or U-Boot, and none of them runs a signed UKI.
+
+Ansible configures a conventional host over SSH, so the host keeps its distribution's boot chain and a login path, and its state can diverge from the configuration between runs.
