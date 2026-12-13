@@ -1,0 +1,156 @@
+package resources
+
+import (
+	"crypto/ecdh"
+	"crypto/ecdsa"
+	"crypto/rsa"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"maps"
+	"slices"
+	"testing"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/ec2"
+	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	"golang.org/x/crypto/bcrypt"
+
+	"vm-resources/kms"
+	"vm-resources/parameters"
+	"vm-resources/postgresql"
+)
+
+func TestProvisionCreatesTheDeployment(t *testing.T) {
+	account := provisioned(t)
+	// deSEC answers at most 10 reads a second from one account and refuses the next with 429.
+	if account.desec.Reads >= 10 {
+		t.Errorf("provision sent deSEC %d reads", account.desec.Reads)
+	}
+	order, values := putValues(account, 0)
+	var secrets map[string]string
+	if err := json.Unmarshal([]byte(values["pending-secrets"]), &secrets); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"desec-token", "dkim-key", "mail-password-hash", "relay-password", "tunnel-ca-key", "web-push-key", "wireguard-key", "wireguard-preshared-key-laptop"}; !slices.Equal(slices.Sorted(maps.Keys(secrets)), want) {
+		t.Errorf("pending secrets %v, want %v", slices.Sorted(maps.Keys(secrets)), want)
+	}
+	pendingIndex := slices.Index(order, "pending-secrets")
+	for _, pair := range secretOfParameter() {
+		parameter := pair.Key
+		if index := slices.Index(order, parameter); index < pendingIndex {
+			t.Errorf("%s is written at %d, before the pending secrets at %d", parameter, index, pendingIndex)
+		}
+	}
+	if bcrypt.CompareHashAndPassword([]byte(secrets["mail-password-hash"]), []byte("mail password")) != nil {
+		t.Error("the mail hash does not match the mail password")
+	}
+	if !postgresql.SCRAMVerifies("postgresql password", values["postgresql-experiments-password-hash"]) {
+		t.Error("the PostgreSQL hash does not match the password")
+	}
+	relayDigest := sha256.Sum256([]byte("the first relay password"))
+	if secrets["relay-password"] != "the first relay password" || values["relay-password-sha256"] != hex.EncodeToString(relayDigest[:]) {
+		t.Error("the relay password or its digest differs")
+	}
+	caKey, err := x509.ParsePKCS8PrivateKey(decodePEM(t, secrets["tunnel-ca-key"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca, err := x509.ParseCertificate(decodePEM(t, values["tunnel-ca-certificate"]))
+	if err != nil || !caKey.(*ecdsa.PrivateKey).PublicKey.Equal(ca.PublicKey) || ca.PermittedDNSDomains[0] != "vm.example.org" {
+		t.Errorf("the tunnel CA's key or name constraint differs: %v", err)
+	}
+	wireguardKey, _ := base64.StdEncoding.DecodeString(secrets["wireguard-key"])
+	wireguardPrivate, err := ecdh.X25519().NewPrivateKey(wireguardKey)
+	if err != nil || base64.StdEncoding.EncodeToString(wireguardPrivate.PublicKey().Bytes()) != values["wireguard-public-key"] {
+		t.Error("the WireGuard public key is not the pending key's")
+	}
+	dkimKey, err := x509.ParsePKCS8PrivateKey(decodePEM(t, secrets["dkim-key"]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dkimPublic, _ := x509.MarshalPKIXPublicKey(dkimKey.(*rsa.PrivateKey).Public())
+	if values["dkim-public-key"] != base64.StdEncoding.EncodeToString(dkimPublic) {
+		t.Error("the DKIM public key is not the pending key's")
+	}
+	if _, written := values["image-public-key"]; written {
+		t.Error("provision wrote image-public-key, which no boot reads")
+	}
+	for key, want := range map[string]string{
+		"acme-email": "acme@example.org", "domain": "example.org", "tunnel-name": "vm.example.org", "mail-user": "mailbox", "dkim-selector": "mail",
+		"website-alias-domains": "example.net, www.example.org", "mail-alias-domains": "example.net",
+		"mta-sts-policy": "version: STSv1\nmode: enforce\nmx: mail.example.org\nmax_age: 604800\n",
+	} {
+		if values[key] != want {
+			t.Errorf("%s is %q, want %q", key, values[key], want)
+		}
+	}
+	// remove-boot-secrets deletes the boot secrets once PostgreSQL answers.
+	if account.parameter("pending-secrets") != "" || account.parameter("postgresql-experiments-password-hash") != "" || !maps.Equal(account.storedSecrets, secrets) {
+		t.Error("the boot secrets remain, or the VM stored others")
+	}
+	writes := account.writes(0)
+	if start, run := slices.Index(writes, "SFN.StartExecution"), slices.Index(writes, "EC2.RunInstances"); start < 0 || run < start || slices.Index(writes, "SSM.DeleteParameters") < run {
+		t.Errorf("writes in the wrong order: %v", writes)
+	}
+
+	var launch *ec2.RunInstancesInput
+	for _, call := range account.aws.Calls {
+		if request, isRun := call.Request.(*ec2.RunInstancesInput); isRun {
+			launch = request
+			break
+		}
+	}
+	if launch == nil {
+		t.Fatal("no call took a *ec2.RunInstancesInput")
+	}
+	if aws.ToString(launch.ImageId) != aws.ToString(account.vmAMI.ImageId) || launch.InstanceType != ec2types.InstanceType(account.settings.VMInstanceType) ||
+		aws.ToString(launch.NetworkInterfaces[0].NetworkInterfaceId) != "eni-1" || aws.ToString(launch.Placement.GroupName) != "bootc-vm" ||
+		aws.ToString(launch.IamInstanceProfile.Name) != "bootc-vm" || aws.ToInt32(launch.BlockDeviceMappings[0].Ebs.VolumeSize) != int32(account.settings.VMBootVolumeSize) ||
+		launch.BlockDeviceMappings[0].Ebs.VolumeType != ec2types.VolumeTypeGp3 || launch.MetadataOptions.HttpTokens != ec2types.HttpTokensStateRequired ||
+		aws.ToInt32(launch.MetadataOptions.HttpPutResponseHopLimit) != 1 {
+		t.Errorf("RunInstances took %+v", launch)
+	}
+	for _, key := range kms.SigningKeys(account.settings) {
+		stored, err := account.keyFor(key.Alias)
+		if err != nil || string(stored.spec) != key.Spec || stored.policy != kms.Policy(fakeAccountID) {
+			t.Errorf("the key %s: %+v, %v", key.Alias, stored, err)
+		}
+	}
+	for key, want := range map[string]string{
+		"Subnet": "subnet-a", "AddressAllocationId": "eipalloc-1", "WireguardPort": "41641", "BuildInstanceType": account.settings.BuildInstanceType,
+		"RpmCacheKey": "alias/bootc-rpm-cache", "VmAmiName": account.settings.VMAMIName,
+	} {
+		if account.stack.parameters[key] != want {
+			t.Errorf("the stack's %s is %q, want %q", key, account.stack.parameters[key], want)
+		}
+	}
+	build := account.parameters[account.settings.BuildParameterPath+parameters.BuildInstanceAMIID]
+	if build.value != "ami-fedora-1" || build.dataType != "aws:ec2:image" || account.parameters[account.settings.BuildParameterPath+parameters.SecurebootCertificate].value == "" {
+		t.Errorf("the build parameters: %+v", account.parameters)
+	}
+
+	records := account.desec.Records
+	for key, want := range map[string][]string{
+		"mail.example.org A": {"192.0.2.7"}, "vm.example.org A": {"10.0.0.1"}, ".example.net MX": {"10 mail.example.org."},
+		".example.org TXT": {`"google-site-verification=x"`, `"v=spf1 include:spf.forwardemail.net -all"`}, "www.example.org MX": {"0 ."},
+		"mta-sts.example.net A": {"192.0.2.7"}, "mta-sts.example.net CAA": records["mta-sts.example.org CAA"], "_mta-sts.example.net TXT": records["_mta-sts.example.org TXT"],
+	} {
+		if !slices.Equal(records[key], want) {
+			t.Errorf("%s holds %v, want %v", key, records[key], want)
+		}
+	}
+	policyDigest := sha256.Sum256([]byte(values["mta-sts-policy"]))
+	if want := []string{`"v=STSv1; id=` + hex.EncodeToString(policyDigest[:])[:20] + `"`}; !slices.Equal(records["_mta-sts.example.org TXT"], want) || !slices.Equal(records["mta-sts.example.org CAA"], records[".example.org CAA"]) || len(records[".example.org CAA"]) != 1 {
+		t.Errorf("_mta-sts.example.org holds %v, want %v, and mta-sts.example.org's CAA set is %v", records["_mta-sts.example.org TXT"], want, records["mta-sts.example.org CAA"])
+	}
+	if len(account.desec.TokensNamed("provision")) != 0 {
+		t.Error("the run's deSEC token remains")
+	}
+	stalwart := account.desec.TokensNamed("stalwart")
+	if len(stalwart) != 1 || stalwart[0].Secret != secrets["desec-token"] || stalwart[0].ID != values["desec-token-id"] || !slices.Equal(stalwart[0].AllowedSubnets, []string{"192.0.2.7/32"}) {
+		t.Errorf("the VM's deSEC token: %+v", stalwart)
+	}
+}

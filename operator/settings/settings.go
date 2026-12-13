@@ -1,0 +1,262 @@
+// Package settings reads settings.json, which holds every deployment setting and every name the
+// scripts and the stack share.
+package settings
+
+import (
+	"commands"
+	"slices"
+	"strconv"
+	"strings"
+	"vm-resources/machine"
+)
+
+// Settings takes settings.json's keys, which are also the shell variables build-and-publish.sh sets.
+type Settings struct {
+	VMInstanceType      string
+	VMBootVolumeSize    int
+	BuildInstanceType   string
+	BuildFedoraRelease  int
+	Domain              string
+	ACMEEmail           string
+	WebsiteAliasDomains []string
+	MailUser            string
+	MailAliasDomains    []string
+	MTASTSMode          string
+	MTASTSMaxAge        int
+	WebsiteRepository   string
+	VMAMIName           string
+	Repository          string
+	SecurebootKey       string
+	PCRKey              string
+	ImageKey            string
+	RPMCacheKey         string
+	BuildInstanceName   string
+	BuildLog            string
+	BuildParameterPath  string
+	VMParameterPath     string
+}
+
+// jsonType names the type of the JSON value that starts with c.
+func jsonType(c byte) string {
+	if c == '"' {
+		return "string"
+	}
+	if c == '[' {
+		return "array"
+	}
+	if c == '{' {
+		return "object"
+	}
+	if c == 't' || c == 'f' {
+		return "bool"
+	}
+	if c == 'n' {
+		return "null"
+	}
+	return "number"
+}
+
+// readText returns the string at s[i] for key. A null leaves the setting at previous.
+func readText(s string, i int, key string, previous string) (string, string) {
+	if s[i] == 'n' {
+		return previous, ""
+	}
+	text, ok := commands.StringAt(s, i)
+	if !ok {
+		return previous, key + " takes a string, and its value has the JSON type " + jsonType(s[i])
+	}
+	return text, ""
+}
+
+// readInteger returns the integer that the number at s[i] writes for key. A null leaves the
+// setting at previous.
+func readInteger(s string, i int, key string, previous int) (int, string) {
+	if s[i] == 'n' {
+		return previous, ""
+	}
+	if jsonType(s[i]) != "number" {
+		return previous, key + " takes a number, and its value has the JSON type " + jsonType(s[i])
+	}
+	number, _ := commands.ReadScalar(s, i)
+	value, ok := commands.ParseInteger(number.Text)
+	if !ok {
+		return previous, key + " is no integer from 0 to 999999999999999999"
+	}
+	return value, ""
+}
+
+// readList returns the strings of the array at s[i] for key and whether the setting holds a list.
+// A null removes the list, and a null item reads as an empty string.
+func readList(s string, i int, key string) ([]string, bool, string) {
+	var items []string
+	if s[i] == 'n' {
+		return items, false, ""
+	}
+	starts, ok := commands.ItemStarts(s, i)
+	if !ok {
+		return items, false, key + " takes an array, and its value has the JSON type " + jsonType(s[i])
+	}
+	items = []string{}
+	for _, start := range starts {
+		item, failure := readText(s, start, key+"'s item", "")
+		if failure != "" {
+			return items, false, failure
+		}
+		items = append(items, item)
+	}
+	return items, true, ""
+}
+
+// textFailure names key when its string is missing or empty.
+func textFailure(key string, value string) string {
+	if value == "" {
+		return key + " is missing or empty"
+	}
+	return ""
+}
+
+// countFailure names key when its number is missing or below 1.
+func countFailure(key string, value int) string {
+	if value < 1 {
+		return key + " is missing or below 1"
+	}
+	return ""
+}
+
+// listFailure names key when its list is missing or holds an empty or a repeated item.
+func listFailure(key string, items []string, present bool) string {
+	if !present {
+		return key + " is missing"
+	}
+	for i, item := range items {
+		if item == "" {
+			return key + " holds an empty item"
+		}
+		if slices.Contains(items[:i], item) {
+			return key + " holds " + strconv.Quote(item) + " twice"
+		}
+	}
+	return ""
+}
+
+// Load reads the settings file at path. It rejects an unknown key, a missing key, an empty string,
+// a number below 1, an empty or repeated list item, an MTA-STS mode outside RFC 8461, and an empty
+// WEBSITE_ALIAS_DOMAINS, whose domains are the address of the Caddyfile's redirect site.
+func Load(path string) (Settings, string) {
+	var settings Settings
+	content, ok := machine.ReadFile(path)
+	if !ok {
+		return settings, path + " cannot be read"
+	}
+	start, ok := commands.DocumentStart(content)
+	if !ok {
+		return settings, path + ": the text is no JSON value, or content follows the settings object"
+	}
+	// A null in place of the object, as in place of a setting, sets nothing.
+	entries, ok := commands.ObjectEntries(content, start)
+	if !ok {
+		return settings, path + ": the settings take an object, and the file holds the JSON type " + jsonType(content[start])
+	}
+	hasWebsiteAliasDomains := false
+	hasMailAliasDomains := false
+	for _, entry := range entries {
+		key := entry.Key
+		at := entry.Start
+		failure := ""
+		switch key {
+		case "VM_INSTANCE_TYPE":
+			settings.VMInstanceType, failure = readText(content, at, key, settings.VMInstanceType)
+		case "VM_BOOT_VOLUME_SIZE":
+			settings.VMBootVolumeSize, failure = readInteger(content, at, key, settings.VMBootVolumeSize)
+		case "BUILD_INSTANCE_TYPE":
+			settings.BuildInstanceType, failure = readText(content, at, key, settings.BuildInstanceType)
+		case "BUILD_FEDORA_RELEASE":
+			settings.BuildFedoraRelease, failure = readInteger(content, at, key, settings.BuildFedoraRelease)
+		case "DOMAIN":
+			settings.Domain, failure = readText(content, at, key, settings.Domain)
+		case "ACME_EMAIL":
+			settings.ACMEEmail, failure = readText(content, at, key, settings.ACMEEmail)
+		case "WEBSITE_ALIAS_DOMAINS":
+			settings.WebsiteAliasDomains, hasWebsiteAliasDomains, failure = readList(content, at, key)
+		case "MAIL_USER":
+			settings.MailUser, failure = readText(content, at, key, settings.MailUser)
+		case "MAIL_ALIAS_DOMAINS":
+			settings.MailAliasDomains, hasMailAliasDomains, failure = readList(content, at, key)
+		case "MTA_STS_MODE":
+			settings.MTASTSMode, failure = readText(content, at, key, settings.MTASTSMode)
+		case "MTA_STS_MAX_AGE":
+			settings.MTASTSMaxAge, failure = readInteger(content, at, key, settings.MTASTSMaxAge)
+		case "WEBSITE_REPOSITORY":
+			settings.WebsiteRepository, failure = readText(content, at, key, settings.WebsiteRepository)
+		case "VM_AMI_NAME":
+			settings.VMAMIName, failure = readText(content, at, key, settings.VMAMIName)
+		case "REPOSITORY":
+			settings.Repository, failure = readText(content, at, key, settings.Repository)
+		case "SECUREBOOT_KEY":
+			settings.SecurebootKey, failure = readText(content, at, key, settings.SecurebootKey)
+		case "PCR_KEY":
+			settings.PCRKey, failure = readText(content, at, key, settings.PCRKey)
+		case "IMAGE_KEY":
+			settings.ImageKey, failure = readText(content, at, key, settings.ImageKey)
+		case "RPM_CACHE_KEY":
+			settings.RPMCacheKey, failure = readText(content, at, key, settings.RPMCacheKey)
+		case "BUILD_INSTANCE_NAME":
+			settings.BuildInstanceName, failure = readText(content, at, key, settings.BuildInstanceName)
+		case "BUILD_LOG":
+			settings.BuildLog, failure = readText(content, at, key, settings.BuildLog)
+		case "BUILD_PARAMETER_PATH":
+			settings.BuildParameterPath, failure = readText(content, at, key, settings.BuildParameterPath)
+		case "VM_PARAMETER_PATH":
+			settings.VMParameterPath, failure = readText(content, at, key, settings.VMParameterPath)
+		default:
+			failure = strconv.Quote(key) + " is an unknown setting"
+		}
+		if failure != "" {
+			return Settings{}, path + ": " + failure
+		}
+	}
+	// The checks run in the order of the fields, and the first failure is the one reported.
+	for _, failure := range []string{
+		textFailure("VM_INSTANCE_TYPE", settings.VMInstanceType),
+		countFailure("VM_BOOT_VOLUME_SIZE", settings.VMBootVolumeSize),
+		textFailure("BUILD_INSTANCE_TYPE", settings.BuildInstanceType),
+		countFailure("BUILD_FEDORA_RELEASE", settings.BuildFedoraRelease),
+		textFailure("DOMAIN", settings.Domain),
+		textFailure("ACME_EMAIL", settings.ACMEEmail),
+		listFailure("WEBSITE_ALIAS_DOMAINS", settings.WebsiteAliasDomains, hasWebsiteAliasDomains),
+		textFailure("MAIL_USER", settings.MailUser),
+		listFailure("MAIL_ALIAS_DOMAINS", settings.MailAliasDomains, hasMailAliasDomains),
+		textFailure("MTA_STS_MODE", settings.MTASTSMode),
+		countFailure("MTA_STS_MAX_AGE", settings.MTASTSMaxAge),
+		textFailure("WEBSITE_REPOSITORY", settings.WebsiteRepository),
+		textFailure("VM_AMI_NAME", settings.VMAMIName),
+		textFailure("REPOSITORY", settings.Repository),
+		textFailure("SECUREBOOT_KEY", settings.SecurebootKey),
+		textFailure("PCR_KEY", settings.PCRKey),
+		textFailure("IMAGE_KEY", settings.ImageKey),
+		textFailure("RPM_CACHE_KEY", settings.RPMCacheKey),
+		textFailure("BUILD_INSTANCE_NAME", settings.BuildInstanceName),
+		textFailure("BUILD_LOG", settings.BuildLog),
+		textFailure("BUILD_PARAMETER_PATH", settings.BuildParameterPath),
+		textFailure("VM_PARAMETER_PATH", settings.VMParameterPath),
+	} {
+		if failure != "" {
+			return Settings{}, path + ": " + failure
+		}
+	}
+	// deprovision deletes every key under the build path and keeps wireguard-devices under the VM's,
+	// so neither path may start with the other.
+	build := settings.BuildParameterPath
+	vm := settings.VMParameterPath
+	if strings.HasPrefix(vm, build) || strings.HasPrefix(build, vm) {
+		return Settings{}, path + ": one of BUILD_PARAMETER_PATH and VM_PARAMETER_PATH starts with the other, so a key under one is also a key under the other"
+	}
+	if len(settings.WebsiteAliasDomains) == 0 {
+		return Settings{}, path + ": WEBSITE_ALIAS_DOMAINS is empty, and the Caddyfile's redirect site takes at least one domain"
+	}
+	mode := settings.MTASTSMode
+	if mode != "enforce" && mode != "testing" && mode != "none" {
+		return Settings{}, path + ": MTA_STS_MODE is " + strconv.Quote(mode) + ", and RFC 8461 defines enforce, testing, and none"
+	}
+	return settings, ""
+}

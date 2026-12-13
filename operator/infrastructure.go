@@ -1,0 +1,106 @@
+package resources
+
+import (
+	"strconv"
+	"strings"
+	"vm-resources/machine"
+	"vm-resources/parameters"
+	"vm-resources/settings"
+	"vm-resources/stack"
+)
+
+// fedoraAccount publishes Fedora's AMIs.
+const fedoraAccount = "125523088429"
+
+// putBuildInstanceAMIIfChanged points build-instance-ami-id at the newest Fedora cloud AMI of
+// BUILD_FEDORA_RELEASE, which the launch template reads, so each build instance boots it. EC2
+// checks the parameter's value as an AMI when the stack creates the launch template.
+func (env environment) putBuildInstanceAMIIfChanged() string {
+	release := strconv.Itoa(env.settings.BuildFedoraRelease)
+	images, failure := machine.DescribeImages(fedoraAccount, "Fedora-Cloud-Base-AmazonEC2.aarch64-"+release+"-*")
+	if failure != "" {
+		return failure
+	}
+	if len(images) == 0 {
+		return "Fedora publishes no cloud AMI of release " + release
+	}
+	// CreationDate is an ISO 8601 time, which sorts as a string. The first of equal dates wins.
+	newest := images[0]
+	for i := 1; i < len(images); i++ {
+		if newest.CreationDate < images[i].CreationDate {
+			newest = images[i]
+		}
+	}
+	path := env.settings.BuildParameterPath
+	existing, _, failure := machine.GetParameter(path + parameters.BuildInstanceAMIID)
+	if failure != "" || existing == newest.ID {
+		return failure
+	}
+	return machine.PutParameter(path+parameters.BuildInstanceAMIID, newest.ID, false, true, false)
+}
+
+// deployStack makes the stack match infrastructure.yaml and the settings it takes, with the VM's
+// network interface in subnet and the address of allocationID.
+func (env environment) deployStack(subnet string, allocationID string) string {
+	template, ok := machine.ReadFile("infrastructure.yaml")
+	if !ok {
+		return "infrastructure.yaml cannot be read"
+	}
+	// wireguard/wireguard-port.env is the port's one source.
+	portFile, ok := machine.ReadFile("wireguard/wireguard-port.env")
+	if !ok {
+		return "wireguard/wireguard-port.env cannot be read"
+	}
+	port := ""
+	found := false
+	for _, line := range strings.Split(portFile, "\n") {
+		line = strings.Trim(line, " \t\n\v\f\r")
+		if strings.HasPrefix(line, "WIREGUARD_PORT=") {
+			port = strings.TrimPrefix(line, "WIREGUARD_PORT=")
+			found = true
+			break
+		}
+	}
+	if !found {
+		return "wireguard/wireguard-port.env sets no WIREGUARD_PORT"
+	}
+	stackParameters := []machine.KeyValue{
+		{Key: "BuildInstanceType", Value: env.settings.BuildInstanceType}, {Key: "RpmCacheKey", Value: env.settings.RPMCacheKey},
+		{Key: "VmAmiName", Value: env.settings.VMAMIName}, {Key: "Subnet", Value: subnet}, {Key: "AddressAllocationId", Value: allocationID},
+		{Key: "WireguardPort", Value: port},
+	}
+	for _, parameter := range fixedStackParameters(env.settings) {
+		stackParameters = append(stackParameters, machine.KeyValue{Key: parameter.parameter, Value: parameter.value})
+	}
+	return stack.DeployTemplate(template, stackParameters)
+}
+
+// fixedStackParameter is a stack parameter that only a new deployment takes, with its setting in
+// settings.json and that setting's value.
+type fixedStackParameter struct {
+	parameter string
+	setting   string
+	value     string
+}
+
+// fixedStackParameters returns each stack parameter that only a new deployment takes, in the order
+// of the parameters' names.
+func fixedStackParameters(s settings.Settings) []fixedStackParameter {
+	return []fixedStackParameter{
+		{parameter: "BuildInstanceName", setting: "BUILD_INSTANCE_NAME", value: s.BuildInstanceName},
+		{parameter: "BuildLog", setting: "BUILD_LOG", value: s.BuildLog},
+		{parameter: "BuildParameterPath", setting: "BUILD_PARAMETER_PATH", value: s.BuildParameterPath},
+		{parameter: "ImageKey", setting: "IMAGE_KEY", value: s.ImageKey},
+		{parameter: "PcrKey", setting: "PCR_KEY", value: s.PCRKey},
+		{parameter: "Repository", setting: "REPOSITORY", value: s.Repository},
+		{parameter: "SecurebootKey", setting: "SECUREBOOT_KEY", value: s.SecurebootKey},
+		{parameter: "VmParameterPath", setting: "VM_PARAMETER_PATH", value: s.VMParameterPath},
+		{parameter: "WebsiteRepository", setting: "WEBSITE_REPOSITORY", value: s.WebsiteRepository},
+	}
+}
+
+// buildLogBucket names the bucket that holds the build's log, which infrastructure.yaml names after
+// the account.
+func buildLogBucket(accountID string) string {
+	return "bootc-build-logs-" + accountID
+}
