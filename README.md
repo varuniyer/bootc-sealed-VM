@@ -385,6 +385,7 @@ Anyone who records encrypted traffic today can read it once a quantum computer b
 - `infrastructure.yaml` is the CloudFormation template for the deployment's resources outside the VM (see [Provision the VM](#2-provision-the-vm)).
 - `build-and-publish.sh` is the build that each build instance runs (see [Builds](#architecture)).
 - `seal.sh` prepares and attaches the Secure Boot and PCR signatures inside the sealing-tools image (see [Signing Keys](#hardening)).
+- `AGENTS.md` holds the rules for work on this repository, and `test-checklist.md` lists the untested claims of `AGENTS.md`.
 - `fedora/` holds the base's recipe (see [Base Image](#architecture)). `install-builder.sh` and `builder.rpmmacros` install the builder, and `fedora.repo` is the one package repository that the builder installs from and holds, with its source packages. `download-source-rpms.sh` is the `fedora-source-rpms` stage's script. `rebuild-packages.sh` is the `fedora-rpms` stage's script, and `rebuilt/` holds one directory for each package it rebuilds (see [Rebuilt Fedora Packages](#architecture)). `rebuilt.repo`, `manifest.yaml`, `dracut.conf`, `postprocess.sh`, and `compose.sh` serve the `fedora-compose` stage.
 
 ### VM Boot and Update Files
@@ -410,5 +411,6 @@ Anyone who records encrypted traffic today can read it once a quantum computer b
 - `nftables.conf`, `nftables-capabilities.conf`, `nftables-address-families.conf`, `nftables_local.te`, and `fstab` hold the firewall ruleset with nftables' drop-ins and SELinux module, and `/var`'s mount options (see [Hardening](#hardening)).
 - `journald.conf` forwards the journal to the serial console (see [FAQ](#faq)).
 - `service-restrictions.conf` holds the shared systemd service restrictions (see [Hardening](#hardening)).
+- `networkmanager-restrictions.conf` holds the restrictions of NetworkManager's unit, in place of `service-restrictions.conf` (see [NetworkManager](#hardening)).
 - `tmpfiles.d/root.conf` masks systemd's `root.conf` tmpfiles entry.
 - `containers/` holds the signature policy for image updates (see [Signed Images](#architecture)). `policy.json` accepts local `containers-storage` images, so the build can install the image it just built. `sigstore-attachments.yaml` turns on sigstore attachments, so the VM reads image signatures from the registry. `sigpolicy.toml` asks `bootc install` to record the image as signed, which bootc's composefs backend honors once it carries bootc#2734, and `policy.json` checks each update's signature as bootc fetches it. `base-image-policy.json` and `SIGSTORE-redhat-release3` are the signature policy and key for Red Hat's Go image (see [Prepare the Machine, Accounts, and Settings](#1-prepare-the-machine-accounts-and-settings)).
