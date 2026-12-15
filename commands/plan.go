@@ -22,7 +22,7 @@ func StalwartPlan(acme bool, domain string, mailAliasDomains string, acmeEmail s
 	if acme {
 		// Stalwart writes each challenge's TXT record through deSEC, so the certificate also covers the
 		// tunnel name, whose address no other challenge reaches. Renewals keep the key that the DANE
-		// TLSA record pins (see the publish-tlsa command in operator/run.go).
+		// TLSA record pins (see the publish-tlsa command in vm-resource-commands/run.go).
 		acmeProvider = "{\"@type\":\"upsert\",\"object\":\"AcmeProvider\",\"matchOn\":[\"description\"],\"value\":{\"acme\":{\"description\":\"Let's Encrypt\"," +
 			"\"challengeType\":\"Dns01\",\"contact\":{" + quote(acmeEmail) + ":true},\"reuseKey\":true}}}\n"
 		certificateManagement = "{\"@type\":\"Automatic\",\"acmeProviderId\":\"#acme\",\"subjectAlternativeNames\":{\"mail\":true," + quote(tunnelName) + ":true}}"

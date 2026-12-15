@@ -114,11 +114,11 @@ FROM registry.access.redhat.com/ubi10/go-toolset:latest AS vm-resources-compile
 # The tests read settings.json, infrastructure.yaml, and the WireGuard port from beside the module,
 # as in the checkout, and go.mod's replace finds commands/ beside it. The image's GOPATH lies in its
 # source directory, where ./... would read it.
-COPY --chown=1001:0 operator/ /opt/app-root/src/operator/
+COPY --chown=1001:0 vm-resource-commands/ /opt/app-root/src/vm-resource-commands/
 COPY --chown=1001:0 commands/ /opt/app-root/src/commands/
 COPY --chown=1001:0 settings.json infrastructure.yaml /opt/app-root/src/
 COPY --chown=1001:0 wireguard/wireguard-port.env /opt/app-root/src/wireguard/
-WORKDIR /opt/app-root/src/operator
+WORKDIR /opt/app-root/src/vm-resource-commands
 ENV GOPATH=/tmp/go
 RUN ! gofmt -l . | grep . && go vet ./... && go test ./... && CGO_ENABLED=0 go build -mod=readonly -trimpath -o /tmp/vm-resources ./cmd/vm-resources
 

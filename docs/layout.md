@@ -3,8 +3,8 @@
 ## Build & Provisioning
 - `Containerfile` defines the multi-stage build.
 - `setup.sh` applies the rootfs stage's build-time mutations.
-- `build-vm-resources.sh` compiles the `vm-resources` binary from `operator/` and writes it to `./vm-resources` (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)).
-- `operator/` holds the Go source of `vm-resources`, whose commands `./vm-resources help` lists (see [Deployment & Configuration](deployment.md)), with `machine/`, which holds every call that leaves the program.
+- `build-vm-resources.sh` compiles the `vm-resources` binary from `vm-resource-commands/` and writes it to `./vm-resources` (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)).
+- `vm-resource-commands/` holds the Go source of `vm-resources`, whose commands `./vm-resources help` lists (see [Deployment & Configuration](deployment.md)), with `machine/`, which holds every call that leaves the program.
 - `commands/` holds the Go module of the commands that the VM and the build run (see [Commands](architecture.md)).
 - `letsencrypt-roots.pem` holds Let's Encrypt's root certificates, ISRG Root X1 and ISRG Root X2 (see [Provision the VM](deployment.md#2-provision-the-vm)).
 - `settings.json` holds the deployment settings (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)), and the names the `vm-resources` commands share with `build-and-publish.sh` or the stack: the VM AMI, this repository's ECR and CodeCommit repositories, the website's CodeCommit repository, the key aliases, the build instances' name, the build log's key, and the two parameter paths.

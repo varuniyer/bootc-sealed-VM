@@ -13,7 +13,7 @@ printf 'relay-password' > relay-password
 printf 'desec-token' > desec-token
 
 # render_plan renders the plan with the script-utils binary at $1, without the AcmeProvider, whose creation registers
-# a Let's Encrypt account. The hash is the one that operator/change_passwords.go's bcrypt call made of
+# a Let's Encrypt account. The hash is the one that vm-resource-commands/change_passwords.go's bcrypt call made of
 # check-password.
 render_plan() {
     # shellcheck disable=SC2016
