@@ -8,8 +8,7 @@ enabled=1
 gpgcheck=1
 gpgkey=file:///usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-$releasever-primary
 
-# The fedora-source-rpms stage downloads the source RPMs that the fedora-rpms stage rebuilds from this
-# repository, and checks each against the release's key with rpmkeys.
+# The fedora-source-rpms stage enables this repository to download Rawhide source RPMs.
 [rawhide-source]
 name=Fedora Rawhide source packages
 metalink=https://mirrors.fedoraproject.org/metalink?repo=rawhide-source&arch=source

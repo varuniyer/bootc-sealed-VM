@@ -6,7 +6,7 @@
 FROM localhost/fedora-builder AS postgresql-rpm
 COPY postgresql/pgdg-source.repo /etc/yum.repos.d/
 COPY postgresql/PGDG-RPM-GPG-KEY-Fedora /etc/pki/rpm-gpg/
-COPY fetch-url.sh rebuild-rpm.sh postgresql/build.sh /
+COPY fetch-url.sh rebuild-rpm.sh fedora/verify-source-rpm.sh postgresql/build.sh /
 RUN bash /build.sh
 
 # build-and-publish.sh verifies the build provenance of bootc's release archives before it builds any
@@ -21,7 +21,7 @@ RUN bash /build.sh
 # rebuild up in the cache by the source RPM's SHA-256.
 FROM localhost/fedora-builder AS fedora-source-rpms
 COPY fedora/rebuilt/ /rebuilt/
-COPY fedora/download-source-rpms.sh /
+COPY fedora/download-source-rpms.sh fedora/verify-source-rpm.sh /
 RUN bash /download-source-rpms.sh
 
 
