@@ -27,13 +27,17 @@ older_build_instance_ids=$(aws ec2 describe-instances --filters "Name=tag:Name,V
 [ -z "$older_build_instance_ids" ] || \
     aws ec2 terminate-instances --instance-ids $older_build_instance_ids >/dev/null
 
+sha256_hex() { sha256sum "$@" | cut -d' ' -f1; }
+# sign_with_kms prints the base64 signature that the KMS key $1 makes over the file $3 with the algorithm $2.
+sign_with_kms() { aws kms sign --key-id "$1" --signing-algorithm "$2" --message-type RAW --message "fileb://$3" --query Signature --output text; }
+
 # fetch_attested downloads the asset $3 of the release $2 of the GitHub repository $1, and accepts it only when its
 # attestation shows that the GitHub repository's workflow $4 built it from the source that the remaining
 # gh attestation verify options name. GitHub serves a public repository's attestations without a login.
 fetch_attested() {
     local hash
     fetch_url -o "$3" "https://github.com/$1/releases/download/$2/$3"
-    hash=$(sha256sum "$3" | cut -d' ' -f1)
+    hash=$(sha256_hex "$3")
     fetch_url "https://api.github.com/repos/$1/attestations/sha256:$hash" | script-utils attestation-bundles > "$3.jsonl"
     gh attestation verify "$3" --bundle "$3.jsonl" --repo "$1" --signer-workflow "$1/.github/workflows/$4" "${@:5}"
 }
@@ -57,8 +61,6 @@ done
 IMAGE=$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$REPOSITORY:latest
 aws ecr get-login-password | podman login --password-stdin -u AWS "${IMAGE%%/*}"
 
-# sign_with_kms prints the base64 signature that the KMS key $1 makes over the file $3 with the algorithm $2.
-sign_with_kms() { aws kms sign --key-id "$1" --signing-algorithm "$2" --message-type RAW --message "fileb://$3" --query Signature --output text; }
 # verify_signature fails unless the base64 signature $3 over the file $2 verifies under the PEM public key $1.
 verify_signature() {
     base64 -d <<< "$3" > "$2.sig"
@@ -79,11 +81,10 @@ sign_attributes() {
 mkdir sealed
 aws ssm get-parameter --name "${BUILD_PARAMETER_PATH}secureboot-certificate" --query Parameter.Value --output text > sealed/secureboot.crt
 fetch_kms_public_key "$PCR_KEY" sealed/pcr.pub.pem
-# The rootfs stage copies the image key's public half to the path containers/policy.json names, so
-# the composefs digest covers the key the VM checks each update against.
+# The rootfs stage installs the image key's public half inside the composefs digest.
 fetch_kms_public_key "$IMAGE_KEY" image.pub
 # The base is Rawhide, and Fedora's update system names the release number whose key signs it, so
-# each branching reaches the image without a change here. A failed build publishes nothing.
+# each branching reaches the image without a change here.
 fedora_release=$(fetch_url 'https://bodhi.fedoraproject.org/releases/?rows_per_page=100' | script-utils rawhide-release)
 fedora/install-builder.sh "$fedora_release"
 # Every stage this script builds starts from scratch or from an image this build made, so no stage pulls an image.
@@ -103,7 +104,7 @@ copy_from_image() {
 # to the entry's key, so an archive that S3 holds under another key fails the check.
 write_cache_statement() {
     local archive_hash
-    archive_hash=$(sha256sum rpm-cache-entry.tar | cut -d' ' -f1)
+    archive_hash=$(sha256_hex rpm-cache-entry.tar)
     echo "$1 $archive_hash" > rpm-cache-entry.statement
 }
 # Each package under fedora/rebuilt is rebuilt from Rawhide's current source RPM, which the
@@ -117,8 +118,8 @@ fetch_kms_public_key "$RPM_CACHE_KEY" rpm-cache.pub.pem
 for package_directory in fedora/rebuilt/*; do
     name=${package_directory##*/}
     source_rpm=$(echo "fedora-source-rpms/$name"/*.src.rpm)
-    source_hash=$(sha256sum "$source_rpm" | cut -d' ' -f1)
-    entry_key=$source_hash/$(cat "$package_directory"/* rebuild-rpm.sh fedora/rebuild-packages.sh | sha256sum | cut -d' ' -f1).tar
+    source_hash=$(sha256_hex "$source_rpm")
+    entry_key=$source_hash/$(cat "$package_directory"/* rebuild-rpm.sh fedora/rebuild-packages.sh | sha256_hex).tar
     mkdir "fedora-rpms/$name"
     # An entry counts only under the signature of the KMS key $RPM_CACHE_KEY, which S3 holds as the
     # object's metadata, and only the RPMs at the top of its archive reach fedora-rpms/.
@@ -174,21 +175,20 @@ sign_attributes uki
 "${seal[@]}" localhost/sealing-tools bash /seal.sh attach uki
 
 "${podman_build[@]}" --target sealed -t "$IMAGE" .
-# The registry takes the image under the candidate tag, and the latest tag moves only once the
-# registry holds the image's signature, so neither the VM nor a later build finds latest without one.
+# The build pushes the image under candidate. A stop before promotion leaves latest unchanged.
 podman push --digestfile sealed/digest "$IMAGE" "docker://${IMAGE%:*}:candidate"
 
-# The VM accepts an update only with this signature, which containers/policy.json checks against the
-# image key's public half. The registry holds it as a sigstore attachment: an image, tagged with the
-# signed image's digest, whose one layer is the signed payload and whose annotation is the signature.
+# The registry holds the signature as a sigstore attachment tagged with the signed image's digest.
+# Its one layer is the signed payload, and the layer's annotation holds the signature.
 digest=$(<sealed/digest)
-signature_tag=${digest/:/-}.sig
+signature_prefix=${digest%%:*}-
+signature_tag=$signature_prefix${digest#*:}.sig
 attachment=sealed/attachment
 mkdir -p $attachment/blobs/sha256
 # store_blob stores the file $1 as a blob of the attachment and prints its digest and size.
 store_blob() {
     local hash size
-    hash=$(sha256sum "$1" | cut -d' ' -f1)
+    hash=$(sha256_hex "$1")
     size=$(stat -c %s "$1")
     cp "$1" "$attachment/blobs/sha256/$hash"
     printf 'sha256:%s %s\n' "$hash" "$size"
@@ -218,14 +218,12 @@ read -r manifest_digest manifest_size <<< "$manifest_blob"
 printf '{"imageLayoutVersion":"1.0.0"}' > $attachment/oci-layout
 print_document '{"schemaVersion":2,"manifests":[{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"%s","size":%s}]}\n' "$manifest_digest" "$manifest_size" > $attachment/index.json
 skopeo copy "oci:$attachment" "docker://${IMAGE%:*}:$signature_tag"
-# skopeo reads the image by its digest under containers/policy.json and gives the latest tag the same
-# manifest only when the registry's signature passes. The attachment's tag names the digest and so
-# serves both tags, and --remove-signatures keeps skopeo from writing the attachment again.
+# candidate and latest share the attachment. --remove-signatures keeps skopeo from writing it again.
 skopeo --policy containers/policy.json copy --preserve-digests --remove-signatures "docker://${IMAGE%:*}@$digest" "docker://$IMAGE"
 # The registry keeps the signature of the image under latest alone. A delete by tag removes the tag,
 # and ECR deletes an attachment that no tag names. The log names a tag that a call left, and the
 # next build removes it.
-other_signature_tags=$(aws ecr list-images --repository-name "$REPOSITORY" --filter tagStatus=TAGGED --query "imageIds[?starts_with(imageTag, 'sha256-') && imageTag != '$signature_tag'].imageTag" --output text)
+other_signature_tags=$(aws ecr list-images --repository-name "$REPOSITORY" --filter tagStatus=TAGGED --query "imageIds[?starts_with(imageTag, '$signature_prefix') && imageTag != '$signature_tag'].imageTag" --output text)
 for other_signature_tag in $other_signature_tags; do
     aws ecr batch-delete-image --repository-name "$REPOSITORY" --image-ids "imageTag=$other_signature_tag" --query 'failures[].[imageId.imageTag, failureCode]' --output text
 done
