@@ -243,7 +243,11 @@ snapshot=$(aws ec2 create-snapshot \
     --tag-specifications "ResourceType=snapshot,Tags=[{Key=Name,Value=$VM_AMI_NAME}]" \
     --query SnapshotId --output text)
 # The waiter gives up after ten minutes, and a first snapshot of the volume can take longer.
-aws ec2 wait snapshot-completed --snapshot-ids "$snapshot" || aws ec2 wait snapshot-completed --snapshot-ids "$snapshot"
+for attempt in 1 2; do
+    aws ec2 wait snapshot-completed --snapshot-ids "$snapshot" && break
+    wait_status=$?
+    [ "$attempt" = 1 ] || exit "$wait_status"
+done
 
 # The VM's firmware trusts only this certificate, as its platform key, key exchange key, and signature
 # database. The GUID names the entries' owner, and a fixed one keeps PCR 7 the same for every VM.
