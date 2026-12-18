@@ -188,18 +188,21 @@ func TestSyncWgFailures(t *testing.T) {
 }
 
 func TestSyncMalformedJobAnswersStopBeforeSyncconf(t *testing.T) {
-	for _, answer := range []string{`{}`, `[1]`, `[`, `null`, `[null]`} {
+	for _, answer := range []string{`{}`, `[1]`, `[`, `null`} {
 		m, ok := runSync(t, syncSetup{devices: "{}", presharedKeys: "{}", jobAnswer: answer})
-		if answer == `[null]` {
-			// A null item is a record without members, which no check passes, so the job is skipped.
-			if !ok {
-				t.Errorf("answer %q: Sync failed, logs %v", answer, m.logs)
-			}
-			continue
-		}
 		if ok || len(m.wgCalls) != 1 {
 			t.Errorf("answer %q: ok %v, wg calls %v", answer, ok, m.wgCalls)
 		}
+	}
+}
+
+func TestSyncSkipsNullJob(t *testing.T) {
+	m, ok := runSync(t, syncSetup{devices: "{}", presharedKeys: "{}", jobAnswer: `[null]`})
+	if !ok || len(m.wgCalls) != 2 || m.wgCalls[1] != (wgCall{"syncconf", interfaceBlock()}) || m.files[peerNamesPath] != "{}\n" {
+		t.Errorf("Sync returned %v, wg calls %q, peer-names %q", ok, m.wgCalls, m.files[peerNamesPath])
+	}
+	if len(m.logs) != 1 || !strings.Contains(m.logs[0], "skipped the peer job-null-null:") {
+		t.Errorf("logs %q, want a skip of job-null-null", m.logs)
 	}
 }
 
