@@ -45,25 +45,26 @@ func Policy(accountID string) string {
 // the key while its policy differs. It refuses a key that carries the alias and is not one EnsureKey
 // would create, such as a key whose material someone imported and so also holds outside KMS.
 func EnsureKey(key SigningKey, policy string) string {
+	const signingUsage = "SIGN_VERIFY"
 	metadata, found, failure := machine.DescribeKey(key.Alias)
 	if failure != "" {
 		return failure
 	}
 	if !found {
-		keyID, createFailure := machine.CreateKey(key.Spec, "SIGN_VERIFY", key.Description, policy)
+		keyID, createFailure := machine.CreateKey(key.Spec, signingUsage, key.Description, policy)
 		if createFailure != "" {
 			return createFailure
 		}
 		return machine.CreateAlias(key.Alias, keyID)
 	}
-	if metadata.Origin != "AWS_KMS" || metadata.MultiRegion || metadata.KeySpec != key.Spec || metadata.KeyUsage != "SIGN_VERIFY" {
+	if metadata.Origin != "AWS_KMS" || metadata.MultiRegion || metadata.KeySpec != key.Spec || metadata.KeyUsage != signingUsage {
 		multiRegion := "false"
 		if metadata.MultiRegion {
 			multiRegion = "true"
 		}
 		return "the key that carries the alias has origin " + metadata.Origin + ", multi-Region " + multiRegion + ", spec " + metadata.KeySpec +
 			", and usage " + metadata.KeyUsage + ". The alias takes only a key of origin AWS_KMS, multi-Region false, spec " + key.Spec +
-			", and usage SIGN_VERIFY. Delete the alias, and the next run makes a new key"
+			", and usage " + signingUsage + ". Delete the alias, and the next run makes a new key"
 	}
 	return PutPolicyIfChanged(metadata.KeyID, policy)
 }
