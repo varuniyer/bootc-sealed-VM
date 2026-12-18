@@ -366,19 +366,43 @@ func TestStorePendingSecrets(t *testing.T) {
 	if !StorePendingSecrets("/store", `{}`) || len(m.files) != 2 {
 		t.Error("an empty object changed the store")
 	}
-	cases := []string{`{"ok":"1","../x":"2"}`, `{"ok":"1",".hidden":"2"}`, `{"ok":"1","a/b":"2"}`, `{"ok":"1","b":2}`, `{"ok":"1","b":null}`, `{"ok":"1","b":["x"]}`,
-		`{"ok":"1","":"2"}`, `[]`, `"x"`, `null`, `{"ok":"1"`, `{"ok":"1"} x`, "{\"ok\":\"\xff\"}"}
-	for _, pending := range cases {
+	const validKey, validSecret = "fixture-key", "first-secret"
+	const validOpening = `{"` + validKey + `":"` + validSecret
+	const validPrefix = validOpening + `"`
+	cases := []struct {
+		pending       string
+		keysAndValues []string
+	}{
+		{validPrefix + `,"../x":"second-secret"}`, []string{"../x", "second-secret"}},
+		{validPrefix + `,".hidden":"second-secret"}`, []string{".hidden", "second-secret"}},
+		{validPrefix + `,"a/b":"second-secret"}`, []string{"a/b", "second-secret"}},
+		{validPrefix + `,"bad-entry":2468}`, []string{"bad-entry", "2468"}},
+		{validPrefix + `,"bad-entry":null}`, []string{"bad-entry", "null"}},
+		{validPrefix + `,"bad-entry":["array-secret"]}`, []string{"bad-entry", "array-secret"}},
+		{validPrefix + `,"":"second-secret"}`, []string{"second-secret"}},
+		{`[]`, nil},
+		{`"scalar-secret"`, []string{"scalar-secret"}},
+		{`null`, nil},
+		{validPrefix, nil},
+		{validPrefix + `} trailing-text`, []string{"trailing-text"}},
+		{validOpening + "\xff\"}", nil},
+	}
+	for _, c := range cases {
 		m := installFakeMachine(t)
-		if StorePendingSecrets("/store", pending) {
-			t.Errorf("StorePendingSecrets accepted %q", pending)
+		if StorePendingSecrets("/store", c.pending) {
+			t.Errorf("StorePendingSecrets accepted %q", c.pending)
 		}
 		if len(m.writes) != 0 {
-			t.Errorf("%q wrote %v before it refused", pending, m.writes)
+			t.Errorf("%q wrote %v before it refused", c.pending, m.writes)
+		}
+		if len(m.logs) != 1 {
+			t.Errorf("%q logged %q, want one refusal", c.pending, m.logs)
 		}
 		for _, line := range m.logs {
-			if strings.Contains(line, "ok") && strings.Contains(line, "1") && strings.Contains(line, pending) {
-				t.Errorf("the message quotes the value: %q", line)
+			for _, text := range append([]string{c.pending, validKey, validSecret}, c.keysAndValues...) {
+				if strings.Contains(line, text) {
+					t.Errorf("the message quotes %q from %q: %q", text, c.pending, line)
+				}
 			}
 		}
 	}
