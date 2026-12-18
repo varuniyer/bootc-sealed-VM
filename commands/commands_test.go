@@ -10,23 +10,16 @@ import (
 
 func TestParseIntegerAgreesWithExactArithmetic(t *testing.T) {
 	random := rand.New(rand.NewSource(4))
-	digits := func(n int) string {
-		var sb strings.Builder
-		for i := 0; i < n; i++ {
-			sb.WriteByte(byte('0' + random.Intn(10)))
-		}
-		return sb.String()
-	}
 	limit := new(big.Rat).SetInt64(maxCount)
 	accepted := 0
 	for n := 0; n < 100000; n++ {
 		whole := "0"
 		if random.Intn(8) != 0 {
-			whole = string(byte('1'+random.Intn(9))) + digits(random.Intn(20))
+			whole = string(byte('1'+random.Intn(9))) + randomDigits(random, random.Intn(20))
 		}
 		fraction := ""
 		if random.Intn(3) == 0 {
-			fraction = digits(1+random.Intn(4)) + strings.Repeat("0", random.Intn(3))
+			fraction = randomDigits(random, 1+random.Intn(4)) + strings.Repeat("0", random.Intn(3))
 		}
 		exponent := ""
 		if random.Intn(3) == 0 {

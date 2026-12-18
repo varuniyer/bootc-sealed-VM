@@ -3,6 +3,7 @@ package commands
 import (
 	"bytes"
 	"encoding/base64"
+	"math/rand"
 	"sort"
 	"strings"
 	"testing"
@@ -11,6 +12,14 @@ import (
 // testKey returns a WireGuard key of 32 bytes that all hold b, in base64.
 func testKey(b byte) string {
 	return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{b}, 32))
+}
+
+func randomDigits(random *rand.Rand, n int) string {
+	var digits strings.Builder
+	for i := 0; i < n; i++ {
+		digits.WriteByte(byte('0' + random.Intn(10)))
+	}
+	return digits.String()
 }
 
 type wgCall struct {
