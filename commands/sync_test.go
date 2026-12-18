@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"math/rand"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -19,6 +20,11 @@ type syncSetup struct {
 
 func runSync(t *testing.T, s syncSetup) (*fakeMachine, bool) {
 	t.Helper()
+	return wireguardMachine(t, s), Sync()
+}
+
+func wireguardMachine(t *testing.T, s syncSetup) *fakeMachine {
+	t.Helper()
 	m := installFakeMachine(t)
 	m.parameters["wireguard-devices"] = s.devices
 	m.files[presharedKeysPath] = s.presharedKeys
@@ -29,7 +35,7 @@ func runSync(t *testing.T, s syncSetup) (*fakeMachine, bool) {
 	if s.priorJobs != "" {
 		m.files[jobPeersPath] = s.priorJobs
 	}
-	return m, Sync()
+	return m
 }
 
 func peerBlock(publicKey string, presharedKey string, address string) string {
@@ -37,7 +43,11 @@ func peerBlock(publicKey string, presharedKey string, address string) string {
 }
 
 func interfaceBlock() string {
-	return "[Interface]\nPrivateKey = " + testKey(1) + "\nListenPort = 51820\n"
+	return interfaceBlockAt("51820")
+}
+
+func interfaceBlockAt(port string) string {
+	return "[Interface]\nPrivateKey = " + testKey(1) + "\nListenPort = " + port + "\n"
 }
 
 func devicesJSON(entries ...string) string {
@@ -133,27 +143,24 @@ func TestSyncStopsBeforeWgOnBadInput(t *testing.T) {
 	good := devicesJSON(device("alice", testKey(10), "10.0.0.2"))
 	goodKeys := `{"alice":"` + testKey(20) + `"}`
 	cases := []struct {
-		name   string
-		mutate func(m *fakeMachine)
+		name     string
+		mutate   func(m *fakeMachine)
+		wantLogs []string
 	}{
-		{"devices parameter missing", func(m *fakeMachine) { delete(m.parameters, "wireguard-devices") }},
-		{"devices are no object", func(m *fakeMachine) { m.parameters["wireguard-devices"] = `[]` }},
-		{"a device is no object", func(m *fakeMachine) { m.parameters["wireguard-devices"] = `{"a":1}` }},
-		{"devices are invalid JSON", func(m *fakeMachine) { m.parameters["wireguard-devices"] = `{"a":` }},
-		{"preshared keys unreadable", func(m *fakeMachine) { m.unreadable[presharedKeysPath] = true }},
-		{"preshared keys are an array", func(m *fakeMachine) { m.files[presharedKeysPath] = `[]` }},
-		{"private key unreadable", func(m *fakeMachine) { m.unreadable[privateKeyPath] = true }},
-		{"private key short", func(m *fakeMachine) { m.files[privateKeyPath] = "abc=" }},
-		{"private key with newline", func(m *fakeMachine) { m.files[privateKeyPath] = testKey(1) + "\n" }},
-		{"port unset", func(m *fakeMachine) { delete(m.environment, "WIREGUARD_PORT") }},
+		{"devices parameter missing", func(m *fakeMachine) { delete(m.parameters, "wireguard-devices") }, nil},
+		{"devices are no object", func(m *fakeMachine) { m.parameters["wireguard-devices"] = `[]` }, []string{"parameter is not a JSON object of objects"}},
+		{"a device is no object", func(m *fakeMachine) { m.parameters["wireguard-devices"] = `{"a":1}` }, []string{"parameter is not a JSON object of objects"}},
+		{"devices are invalid JSON", func(m *fakeMachine) { m.parameters["wireguard-devices"] = `{"a":` }, []string{"parameter is not a JSON object of objects"}},
+		{"preshared keys unreadable", func(m *fakeMachine) { m.unreadable[presharedKeysPath] = true }, nil},
+		{"preshared keys are an array", func(m *fakeMachine) { m.files[presharedKeysPath] = `[]` }, []string{"preshared keys are not one JSON object"}},
+		{"private key unreadable", func(m *fakeMachine) { m.unreadable[privateKeyPath] = true }, nil},
+		{"private key short", func(m *fakeMachine) { m.files[privateKeyPath] = "abc=" }, []string{"private key of wg0 is malformed"}},
+		{"private key with newline", func(m *fakeMachine) { m.files[privateKeyPath] = testKey(1) + "\n" }, []string{"private key of wg0 is malformed"}},
+		{"port unset", func(m *fakeMachine) { delete(m.environment, "WIREGUARD_PORT") }, []string{"WIREGUARD_PORT is not set"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			m := installFakeMachine(t)
-			m.parameters["wireguard-devices"] = good
-			m.files[presharedKeysPath] = goodKeys
-			m.files[privateKeyPath] = testKey(1)
-			m.environment["WIREGUARD_PORT"] = "51820"
+			m := wireguardMachine(t, syncSetup{devices: good, presharedKeys: goodKeys, jobAnswer: "[]"})
 			c.mutate(m)
 			if Sync() {
 				t.Error("Sync succeeded")
@@ -161,19 +168,37 @@ func TestSyncStopsBeforeWgOnBadInput(t *testing.T) {
 			if len(m.wgCalls) != 0 || m.psqlCalls != 0 {
 				t.Errorf("wg calls %v, psql calls %d", m.wgCalls, m.psqlCalls)
 			}
+			if !slices.EqualFunc(m.logs, c.wantLogs, strings.Contains) {
+				t.Errorf("logs %q, want lines that contain %q", m.logs, c.wantLogs)
+			}
 		})
+	}
+}
+
+func TestSyncValidatesPortBeforeWg(t *testing.T) {
+	for _, port := range []string{"1", "65535", "00008"} {
+		t.Run(port, func(t *testing.T) {
+			m := wireguardMachine(t, syncSetup{devices: "{}", presharedKeys: "{}", jobAnswer: "[]"})
+			m.environment["WIREGUARD_PORT"] = port
+			want := interfaceBlockAt(port)
+			if !Sync() || len(m.wgCalls) != 2 || m.wgCalls[0] != (wgCall{"addconf", want}) || m.wgCalls[1] != (wgCall{"syncconf", want}) {
+				t.Errorf("wg calls %q, logs %q", m.wgCalls, m.logs)
+			}
+		})
+	}
+	for _, port := range []string{"", "0", "65536", "-1", "+1", "0x1", "1_0", " 1", "1\n", "port"} {
+		m := wireguardMachine(t, syncSetup{devices: "{}", presharedKeys: "{}", jobAnswer: "[]"})
+		m.environment["WIREGUARD_PORT"] = port
+		if Sync() || len(m.wgCalls) != 0 || m.psqlCalls != 0 || len(m.logs) != 1 || !strings.Contains(m.logs[0], "decimal port from 1 to 65535") {
+			t.Errorf("port %q: wg calls %q, psql calls %d, logs %q", port, m.wgCalls, m.psqlCalls, m.logs)
+		}
 	}
 }
 
 func TestSyncWgFailures(t *testing.T) {
 	devices := devicesJSON(device("alice", testKey(10), "10.0.0.2"))
 	for _, failing := range []string{"addconf", "syncconf"} {
-		m := installFakeMachine(t)
-		m.parameters["wireguard-devices"] = devices
-		m.files[presharedKeysPath] = `{"alice":"` + testKey(20) + `"}`
-		m.files[privateKeyPath] = testKey(1)
-		m.environment["WIREGUARD_PORT"] = "51820"
-		m.psqlAnswer = "[]"
+		m := wireguardMachine(t, syncSetup{devices: devices, presharedKeys: `{"alice":"` + testKey(20) + `"}`, jobAnswer: "[]"})
 		m.wgFails[failing] = true
 		if Sync() {
 			t.Errorf("Sync succeeded while %s failed", failing)

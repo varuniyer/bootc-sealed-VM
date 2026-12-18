@@ -59,6 +59,11 @@ func Sync() bool {
 		logLine("WIREGUARD_PORT is not set.")
 		return false
 	}
+	// ParseUint rejects sign prefixes, so only decimal digits from port reach wg.
+	if portNumber, err := strconv.ParseUint(port, 10, 16); err != nil || portNumber == 0 {
+		logLine("WIREGUARD_PORT must be a decimal port from 1 to 65535.")
+		return false
+	}
 	presharedKeys, ok := readRecordDocument(presharedKeysText)
 	if !ok {
 		logLine("The device preshared keys are not one JSON object.")
