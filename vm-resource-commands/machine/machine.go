@@ -62,9 +62,8 @@ func Log(text string) {
 	fmt.Fprintln(logWriter, text)
 }
 
-func WriteStdout(text string) bool {
-	_, err := io.WriteString(os.Stdout, text)
-	return err == nil
+func WriteStdout(text string) {
+	io.WriteString(os.Stdout, text)
 }
 
 // Pause waits for the given number of seconds and reports whether the wait ran to its end. A signal ends a wait
