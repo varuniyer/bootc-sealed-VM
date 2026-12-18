@@ -203,6 +203,9 @@ func TestSyncWgFailures(t *testing.T) {
 		if Sync() {
 			t.Errorf("Sync succeeded while %s failed", failing)
 		}
+		if len(m.wgCalls) == 0 || m.wgCalls[len(m.wgCalls)-1].subcommand != failing {
+			t.Errorf("Sync made the wg calls %q, and its last call should be %s", m.wgCalls, failing)
+		}
 		if failing == "addconf" && m.psqlCalls != 0 {
 			t.Error("the job query ran after addconf failed")
 		}
