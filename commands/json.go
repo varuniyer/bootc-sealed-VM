@@ -164,8 +164,8 @@ func quote(text string) string {
 }
 
 // newDecoder returns a decoder over s from index i. It accepts a repeated key, requires valid UTF-8
-// (RFC 3629) in a string and no lone surrogate escape, and refuses nesting past 10000, three points
-// that RFC 8259 leaves to the reader.
+// (RFC 3629) in a string and no lone surrogate escape, and refuses nesting past the limit of the
+// jsontext package, three points that RFC 8259 leaves to the reader.
 func newDecoder(s string, i int) *jsontext.Decoder {
 	return jsontext.NewDecoder(strings.NewReader(s[min(i, len(s)):]), jsontext.AllowDuplicateNames(true))
 }

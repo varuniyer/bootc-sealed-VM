@@ -5,8 +5,13 @@ import (
 	"testing"
 )
 
+const jsonNestingLimit = 10000
+
+func nestedArrays(nesting int) string {
+	return strings.Repeat("[", nesting) + strings.Repeat("]", nesting)
+}
+
 func TestDocumentStartConformance(t *testing.T) {
-	deep := func(n int) string { return strings.Repeat("[", n) + strings.Repeat("]", n) }
 	cases := []struct {
 		name   string
 		text   string
@@ -15,9 +20,10 @@ func TestDocumentStartConformance(t *testing.T) {
 		{"object with space around", " \t\r\n{\"a\":1}\n", true},
 		{"repeated key", `{"a":1,"a":2}`, true},
 		{"null member", `{"a":null}`, true},
-		{"surrogate pair", `{"a":"😀"}`, true},
-		{"nesting at the limit", deep(10000), true},
-		{"nesting past the limit", deep(10001), false},
+		{"four-byte UTF-8", `{"a":"😀"}`, true},
+		{"surrogate pair", `{"a":"\ud83d\ude00"}`, true},
+		{"nesting at the limit", nestedArrays(jsonNestingLimit), true},
+		{"nesting past the limit", nestedArrays(jsonNestingLimit+1), false},
 		{"invalid UTF-8", "{\"a\":\"\xff\"}", false},
 		{"overlong UTF-8", "{\"a\":\"\xc0\x80\"}", false},
 		{"lone high surrogate", `{"a":"\ud800"}`, false},
