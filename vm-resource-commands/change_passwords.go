@@ -8,15 +8,6 @@ import (
 	"vm-resources/prompt"
 )
 
-// requireVM returns the VM's instance ID, and fails while no VM exists.
-func (env environment) requireVM() (string, string) {
-	vmInstanceID, found, failure := findVM()
-	if failure == "" && !found {
-		failure = "no VM exists. Run ./vm-resources provision first (see README)"
-	}
-	return vmInstanceID, failure
-}
-
 // changeMailPassword sends the VM a bcrypt hash of the mail password and reboots it, unless the
 // VM's Stalwart accepts the password and no hash is pending. bcrypt salts every hash, so a pending
 // hash that the password matches stays, and the reboot a stopped run left undone follows.

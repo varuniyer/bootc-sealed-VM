@@ -74,6 +74,15 @@ func findVM() (string, bool, string) {
 	return ids[0], true, ""
 }
 
+// requireVM returns the VM's instance ID, and fails while no VM exists.
+func (env environment) requireVM() (string, string) {
+	vmInstanceID, found, failure := findVM()
+	if failure == "" && !found {
+		failure = "no VM exists. Run ./vm-resources provision first (see README)"
+	}
+	return vmInstanceID, failure
+}
+
 // findVMAMI returns the VM AMI that the build registered under name, and false while none exists.
 func findVMAMI(name string) (machine.Image, bool, string) {
 	images, failure := machine.DescribeImages("self", name)
@@ -159,10 +168,17 @@ func waitForPostgreSQL(tunnelName string, rootsPEM string, accepting bool, previ
 	}
 }
 
+func bootSecretNames() []string {
+	return []string{parameters.PendingSecrets, parameters.PostgreSQLExperimentsPasswordHash}
+}
+
 // findBootSecrets reports whether Parameter Store holds a boot secret.
 func (env environment) findBootSecrets() (bool, string) {
-	path := env.settings.VMParameterPath
-	found, failure := machine.GetParameterNames([]string{path + parameters.PendingSecrets, path + parameters.PostgreSQLExperimentsPasswordHash})
+	var paths []string
+	for _, name := range bootSecretNames() {
+		paths = append(paths, env.settings.VMParameterPath+name)
+	}
+	found, failure := machine.GetParameterNames(paths)
 	return failure == "" && len(found) > 0, failure
 }
 
@@ -173,7 +189,7 @@ func (env environment) deleteBootSecrets() string {
 	if failure != "" || !found {
 		return failure
 	}
-	return parameters.Delete(env.settings.VMParameterPath, []string{parameters.PendingSecrets, parameters.PostgreSQLExperimentsPasswordHash}, false)
+	return parameters.Delete(env.settings.VMParameterPath, bootSecretNames(), false)
 }
 
 // removeBootSecretsOnceAccepting deletes the boot secrets once PostgreSQL accepts connections. An
