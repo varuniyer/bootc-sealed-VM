@@ -1,9 +1,11 @@
-// Package text holds the failure and wait constants that the vm-resources commands share, and the
+// Package text holds the failure and wait values that the vm-resources commands share, and the
 // join of two failure texts.
 package text
 
+import "context"
+
 // Interrupted is the failure of a wait that a signal ends, in the words of a canceled context.
-const Interrupted = "context canceled"
+var Interrupted = context.Canceled.Error()
 
 // PollSeconds is the wait between two polls of a resource that AWS changes.
 const PollSeconds = 10
