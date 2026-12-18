@@ -3,7 +3,6 @@ package resources
 import (
 	"encoding/hex"
 	"slices"
-	"strings"
 	"vm-resources/certificates"
 	"vm-resources/desec"
 	"vm-resources/kms"
@@ -335,7 +334,7 @@ func (env environment) provision() (failure string) {
 	values = append(values, machine.KeyValue{Key: parameters.ACMEEmail, Value: s.ACMEEmail}, machine.KeyValue{Key: parameters.Domain, Value: s.Domain},
 		machine.KeyValue{Key: parameters.TunnelName, Value: tunnelName}, machine.KeyValue{Key: parameters.MailUser, Value: s.MailUser},
 		machine.KeyValue{Key: parameters.WebsiteAliasDomains, Value: websiteAliasDomains}, machine.KeyValue{Key: parameters.MailAliasDomains, Value: mailAliasDomains})
-	slices.SortStableFunc(values, func(a, b machine.KeyValue) int { return strings.Compare(a.Key, b.Key) })
+	slices.SortStableFunc(values, machine.CompareKeys)
 	for _, value := range values {
 		if value.Value != valueOrEmpty(existing, value.Key) {
 			failure = parameters.Put(path, value.Key, value.Value, false, false)

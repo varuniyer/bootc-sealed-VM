@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -115,16 +116,16 @@ func UseLog(writer io.Writer) {
 	logWriter = writer
 }
 
-// Parameter is one Parameter Store parameter: its full name and its value.
-type Parameter struct {
-	Name  string
-	Value string
-}
-
-// KeyValue is one key and its value, as a CloudFormation parameter or output holds them.
+// KeyValue holds a key and its value from a stack parameter, a stack output, or a Parameter Store
+// parameter, whose key is its name below the path that listed it.
 type KeyValue struct {
 	Key   string
 	Value string
+}
+
+// CompareKeys orders pairs by the bytes of their keys.
+func CompareKeys(a, b KeyValue) int {
+	return strings.Compare(a.Key, b.Key)
 }
 
 // BlockDevice is one EBS volume that an instance holds, under its device name.

@@ -5,14 +5,8 @@ package parameters
 import (
 	"commands"
 	"slices"
-	"strings"
 	"vm-resources/machine"
 )
-
-// sortByKey sorts pairs in the order of their keys' bytes, keeping the order of equal keys.
-func sortByKey(pairs []machine.KeyValue) {
-	slices.SortStableFunc(pairs, func(a, b machine.KeyValue) int { return strings.Compare(a.Key, b.Key) })
-}
 
 // Two or more places name each of these keys, and Fetch answers a missing one without a failure, so
 // each has one spelling here. The names that end in Secret are keys inside PendingSecrets, and the
@@ -61,11 +55,9 @@ func FetchAll(path string) ([]machine.KeyValue, string) {
 		if failure != "" {
 			return values, failure
 		}
-		for _, parameter := range page {
-			values = append(values, machine.KeyValue{Key: strings.TrimPrefix(parameter.Name, path), Value: parameter.Value})
-		}
+		values = append(values, page...)
 		if next == "" {
-			sortByKey(values)
+			slices.SortStableFunc(values, machine.CompareKeys)
 			return values, ""
 		}
 		nextToken = next
@@ -130,7 +122,7 @@ func ParsePendingSecrets(value string) ([]machine.KeyValue, bool) {
 		}
 		secrets, _ = withSecret(secrets, machine.KeyValue{Key: entry.Key, Value: secret})
 	}
-	sortByKey(secrets)
+	slices.SortStableFunc(secrets, machine.CompareKeys)
 	return secrets, true
 }
 
@@ -138,7 +130,7 @@ func ParsePendingSecrets(value string) ([]machine.KeyValue, bool) {
 // their bytes.
 func EncodePendingSecrets(secrets []machine.KeyValue) string {
 	sorted := slices.Clone(secrets)
-	sortByKey(sorted)
+	slices.SortStableFunc(sorted, machine.CompareKeys)
 	out := []byte{'{'}
 	for i, secret := range sorted {
 		if i > 0 {

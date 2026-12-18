@@ -14,7 +14,7 @@ import (
 // leaves pairs unchanged.
 func sortedByKey(pairs []machine.KeyValue) []machine.KeyValue {
 	sorted := slices.Clone(pairs)
-	slices.SortStableFunc(sorted, func(a, b machine.KeyValue) int { return strings.Compare(a.Key, b.Key) })
+	slices.SortStableFunc(sorted, machine.CompareKeys)
 	return sorted
 }
 

@@ -70,7 +70,7 @@ func (env environment) applySettings() (failure string) {
 			changed = append(changed, pair)
 		}
 	}
-	slices.SortStableFunc(changed, func(a, b machine.KeyValue) int { return strings.Compare(a.Key, b.Key) })
+	slices.SortStableFunc(changed, machine.CompareKeys)
 	var changedSettings []string
 	for _, pair := range changed {
 		changedSettings = append(changedSettings, pair.Key+" (deployed "+strconv.Quote(pair.Value)+")")
@@ -147,7 +147,7 @@ func (env environment) applySettings() (failure string) {
 		{Key: parameters.ACMEEmail, Value: s.ACMEEmail}, {Key: parameters.MTASTSPolicy, Value: policy},
 		{Key: parameters.WebsiteAliasDomains, Value: websiteAliasDomains}, {Key: parameters.MailAliasDomains, Value: mailAliasDomains},
 	}
-	slices.SortStableFunc(values, func(a, b machine.KeyValue) int { return strings.Compare(a.Key, b.Key) })
+	slices.SortStableFunc(values, machine.CompareKeys)
 	dkimSelector, selectorFound := valueOf(existing, parameters.DKIMSelector)
 	dkimPublicKey, publicKeyFound := valueOf(existing, parameters.DKIMPublicKey)
 	if !selectorFound || !publicKeyFound {

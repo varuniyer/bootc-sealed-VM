@@ -471,8 +471,8 @@ func GetParameter(name string) (string, bool, string) {
 
 // GetParametersByPath returns the page of the parameters directly under path that nextToken names,
 // decrypted, with the token of the next page, which is empty after the last.
-func GetParametersByPath(path string, nextToken string) ([]Parameter, string, string) {
-	var parameters []Parameter
+func GetParametersByPath(path string, nextToken string) ([]KeyValue, string, string) {
+	var parameters []KeyValue
 	request := &ssm.GetParametersByPathInput{Path: aws.String(path), WithDecryption: aws.Bool(true)}
 	if nextToken != "" {
 		request.NextToken = aws.String(nextToken)
@@ -482,7 +482,7 @@ func GetParametersByPath(path string, nextToken string) ([]Parameter, string, st
 		return parameters, "", err.Error()
 	}
 	for _, parameter := range page.Parameters {
-		parameters = append(parameters, Parameter{Name: aws.ToString(parameter.Name), Value: aws.ToString(parameter.Value)})
+		parameters = append(parameters, KeyValue{Key: strings.TrimPrefix(aws.ToString(parameter.Name), path), Value: aws.ToString(parameter.Value)})
 	}
 	return parameters, aws.ToString(page.NextToken), ""
 }
