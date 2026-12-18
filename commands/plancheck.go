@@ -58,10 +58,7 @@ func PlannedObjects(plan string) (string, bool) {
 // sameValue reports whether the value at a[i] equals the value at b[k], as values and not as
 // texts: two numbers are equal when appendNumber writes them the same, and two objects when they
 // have the same keys and each key's last values are equal.
-func sameValue(a string, i int, b string, k int, depth int) bool {
-	if depth == 0 {
-		return false
-	}
+func sameValue(a string, i int, b string, k int) bool {
 	if byteAt(a, i) == '[' {
 		aItems, ok1 := ItemStarts(a, i)
 		bItems, ok2 := ItemStarts(b, k)
@@ -69,7 +66,7 @@ func sameValue(a string, i int, b string, k int, depth int) bool {
 			return false
 		}
 		for n := range aItems {
-			if !sameValue(a, aItems[n], b, bItems[n], depth-1) {
+			if !sameValue(a, aItems[n], b, bItems[n]) {
 				return false
 			}
 		}
@@ -89,7 +86,7 @@ func sameValue(a string, i int, b string, k int, depth int) bool {
 		for _, entry := range aEntries {
 			aStart, _ := EntryStart(aEntries, entry.Key)
 			bStart, found := EntryStart(bEntries, entry.Key)
-			if !found || !sameValue(a, aStart, b, bStart, depth-1) {
+			if !found || !sameValue(a, aStart, b, bStart) {
 				return false
 			}
 		}
@@ -111,7 +108,7 @@ func sameValue(a string, i int, b string, k int, depth int) bool {
 func SameDocument(a string, b string) bool {
 	aStart, ok1 := DocumentStart(a)
 	bStart, ok2 := DocumentStart(b)
-	return ok1 && ok2 && sameValue(a, aStart, b, bStart, maxDepth)
+	return ok1 && ok2 && sameValue(a, aStart, b, bStart)
 }
 
 func compact(s string, i int) string {
@@ -125,10 +122,7 @@ var indexKey = regexp.MustCompile(`\A[0-9]+\z`)
 // differences returns a line for each value that the planned value at plan[planStart] sets and the
 // stored value at snapshot[snapshotStart] lacks or holds with another value, with path naming the
 // value. A "#" reference names an object by its plan id, which the snapshot replaces with its own.
-func differences(plan string, planStart int, snapshot string, snapshotStart int, path string, depth int) []string {
-	if depth == 0 {
-		return []string{path + ": nested too deep"}
-	}
+func differences(plan string, planStart int, snapshot string, snapshotStart int, path string) []string {
 	if byteAt(plan, planStart) == '"' {
 		text, _ := StringAt(plan, planStart)
 		if strings.HasPrefix(text, "#") {
@@ -138,7 +132,7 @@ func differences(plan string, planStart int, snapshot string, snapshotStart int,
 	if byteAt(plan, planStart) != '{' {
 		// Stalwart masks a password hash even under --include-secrets.
 		masked, isString := StringAt(snapshot, snapshotStart)
-		if sameValue(plan, planStart, snapshot, snapshotStart, maxDepth) || (byteAt(plan, planStart) == '"' && isString && masked == "****") {
+		if sameValue(plan, planStart, snapshot, snapshotStart) || (byteAt(plan, planStart) == '"' && isString && masked == "****") {
 			return nil
 		}
 		return []string{path + ": plan " + compact(plan, planStart) + ", stored " + compact(snapshot, snapshotStart)}
@@ -161,7 +155,7 @@ func differences(plan string, planStart int, snapshot string, snapshotStart int,
 		// Stalwart numbers a list's items again, so each planned item may match any stored item.
 		if numbered {
 			if !slices.ContainsFunc(stored, func(candidate Entry) bool {
-				return len(differences(plan, item.Start, snapshot, candidate.Start, "", depth-1)) == 0
+				return len(differences(plan, item.Start, snapshot, candidate.Start, "")) == 0
 			}) {
 				lines = append(lines, path+"."+item.Key+": no stored item matches")
 			}
@@ -169,7 +163,7 @@ func differences(plan string, planStart int, snapshot string, snapshotStart int,
 		}
 		start, found := EntryStart(stored, item.Key)
 		if found {
-			lines = append(lines, differences(plan, item.Start, snapshot, start, path+"."+item.Key, depth-1)...)
+			lines = append(lines, differences(plan, item.Start, snapshot, start, path+"."+item.Key)...)
 		} else {
 			lines = append(lines, path+"."+item.Key+": not stored")
 		}
@@ -187,7 +181,7 @@ func matchesOn(plan string, planStart int, snapshot string, snapshotStart int, m
 		same := true
 		switch {
 		case planFound && storedFound:
-			same = sameValue(plan, plannedStart, snapshot, storedStart, maxDepth)
+			same = sameValue(plan, plannedStart, snapshot, storedStart)
 		case planFound:
 			same = byteAt(plan, plannedStart) == 'n'
 		case storedFound:
@@ -279,7 +273,7 @@ func PlanDifferences(plan string, snapshot string) (string, bool) {
 			matched := false
 			for _, candidate := range stored {
 				if candidate.Object == object && matchesOn(plan, item.Start, snapshot, candidate.Start, matchOn) {
-					candidateDifferences := differences(plan, item.Start, snapshot, candidate.Start, item.Key, maxDepth)
+					candidateDifferences := differences(plan, item.Start, snapshot, candidate.Start, item.Key)
 					if !matched || len(candidateDifferences) < len(best) {
 						best = candidateDifferences
 					}

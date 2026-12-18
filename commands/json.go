@@ -12,10 +12,6 @@ import (
 	"strings"
 )
 
-// maxDepth is the deepest nesting of arrays and objects that the reader accepts, a limit that
-// RFC 8259 leaves to the reader.
-const maxDepth = 10000
-
 // Value is one JSON value, read one level deep. Kind is the value's first character, with '0' for
 // every number. Text holds a string's text or a number's literal.
 type Value struct {
