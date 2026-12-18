@@ -1,7 +1,6 @@
 package resources
 
 import (
-	"encoding/hex"
 	"slices"
 	"vm-resources/certificates"
 	"vm-resources/desec"
@@ -262,7 +261,7 @@ func (env environment) provision() string {
 
 		// Stalwart logs in to Forward Email's relay with this password. The VM cannot show which
 		// password it holds, so Parameter Store records the SHA-256 of the one it was sent.
-		relayPasswordSHA256 := hex.EncodeToString(machine.SHA256([]byte(relayPassword)))
+		relayPasswordSHA256 := relayPasswordSHA256Hex(relayPassword)
 		values = append(values, machine.KeyValue{Key: parameters.RelayPasswordSHA256, Value: relayPasswordSHA256})
 		if valueOrEmpty(existing, parameters.RelayPasswordSHA256) != relayPasswordSHA256 {
 			secrets = append(secrets, machine.KeyValue{Key: parameters.RelayPasswordSecret, Value: relayPassword})

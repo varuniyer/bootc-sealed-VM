@@ -83,6 +83,10 @@ func (env environment) promptRelayPassword() (string, string) {
 	return password, ""
 }
 
+func relayPasswordSHA256Hex(password string) string {
+	return hex.EncodeToString(machine.SHA256([]byte(password)))
+}
+
 // changeRelayPassword sends the VM the Forward Email relay password and reboots it, unless
 // relay-password-sha256 records the password's SHA-256 and no relay password is pending. The VM
 // cannot show which password it holds, so the digest follows the pending secret.
@@ -101,7 +105,7 @@ func (env environment) changeRelayPassword() string {
 	if failure != "" {
 		return failure
 	}
-	digest := hex.EncodeToString(machine.SHA256([]byte(password)))
+	digest := relayPasswordSHA256Hex(password)
 	stored, _, failure := parameters.Fetch(path, parameters.RelayPasswordSHA256)
 	if failure != "" {
 		return failure
