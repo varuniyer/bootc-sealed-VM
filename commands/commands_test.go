@@ -102,10 +102,13 @@ func TestMatchingValue(t *testing.T) {
 		{"mta-sts-policy", strings.Replace(policy, "86400", "", 1), strings.Replace(policy, "86400", "", 1), false},
 		{"mta-sts-policy", policy + "\nextra: 1", policy + "\nextra: 1", false},
 		{"mta-sts-policy", "version: STSv1\nmode: enforce\nmx: mail.example.org\nmax_age: 1\n\nmx: evil.org", "version: STSv1\nmode: enforce\nmx: mail.example.org\nmax_age: 1\n\nmx: evil.org", false},
-		{"unknown", "example.org", "example.org", false},
 	}
 	for _, c := range cases {
-		value, ok := MatchingValue(c.patternName, c.text)
+		pattern, known := ValuePattern(c.patternName)
+		if !known {
+			t.Fatalf("ValuePattern rejects the pattern name %q", c.patternName)
+		}
+		value, ok := MatchingValue(pattern, c.text)
 		if value != c.value || ok != c.accept {
 			t.Errorf("MatchingValue(%q, %q) = %q, %v, want %q, %v", c.patternName, c.text, value, ok, c.value, c.accept)
 		}

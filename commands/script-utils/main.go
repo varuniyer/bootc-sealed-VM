@@ -2,8 +2,8 @@
 package main
 
 import (
-	"io"
 	"os"
+	"strconv"
 
 	"commands"
 	"commands/stdio"
@@ -73,20 +73,22 @@ func main() {
 			}
 		},
 		"matching-value": func() {
-			sourceText, err := io.ReadAll(os.Stdin)
-			pattern, known := "", false
-			if len(arguments) == 2 {
+			const usage = "script-utils matching-value <pattern name> <key> < <value>"
+			const argumentCount = 2
+			// failure is set only when len(arguments) == argumentCount, the one case in which Filter reads it.
+			var pattern, failure string
+			if len(arguments) == argumentCount {
+				var known bool
 				pattern, known = commands.ValuePattern(arguments[0])
+				if !known {
+					os.Stderr.WriteString("script-utils matching-value names the unknown pattern name " + strconv.Quote(arguments[0]) + ".\n")
+					stdio.ExitUsage(usage)
+				}
+				failure = "The Parameter Store value of " + arguments[1] + " must match ^(" + pattern + ")$."
 			}
-			if err != nil || !known {
-				stdio.ExitUsage("script-utils matching-value hostname|email-address|hostname-list|mail-alias-domains|mta-sts-policy <key> < <value>")
-			}
-			value, ok := commands.MatchingValue(arguments[0], string(sourceText))
-			if !ok {
-				os.Stderr.WriteString("The Parameter Store value of " + arguments[1] + " does not match ^(" + pattern + ")$.\n")
-				os.Exit(1)
-			}
-			os.Stdout.WriteString(value)
+			stdio.Filter(arguments, argumentCount, usage, func(sourceText string) (string, bool) {
+				return commands.MatchingValue(pattern, sourceText)
+			}, failure)
 		},
 		"stalwart-plan": func() {
 			acme := len(arguments) == 0 || arguments[0] != "--without-acme"
