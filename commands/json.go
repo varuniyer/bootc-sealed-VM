@@ -1,5 +1,5 @@
-// Package commands holds the code of the commands under cmd/: the VM's WireGuard sync and traffic log,
-// and the commands of the VM and the build that read JSON.
+// Package commands holds the JSON reader and writer and the command code that script-utils,
+// wireguard-sync, and wireguard-peer-traffic run.
 package commands
 
 import (
