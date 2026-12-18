@@ -88,16 +88,17 @@ var postgreSQLAnswer func(host string, port string, rootsPEM string) ([]byte, bo
 // rootsPEM verifies, and returns its certificate's public key in DER, whether the handshake
 // finished, and whether it accepts connections. A refused TLS or a failed verification fails.
 func PostgreSQLAnswer(host string, port string, rootsPEM string) ([]byte, bool, bool, string) {
+	address := net.JoinHostPort(host, port)
 	if postgreSQLAnswer != nil {
 		return postgreSQLAnswer(host, port, rootsPEM)
 	}
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM([]byte(rootsPEM)) {
-		return nil, false, false, "the roots for the PostgreSQL server at " + net.JoinHostPort(host, port) + " hold no certificate"
+		return nil, false, false, "the roots for the PostgreSQL server at " + address + " hold no certificate"
 	}
 	ctx, cancel := context.WithTimeout(signalContext, 30*time.Second)
 	defer cancel()
-	return FetchPostgreSQLAnswer(ctx, net.JoinHostPort(host, port), roots)
+	return FetchPostgreSQLAnswer(ctx, address, roots)
 }
 
 // FetchPostgreSQLAnswer returns PostgreSQLAnswer's values for the server at address under ctx and
