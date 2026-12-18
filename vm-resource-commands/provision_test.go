@@ -17,6 +17,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	kmstypes "github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/aws/aws-sdk-go-v2/service/sfn"
 	sfntypes "github.com/aws/aws-sdk-go-v2/service/sfn/types"
 	"golang.org/x/crypto/bcrypt"
@@ -263,5 +264,32 @@ func TestProvisionStopsForAParameterOfAGoneVM(t *testing.T) {
 	}
 	if writes := account.writes(0); len(writes) != 0 || len(account.prompts) != 0 {
 		t.Errorf("provision wrote %v and asked %v", writes, account.prompts)
+	}
+}
+
+func TestProvisionAdoptsOnlyKMSGeneratedSigningKeys(t *testing.T) {
+	for _, origin := range []kmstypes.OriginType{kmstypes.OriginTypeExternal, kmstypes.OriginTypeAwsKms} {
+		t.Run(string(origin), func(t *testing.T) {
+			account := newFakeAccount(t)
+			// Use the PCR key so the fixture needs no Secure Boot public half.
+			key := &fakeKey{id: "existing-key", policy: `{"Statement":[]}`, spec: kmstypes.KeySpecRsa2048, usage: kmstypes.KeyUsageTypeSignVerify, origin: origin, state: kmstypes.KeyStateEnabled}
+			account.keys[key.id] = key
+			account.aliases[account.settings.PCRKey] = key.id
+			failure := account.environment().provision()
+			writes := account.writes(0)
+			if origin == kmstypes.OriginTypeExternal {
+				if !strings.Contains(failure, account.settings.PCRKey) || !strings.Contains(failure, "origin EXTERNAL") || slices.Contains(writes, "KMS.PutKeyPolicy") || key.policy != `{"Statement":[]}` {
+					t.Errorf("provision returned %q and wrote %v with an imported key", failure, writes)
+				}
+			} else {
+				if failure != "" || account.aliases[account.settings.PCRKey] != key.id || !slices.Contains(writes, "KMS.PutKeyPolicy") {
+					t.Errorf("provision returned %q and wrote %v with a KMS-generated key", failure, writes)
+				}
+				if key.policy != `{"Statement":[{"Action":"kms:*","Effect":"Allow","Principal":{"AWS":"arn:aws:iam::123456789012:root"},"Resource":"*"},`+
+					`{"Action":"kms:Sign","Condition":{"ArnNotEquals":{"aws:PrincipalArn":"arn:aws:iam::123456789012:role/bootc-build"}},"Effect":"Deny","Principal":{"AWS":"*"},"Resource":"*"}],"Version":"2012-10-17"}` {
+					t.Errorf("the key policy is %s", key.policy)
+				}
+			}
+		})
 	}
 }
