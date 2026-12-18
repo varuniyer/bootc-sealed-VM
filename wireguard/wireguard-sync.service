@@ -2,7 +2,8 @@
 Description=WireGuard peers from Parameter Store and each project's wireguard_peers view
 # The sync admits the peers, and nftables.conf filters what each one reaches.
 Requires=boot-configuration.service wireguard.service nftables.service
-After=boot-configuration.service wireguard.service nftables.service
+Wants=network-online.target
+After=boot-configuration.service wireguard.service nftables.service network-online.target
 
 [Service]
 Type=oneshot
