@@ -253,3 +253,15 @@ func TestProvisionKeepsWaitingForAnEarlierBuildWithoutDescribingItsExecution(t *
 		t.Errorf("provision returned %q, polled for a VM AMI %d times, wrote %v", failure, polls, account.writes(0))
 	}
 }
+
+func TestProvisionStopsForAParameterOfAGoneVM(t *testing.T) {
+	account := newFakeAccount(t)
+	account.parameters[account.settings.VMParameterPath+"dkim-public-key"] = fakeParameter{value: "a public key for an old VM"}
+	failure := account.environment().provision()
+	if !strings.Contains(failure, "dkim-public-key of a VM that no longer exists") || !strings.Contains(failure, "deprovision") {
+		t.Errorf("provision returned %q", failure)
+	}
+	if writes := account.writes(0); len(writes) != 0 || len(account.prompts) != 0 {
+		t.Errorf("provision wrote %v and asked %v", writes, account.prompts)
+	}
+}
