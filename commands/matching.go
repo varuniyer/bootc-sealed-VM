@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// ValuePattern returns the extended regular expression of the values of the type, and false for a type
+// ValuePattern returns the Go regular expression of the values of the type, and false for a type
 // that MatchingValue does not know.
 func ValuePattern(kind string) (string, bool) {
 	hostname := "[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+"
