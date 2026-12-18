@@ -4,6 +4,7 @@ import (
 	"math/big"
 	"math/rand"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -156,7 +157,7 @@ func TestLogTrafficTotalStaysAtTheMaximum(t *testing.T) {
 	}
 }
 
-func TestLogTrafficStopsAtAFailedSample(t *testing.T) {
+func TestLogTrafficReturnsFalseAtAFailedSample(t *testing.T) {
 	cases := []struct {
 		name  string
 		names string
@@ -196,9 +197,9 @@ func TestLogTrafficStopsAtAFailedSample(t *testing.T) {
 	}
 }
 
-func TestLogTrafficFailedBaselineLogsNothing(t *testing.T) {
+func TestLogTrafficFailedBaselineLogsOneLine(t *testing.T) {
 	m, stopped := trafficRun(t, `{}`, []string{"H1"}, "garbage")
-	if stopped || len(m.logs) != 1 {
+	if stopped || len(m.logs) != 1 || !strings.Contains(m.logs[0], "no peer's counters") {
 		t.Errorf("stopped %v, logs %q", stopped, m.logs)
 	}
 }
