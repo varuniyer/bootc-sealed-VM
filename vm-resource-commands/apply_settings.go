@@ -52,27 +52,22 @@ func (env environment) applySettings() string {
 	if failure != "" {
 		return failure
 	}
-	// Each pair holds a setting and its deployed value, and wanted holds the setting's value at the
-	// same index.
-	deployed := []machine.KeyValue{
-		{Key: "DOMAIN", Value: valueOrEmpty(existing, parameters.Domain)}, {Key: "MAIL_USER", Value: valueOrEmpty(existing, parameters.MailUser)},
-		{Key: "VM_INSTANCE_TYPE", Value: instance.InstanceType}, {Key: "VM_BOOT_VOLUME_SIZE", Value: strconv.Itoa(volumeSize)},
+	type settingChange struct{ setting, deployed, wanted string }
+	changes := []settingChange{
+		{"DOMAIN", valueOrEmpty(existing, parameters.Domain), s.Domain},
+		{"MAIL_USER", valueOrEmpty(existing, parameters.MailUser), s.MailUser},
+		{"VM_INSTANCE_TYPE", instance.InstanceType, s.VMInstanceType},
+		{"VM_BOOT_VOLUME_SIZE", strconv.Itoa(volumeSize), strconv.Itoa(s.VMBootVolumeSize)},
 	}
-	wanted := []string{s.Domain, s.MailUser, s.VMInstanceType, strconv.Itoa(s.VMBootVolumeSize)}
 	for _, f := range fixedStackParameters(s) {
-		deployed = append(deployed, machine.KeyValue{Key: f.setting, Value: valueOrEmpty(stackParameters, f.parameter)})
-		wanted = append(wanted, f.value)
+		changes = append(changes, settingChange{f.setting, valueOrEmpty(stackParameters, f.parameter), f.value})
 	}
-	var changed []machine.KeyValue
-	for i, pair := range deployed {
-		if pair.Value != wanted[i] {
-			changed = append(changed, pair)
-		}
-	}
-	slices.SortStableFunc(changed, machine.CompareKeys)
+	slices.SortStableFunc(changes, func(a, b settingChange) int { return strings.Compare(a.setting, b.setting) })
 	var changedSettings []string
-	for _, pair := range changed {
-		changedSettings = append(changedSettings, pair.Key+" (deployed "+strconv.Quote(pair.Value)+")")
+	for _, change := range changes {
+		if change.deployed != change.wanted {
+			changedSettings = append(changedSettings, change.setting+" (deployed "+strconv.Quote(change.deployed)+")")
+		}
 	}
 	if !vmAMIFound {
 		changedSettings = append(changedSettings, "VM_AMI_NAME (no VM AMI carries it)")
