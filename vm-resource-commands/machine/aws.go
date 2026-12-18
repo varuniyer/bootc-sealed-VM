@@ -406,30 +406,33 @@ func DeleteBucketPolicy(bucket string) string {
 	return ""
 }
 
-// ListObjects returns the keys on the page of bucket's objects that continuation names, with the
-// token of the next page, which is empty after the last, and false while the bucket is missing.
-func ListObjects(bucket string, continuation string) ([]string, string, bool, string) {
-	var keys []string
+// ObjectPage holds an S3 page's keys and the token of the next page, which the last page lacks.
+type ObjectPage struct {
+	Keys      []string
+	NextToken *string
+}
+
+// ListObjects returns the page of bucket's objects that nextToken names, and false while the
+// bucket is missing.
+func ListObjects(bucket string, nextToken string) (ObjectPage, bool, string) {
+	var page ObjectPage
 	request := &s3.ListObjectsV2Input{Bucket: aws.String(bucket)}
-	if continuation != "" {
-		request.ContinuationToken = aws.String(continuation)
+	if nextToken != "" {
+		request.ContinuationToken = aws.String(nextToken)
 	}
-	page, err := simpleStorageService().ListObjectsV2(signalContext, request)
+	response, err := simpleStorageService().ListObjectsV2(signalContext, request)
 	var missing *s3types.NoSuchBucket
 	if errors.As(err, &missing) {
-		return keys, "", false, ""
+		return page, false, ""
 	}
 	if err != nil {
-		return keys, "", false, err.Error()
+		return page, false, err.Error()
 	}
-	for _, object := range page.Contents {
-		keys = append(keys, aws.ToString(object.Key))
+	for _, object := range response.Contents {
+		page.Keys = append(page.Keys, aws.ToString(object.Key))
 	}
-	next := ""
-	if aws.ToBool(page.IsTruncated) {
-		next = aws.ToString(page.NextContinuationToken)
-	}
-	return keys, next, true, ""
+	page.NextToken = response.NextContinuationToken
+	return page, true, ""
 }
 
 // DeleteObjects deletes the objects keys of bucket in one request, which takes at most the 1000

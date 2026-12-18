@@ -195,22 +195,25 @@ func (env environment) deprovision() (failure string) {
 				continue
 			}
 			bucket := output.Value
-			continuation := ""
+			nextToken := ""
 			for {
-				keys, next, bucketFound, failure := machine.ListObjects(bucket, continuation)
+				page, bucketFound, failure := machine.ListObjects(bucket, nextToken)
 				if failure != "" {
 					return failure
 				}
-				if len(keys) > 0 {
-					failure = machine.DeleteObjects(bucket, keys)
+				if !bucketFound {
+					break
+				}
+				if len(page.Keys) > 0 {
+					failure = machine.DeleteObjects(bucket, page.Keys)
 					if failure != "" {
 						return failure
 					}
 				}
-				if !bucketFound || next == "" {
+				if page.NextToken == nil {
 					break
 				}
-				continuation = next
+				nextToken = *page.NextToken
 			}
 		}
 	}
