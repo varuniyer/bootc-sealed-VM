@@ -107,7 +107,7 @@ func (env environment) applySettings() string {
 		if !key.VMHoldsPublicHalf {
 			failure = kms.EnsureKey(key, keyPolicy)
 			if failure != "" {
-				return "the key " + key.Alias + ": " + failure
+				return "apply-settings could not configure the key " + key.Alias + ": " + failure
 			}
 		} else {
 			failure = kms.PutPolicyIfChanged(keyIDs[key.Alias], keyPolicy)

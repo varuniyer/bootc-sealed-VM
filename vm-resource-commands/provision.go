@@ -131,7 +131,7 @@ func (env environment) provision() string {
 		for _, key := range kms.SigningKeys(s) {
 			keyFailure := kms.EnsureKey(key, kms.Policy(accountID))
 			if keyFailure != "" {
-				return "the key " + key.Alias + ": " + keyFailure
+				return "provision could not configure the key " + key.Alias + ": " + keyFailure
 			}
 		}
 		failure = env.putBuildInstanceAMIIfChanged()
