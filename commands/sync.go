@@ -155,7 +155,7 @@ func Sync() bool {
 	}
 	applied := selectPeers(devices, jobs)
 	for _, name := range appendSkipped(appendSkipped(nil, devices, applied), jobs, applied) {
-		logLine("wireguard-peers skipped the peer " + name + ": its key, preshared key, or address is missing or malformed, or another peer holds its key.")
+		logLine("wireguard-sync skipped the peer " + name + ": its key, preshared key, or address is missing or malformed, or another peer holds its key.")
 	}
 	if !wg("syncconf", configuration(privateKey, port, applied)) {
 		return false

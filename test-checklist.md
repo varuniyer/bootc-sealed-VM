@@ -28,7 +28,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - The sealed image unlocks /var under its own PCR 12 and volume key. The first boot of the sealed image must unlock /var.
 - systemd-gpt-auto-generator applies the image policy's `root` and `esp` terms to a discovered root. A boot of the sealed image must show whether the generator reads the disk under the image's composefs root.
 - modules-disabled.service runs after every module load. The first boot must show the same `lsmod` with the unit as without it, because no unit in the unit's `After=` list marks the end of udev's coldplug.
-- wireguard-peers runs under its unit. The first boot must run the binary under wireguard-peers.service.
+- wireguard-sync runs under its unit. The first boot must run the binary under wireguard-sync.service.
 - Caddy sends `Strict-Transport-Security` on an alias domain's redirect over TLS. A request to an alias domain must show the header.
 - Caddy requests a certificate for an alias domain's MTA-STS name. A new alias domain must receive one.
 - A command that adds pending secrets reboots the VM and removes the boot secrets after a boot that read them. A run against a real VM must show the reboot.

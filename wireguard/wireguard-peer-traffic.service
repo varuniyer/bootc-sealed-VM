@@ -5,7 +5,7 @@ After=wireguard.service
 
 [Service]
 ExecStart=/opt/scripts/wireguard-peer-traffic
-# A sample fails until wireguard-peers has written the peers' names.
+# A sample fails until wireguard-sync has written the peers' names.
 Restart=on-failure
 RestartSec=60
 

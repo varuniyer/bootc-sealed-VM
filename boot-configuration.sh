@@ -42,7 +42,7 @@ dkim_selector=$($script_utils fetch-parameter dkim-selector)
 tunnel_name=$(fetch_matching_parameter tunnel-name hostname)
 $script_utils stalwart-plan "$domain" "$mail_alias_domains" "$acme_email" "$dkim_selector" "$mail_user" "$tunnel_name" < "$STATE_DIRECTORY/mail-password-hash" > /run/stalwart/plan.ndjson
 cp "$STATE_DIRECTORY/dkim-key" "$STATE_DIRECTORY/web-push-key" "$STATE_DIRECTORY/relay-password" "$STATE_DIRECTORY/desec-token" /run/stalwart/
-# wireguard-peers gives wg0 the VM's key, whose public half vm-resources provision recorded.
+# wireguard-sync gives wg0 the VM's key, whose public half vm-resources provision recorded.
 cp "$STATE_DIRECTORY/wireguard-key" /run/wireguard/private-key
 # It also reads each device's preshared key, which vm-resources add-device sent through pending-secrets,
 # from one JSON object of device name to key. vm-resources remove-device removes a device from

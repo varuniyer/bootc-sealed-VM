@@ -62,7 +62,7 @@ FROM localhost/fedora-builder AS commands-compile
 COPY --from=go-release /go /go
 COPY commands/ /commands/
 WORKDIR /commands
-RUN export PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 && ! gofmt -l . | grep . && go vet ./... && go test ./... && go build -trimpath -o /usr/local/bin/ ./script-utils ./wireguard-peers ./wireguard-peer-traffic
+RUN export PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 && ! gofmt -l . | grep . && go vet ./... && go test ./... && go build -trimpath -o /usr/local/bin/ ./script-utils ./wireguard-sync ./wireguard-peer-traffic
 
 
 # spam-filter-build.sh generates the spam filter's rule set from its latest release tag, which it
@@ -137,7 +137,7 @@ RUN make -C /selinux -f /usr/share/selinux/devel/Makefile
 FROM localhost/fedora-base AS rootfs
 
 COPY --chown=0:0 --from=caddy-compile /build/caddy /usr/libexec/
-COPY --chown=0:0 --from=commands-compile /usr/local/bin/script-utils /usr/local/bin/wireguard-peers /usr/local/bin/wireguard-peer-traffic /opt/scripts/
+COPY --chown=0:0 --from=commands-compile /usr/local/bin/script-utils /usr/local/bin/wireguard-sync /usr/local/bin/wireguard-peer-traffic /opt/scripts/
 COPY --chown=0:0 site/ /usr/share/site/
 COPY --chown=0:0 sealed/systemd-boot/signed/ /usr/lib/systemd/boot/efi/
 # The server tarball stores its binary without the executable bit.
@@ -178,12 +178,12 @@ COPY postgresql/postgresql.conf postgresql/pg_hba.conf postgresql/pg_ident.conf 
 COPY postgresql/bootstrap.sql /usr/share/boot-postgresql/
 
 COPY setup.sh boot-configuration.sh imds.sh aws-api.sh ecr-login.sh var/repart-var.sh var/unlock-var.sh var/var-volume.sh phc/enable-phc.sh wireguard/wireguard-up.sh postgresql/boot-postgresql.sh postgresql/bootstrap.sh stalwart/stalwart-apply.sh stalwart/start-recovery-mode.sh /opt/scripts/
-COPY boot-configuration.service modules-disabled.service phc/enable-phc.service wireguard/wireguard.service wireguard/wireguard-peers.service wireguard/wireguard-peers.timer wireguard/wireguard-peer-traffic.service postgresql/boot-postgresql.service postgresql/postgresql.service caddy/caddy.service caddy/caddy.socket stalwart/stalwart.service stalwart/stalwart-apply.service /usr/lib/systemd/system/
+COPY boot-configuration.service modules-disabled.service phc/enable-phc.service wireguard/wireguard.service wireguard/wireguard-sync.service wireguard/wireguard-sync.timer wireguard/wireguard-peer-traffic.service postgresql/boot-postgresql.service postgresql/postgresql.service caddy/caddy.service caddy/caddy.socket stalwart/stalwart.service stalwart/stalwart-apply.service /usr/lib/systemd/system/
 COPY postgresql/boot-postgresql-capabilities.conf /usr/lib/systemd/system/boot-postgresql.service.d/zz-capabilities.conf
 COPY stalwart/stalwart-capabilities.conf /usr/lib/systemd/system/stalwart.service.d/zz-capabilities.conf
 COPY phc/enable-phc-capabilities.conf /usr/lib/systemd/system/enable-phc.service.d/zz-capabilities.conf
 COPY wireguard/wireguard-capabilities.conf /usr/lib/systemd/system/wireguard.service.d/zz-capabilities.conf
-COPY wireguard/wireguard-peers-capabilities.conf /usr/lib/systemd/system/wireguard-peers.service.d/zz-capabilities.conf
+COPY wireguard/wireguard-sync-capabilities.conf /usr/lib/systemd/system/wireguard-sync.service.d/zz-capabilities.conf
 COPY wireguard/wireguard-peer-traffic-capabilities.conf /usr/lib/systemd/system/wireguard-peer-traffic.service.d/zz-capabilities.conf
 COPY phc/chronyd-phc.conf /usr/lib/systemd/system/chronyd.service.d/zz-phc.conf
 COPY phc/chronyd-capabilities.conf /usr/lib/systemd/system/chronyd.service.d/zz-capabilities.conf

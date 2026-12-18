@@ -8,7 +8,7 @@ After=boot-configuration.service wireguard.service nftables.service
 Type=oneshot
 EnvironmentFile=/usr/lib/systemd/wireguard-port.env
 Environment=PATH=/usr/pgsql-19/bin:/usr/bin
-ExecStart=/opt/scripts/wireguard-peers
+ExecStart=/opt/scripts/wireguard-sync
 # The timer starts no sync while one still runs, so a sync that lasts 45 seconds stops.
 TimeoutStartSec=45
 ReadWritePaths=/run/wireguard

@@ -232,7 +232,7 @@ func TestSyncSkipsPeersThatWgCouldNotTake(t *testing.T) {
 	for _, name := range []string{"nopsk", "badpsk", "badkey", "outside", "zero", "big", "newline", "v6"} {
 		found := false
 		for _, line := range m.logs {
-			found = found || strings.Contains(line, "wireguard-peers skipped the peer "+name+":")
+			found = found || strings.Contains(line, "wireguard-sync skipped the peer "+name+":")
 		}
 		if !found {
 			t.Errorf("no skip logged for %s", name)
@@ -290,7 +290,7 @@ func TestSyncJobAddresses(t *testing.T) {
 			if c.address != "" {
 				wantConfiguration += peerBlock(testKey(30), testKey(31), c.address)
 				wantNames = `{"` + testKey(30) + `":"` + strings.ReplaceAll(c.jobName, `"`, `\"`) + `"}` + "\n"
-			} else if len(m.logs) != 1 || !strings.Contains(m.logs[0], "wireguard-peers skipped the peer "+c.jobName+":") {
+			} else if len(m.logs) != 1 || !strings.Contains(m.logs[0], "wireguard-sync skipped the peer "+c.jobName+":") {
 				t.Errorf("logs %v, want a skip of %s", m.logs, c.jobName)
 			}
 			if m.wgCalls[1].configuration != wantConfiguration || m.files[peerNamesPath] != wantNames {

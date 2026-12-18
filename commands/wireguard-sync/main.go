@@ -1,4 +1,4 @@
-// Command wireguard-peers runs one sync of wg0's peers.
+// Command wireguard-sync runs one sync of wg0's peers.
 package main
 
 import (

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# This script creates wg0 at the VM's tunnel address, and wireguard-peers applies its key, port, and peers.
+# This script creates wg0 at the VM's tunnel address, and wireguard-sync applies its key, port, and peers.
 # ip runs from this script, because Fedora's policy lets init_t enter ifconfig_t only without
 # NoNewPrivileges, and this script's domain runs ip in its own.
 ip link add wg0 type wireguard

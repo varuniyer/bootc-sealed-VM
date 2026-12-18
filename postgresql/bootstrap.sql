@@ -3,16 +3,16 @@
 CREATE ROLE experiments LOGIN CREATEROLE PASSWORD :'postgresql_experiments_password_hash';
 CREATE DATABASE experiments OWNER experiments;
 REVOKE CONNECT, TEMPORARY ON DATABASE postgres, template1, experiments FROM PUBLIC;
--- wireguard-peers logs in as this role through pg_ident.conf's map, and reads the job peers.
+-- wireguard-sync logs in as this role through pg_ident.conf's map, and reads the job peers.
 CREATE ROLE wireguard_sync LOGIN;
 GRANT CONNECT ON DATABASE experiments TO wireguard_sync;
 -- postgresql.conf reserves connections for these two roles, so job roles whose sessions fill the rest
--- leave me and wireguard-peers one each.
+-- leave me and wireguard-sync one each.
 GRANT pg_use_reserved_connections TO experiments, wireguard_sync;
 
 \connect experiments
 -- postgres owns the schema and its function, which no role that a peer logs in as can change, and
--- wireguard-peers computes each job's address from the block and job number the function returns.
+-- wireguard-sync computes each job's address from the block and job number the function returns.
 CREATE SCHEMA wireguard;
 GRANT USAGE ON SCHEMA wireguard TO experiments, wireguard_sync;
 -- wireguard.project maps each project schema whose jobs join the tunnel to the block 10.<block>.0.0/16 of its jobs' addresses.

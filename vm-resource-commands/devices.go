@@ -12,7 +12,7 @@ import (
 
 // deviceEntry is one entry of the wireguard-devices parameter, which maps each device's name to its
 // key, the SHA-256 of the preshared key sent to the VM, and its tunnel address, and which
-// wireguard-peers reads every minute.
+// wireguard-sync reads every minute.
 type deviceEntry struct {
 	Name               string
 	PublicKey          string
