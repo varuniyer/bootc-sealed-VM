@@ -85,6 +85,8 @@ type fakeAccount struct {
 	desec           *desecfake.Server
 	settings        settings.Settings
 	parameters      map[string]fakeParameter
+	repositories    map[string]bool
+	addresses       []ec2types.Address
 	instances       []*fakeInstance
 	vmAMI           *ec2types.Image
 	keys            map[string]*fakeKey
@@ -115,8 +117,10 @@ func newFakeAccount(t *testing.T) *fakeAccount {
 	deploymentSettings.MailAliasDomains = []string{"example.net"}
 	account := &fakeAccount{
 		t: t, desec: desecfake.New(t, "example.org", "example.net"), settings: deploymentSettings,
-		parameters: map[string]fakeParameter{},
-		keys:       map[string]*fakeKey{}, aliases: map[string]string{}, changeSets: map[string]*fakeChangeSet{},
+		parameters:   map[string]fakeParameter{},
+		repositories: map[string]bool{},
+		addresses:    []ec2types.Address{{AllocationId: aws.String("eipalloc-1"), PublicIp: aws.String("192.0.2.7")}},
+		keys:         map[string]*fakeKey{}, aliases: map[string]string{}, changeSets: map[string]*fakeChangeSet{},
 		objectPaths: map[string]bool{"bootc-build-logs-" + fakeAccountID + "/" + deploymentSettings.BuildLog: true, "bootc-build-rpms-" + fakeAccountID + "/openssl-4.0.3-1.fc46/0123.tar": true},
 		answers: map[string]string{
 			"PostgreSQL experiments password":                               "postgresql password",
@@ -225,6 +229,18 @@ func (account *fakeAccount) keyFor(id string) (*fakeKey, error) {
 
 func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 	switch request := call.Request.(type) {
+	case *codecommit.GetRepositoryInput:
+		if !account.repositories[aws.ToString(request.RepositoryName)] {
+			return nil, &codecommittypes.RepositoryDoesNotExistException{}
+		}
+		return &codecommit.GetRepositoryOutput{}, nil
+	case *codecommit.CreateRepositoryInput:
+		name := aws.ToString(request.RepositoryName)
+		if account.repositories[name] {
+			return nil, &codecommittypes.RepositoryNameExistsException{}
+		}
+		account.repositories[name] = true
+		return &codecommit.CreateRepositoryOutput{}, nil
 	case *codecommit.GetBranchInput:
 		if aws.ToString(request.BranchName) != "main" {
 			return nil, &codecommittypes.BranchDoesNotExistException{}
@@ -329,7 +345,16 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 		account.vmAMI = nil
 		return &ec2.DeregisterImageOutput{}, nil
 	case *ec2.DescribeAddressesInput:
-		return &ec2.DescribeAddressesOutput{Addresses: []ec2types.Address{{AllocationId: aws.String("eipalloc-1"), PublicIp: aws.String("192.0.2.7")}}}, nil
+		return &ec2.DescribeAddressesOutput{Addresses: account.addresses}, nil
+	case *ec2.AllocateAddressInput:
+		if len(request.TagSpecifications) != 1 || request.TagSpecifications[0].ResourceType != ec2types.ResourceTypeElasticIp ||
+			len(request.TagSpecifications[0].Tags) != 1 || aws.ToString(request.TagSpecifications[0].Tags[0].Key) != "Name" ||
+			aws.ToString(request.TagSpecifications[0].Tags[0].Value) != "bootc-ip" {
+			account.t.Fatalf("AllocateAddress took tags %+v", request.TagSpecifications)
+		}
+		address := ec2types.Address{AllocationId: aws.String(account.newID("eipalloc")), PublicIp: aws.String("192.0.2.8")}
+		account.addresses = append(account.addresses, address)
+		return &ec2.AllocateAddressOutput{AllocationId: address.AllocationId, PublicIp: address.PublicIp}, nil
 	case *ec2.DescribeInstanceTypeOfferingsInput:
 		return &ec2.DescribeInstanceTypeOfferingsOutput{InstanceTypeOfferings: []ec2types.InstanceTypeOffering{{Location: aws.String("us-east-2b")}, {Location: aws.String("us-east-2a")}}}, nil
 	case *ec2.DescribeSubnetsInput:

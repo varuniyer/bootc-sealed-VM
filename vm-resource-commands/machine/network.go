@@ -174,17 +174,28 @@ func UsePostgreSQL(answer func(host string, port string, rootsPEM string) ([]byt
 	postgreSQLAnswer = answer
 }
 
+var smtpServerKey func(host, port, serverName, rootsPEM string) ([]byte, string)
+
+// UseSMTPServerKey has SMTPServerKey return what answer returns, as a test's fake VM does.
+func UseSMTPServerKey(answer func(host, port, serverName, rootsPEM string) ([]byte, string)) {
+	smtpServerKey = answer
+}
+
 // SMTPServerKey starts TLS on the SMTP server at host and port within 30 seconds and returns the
 // public key in DER of the certificate it serves for serverName, which TLS verifies against the
 // certificates in rootsPEM alone.
 func SMTPServerKey(host string, port string, serverName string, rootsPEM string) ([]byte, string) {
+	if smtpServerKey != nil {
+		return smtpServerKey(host, port, serverName, rootsPEM)
+	}
+	address := net.JoinHostPort(host, port)
 	roots := x509.NewCertPool()
 	if !roots.AppendCertsFromPEM([]byte(rootsPEM)) {
-		return nil, "the roots for the SMTP server at " + net.JoinHostPort(host, port) + " hold no certificate"
+		return nil, "the roots for the SMTP server at " + address + " hold no certificate"
 	}
 	ctx, cancel := context.WithTimeout(signalContext, 30*time.Second)
 	defer cancel()
-	return FetchSMTPServerKey(ctx, net.JoinHostPort(host, port), serverName, roots)
+	return FetchSMTPServerKey(ctx, address, serverName, roots)
 }
 
 // FetchSMTPServerKey returns SMTPServerKey's values for the server at address under ctx and roots.
