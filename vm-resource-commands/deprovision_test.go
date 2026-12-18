@@ -4,18 +4,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 
 	"vm-resources/internal/awsfake"
 )
 
 func TestDeprovisionNamesAnObjectThatABucketKeeps(t *testing.T) {
 	account := provisioned(t)
-	// The RPM bucket keeps its policy, which denies the deletion of each object, and S3 answers each
-	// kept key in the Errors of a DeleteObjects answer that succeeds.
 	account.aws.Handle = func(call awsfake.Call) (any, error) {
-		if call.Operation == "DeleteBucketPolicy" {
-			return &s3.DeleteBucketPolicyOutput{}, nil
+		if request, ok := call.Request.(*s3.DeleteObjectsInput); ok && aws.ToString(request.Bucket) == "bootc-build-rpms-"+fakeAccountID {
+			if account.rpmBucketPolicy || len(request.Delete.Objects) != 1 || aws.ToString(request.Delete.Objects[0].Key) != "openssl-4.0.3-1.fc46/0123.tar" {
+				t.Fatalf("DeleteObjects took %+v with policy present %t", request.Delete.Objects, account.rpmBucketPolicy)
+			}
+			return &s3.DeleteObjectsOutput{Errors: []s3types.Error{{Key: request.Delete.Objects[0].Key, Code: aws.String("AccessDenied")}}}, nil
 		}
 		return account.handle(call)
 	}
