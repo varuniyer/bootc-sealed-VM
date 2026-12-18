@@ -176,7 +176,7 @@ func (env environment) applySettings() string {
 		// A sender fetches the MTA-STS policy again when the _mta-sts id changes, so the records follow
 		// the boot that serves the new policy.
 		rrsets := rrsetsOf(names)
-		_, failure = writeRRsets(runToken, append(clearedRRsets(rrsetsOf(stored), rrsets), rrsets...))
+		_, _, failure = writeRRsets(runToken, append(clearedRRsets(rrsetsOf(stored), rrsets), rrsets...))
 		return failure
 	})
 }

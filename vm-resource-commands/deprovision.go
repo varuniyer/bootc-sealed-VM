@@ -241,7 +241,7 @@ func (env environment) deprovision() string {
 		}
 	}
 	return env.withRunToken("deprovision", tokenManagementToken, func(runToken desec.RunToken) string {
-		_, failure = writeRRsets(runToken, clearedRRsets(deleted, nil))
+		_, _, failure = writeRRsets(runToken, clearedRRsets(deleted, nil))
 		if failure != "" {
 			return failure
 		}

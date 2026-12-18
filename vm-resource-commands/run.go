@@ -149,20 +149,8 @@ var commandTable = []command{
 		}
 		return env.withRunToken("publish-tlsa", tokenManagementToken, func(runToken desec.RunToken) string {
 			name := tlsaNameOf(domain)
-			zones, failure := runToken.FetchZones()
-			if failure != "" {
-				return failure
-			}
-			zone, failure := desec.ZoneOf(zones, name)
-			if failure != "" {
-				return failure
-			}
-			current, failure := runToken.FetchRRsets(zone)
-			if failure != "" {
-				return failure
-			}
 			record := "3 1 1 " + hex.EncodeToString(machine.SHA256(publicKey))
-			written, failure := runToken.WriteRRsets(zone, current, []desec.RRset{{Subname: desec.Subname(name, zone), Type: "TLSA", Records: []string{record}}})
+			_, written, failure := writeRRsets(runToken, []plannedRRset{{name: name, Type: "TLSA", records: []string{record}}})
 			if failure != "" {
 				return failure
 			}

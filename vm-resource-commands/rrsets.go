@@ -123,21 +123,20 @@ func clearedRRsets(previous []plannedRRset, current []plannedRRset) []plannedRRs
 }
 
 // writeRRsets writes rrsets through runToken, one PATCH per zone in the order of the zones' names,
-// after one read of the account's zones, which it returns, and one of each zone's RRsets. An SPF
-// plannedRRset replaces its name's SPF value and keeps the TXT set's other values.
-func writeRRsets(runToken desec.RunToken, rrsets []plannedRRset) ([]string, string) {
-	var none []string
+// after one read of the account's zones and one of each zone's RRsets. It returns the account's zones
+// and whether it wrote any RRset.
+func writeRRsets(runToken desec.RunToken, rrsets []plannedRRset) ([]string, bool, string) {
 	// deSEC refuses a PATCH that names one RRset twice.
 	for i := 0; i < len(rrsets); i++ {
 		for k := 0; k < i; k++ {
 			if rrsets[k].name == rrsets[i].name && rrsets[k].Type == rrsets[i].Type {
-				return none, "the deployment names the " + rrsets[i].Type + " RRset of " + rrsets[i].name + " twice, because an alias domain in settings.json repeats a name that the deployment already uses"
+				return nil, false, "the deployment names the " + rrsets[i].Type + " RRset of " + rrsets[i].name + " twice, because an alias domain in settings.json repeats a name that the deployment already uses"
 			}
 		}
 	}
 	zones, failure := runToken.FetchZones()
 	if failure != "" {
-		return none, failure
+		return nil, false, failure
 	}
 	// The three slices share their indexes: a zone, the RRsets it holds now, and the ones to write.
 	var zoneNames []string
@@ -146,13 +145,13 @@ func writeRRsets(runToken desec.RunToken, rrsets []plannedRRset) ([]string, stri
 	for i := 0; i < len(rrsets); i++ {
 		zone, failure := desec.ZoneOf(zones, rrsets[i].name)
 		if failure != "" {
-			return none, failure
+			return nil, false, failure
 		}
 		index := slices.Index(zoneNames, zone)
 		if index < 0 {
 			fetched, failure := runToken.FetchRRsets(zone)
 			if failure != "" {
-				return none, failure
+				return nil, false, failure
 			}
 			index = len(zoneNames)
 			zoneNames = append(zoneNames, zone)
@@ -172,15 +171,17 @@ func writeRRsets(runToken desec.RunToken, rrsets []plannedRRset) ([]string, stri
 		planned[index] = append(planned[index], desec.RRset{Subname: subname, Type: rrsets[i].Type, Records: values})
 	}
 	sortedNames := slices.Sorted(slices.Values(zoneNames))
+	written := false
 	for i := 0; i < len(sortedNames); i++ {
 		for k := 0; k < len(zoneNames); k++ {
 			if zoneNames[k] == sortedNames[i] {
-				_, failure := runToken.WriteRRsets(zoneNames[k], current[k], planned[k])
+				wrote, failure := runToken.WriteRRsets(zoneNames[k], current[k], planned[k])
 				if failure != "" {
-					return none, failure
+					return nil, written, failure
 				}
+				written = written || wrote
 			}
 		}
 	}
-	return zones, ""
+	return zones, written, ""
 }

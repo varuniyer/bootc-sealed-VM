@@ -309,7 +309,7 @@ func (env environment) provision() string {
 			mtaSTSPolicy: policy, websiteAliasDomains: s.WebsiteAliasDomains, mailAliasDomains: s.MailAliasDomains,
 		})
 		rrsets = append(rrsets, plannedRRset{name: tlsaNameOf(s.Domain), Type: "TLSA", records: []string{}})
-		zoneNames, failure := writeRRsets(runToken, rrsets)
+		zoneNames, _, failure := writeRRsets(runToken, rrsets)
 		if failure != "" {
 			return failure
 		}
