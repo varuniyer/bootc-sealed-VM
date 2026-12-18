@@ -41,12 +41,8 @@ func TestProvisionCreatesTheDeployment(t *testing.T) {
 	if want := []string{"desec-token", "dkim-key", "mail-password-hash", "relay-password", "tunnel-ca-key", "web-push-key", "wireguard-key", "wireguard-preshared-key-laptop"}; !slices.Equal(slices.Sorted(maps.Keys(secrets)), want) {
 		t.Errorf("pending secrets %v, want %v", slices.Sorted(maps.Keys(secrets)), want)
 	}
-	pendingIndex := slices.Index(order, "pending-secrets")
-	for _, pair := range secretOfParameter() {
-		parameter := pair.Key
-		if index := slices.Index(order, parameter); index < pendingIndex {
-			t.Errorf("%s is written at %d, before the pending secrets at %d", parameter, index, pendingIndex)
-		}
+	if pendingIndex := slices.Index(order, "pending-secrets"); pendingIndex != 0 {
+		t.Errorf("pending-secrets is written at %d, after another parameter", pendingIndex)
 	}
 	if bcrypt.CompareHashAndPassword([]byte(secrets["mail-password-hash"]), []byte("mail password")) != nil {
 		t.Error("the mail hash does not match the mail password")

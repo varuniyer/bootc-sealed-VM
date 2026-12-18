@@ -14,20 +14,6 @@ import (
 	"vm-resources/text"
 )
 
-// secretOfParameter pairs each parameter that records a public half, a digest, or a token's ID with
-// the pending secret that carries what it describes, in the order of the parameters. The parameter
-// describes a gone VM, whose secret store held the secret, when no VM exists and pending-secrets lacks it.
-func secretOfParameter() []machine.KeyValue {
-	return []machine.KeyValue{
-		{Key: parameters.DesecTokenID, Value: parameters.DesecTokenSecret},
-		{Key: parameters.DKIMPublicKey, Value: parameters.DKIMKeySecret},
-		{Key: parameters.RelayPasswordSHA256, Value: parameters.RelayPasswordSecret},
-		{Key: parameters.TunnelCACertificate, Value: parameters.TunnelCAKeySecret},
-		{Key: parameters.WebPushPublicKey, Value: parameters.WebPushKeySecret},
-		{Key: parameters.WireguardPublicKey, Value: parameters.WireguardKeySecret},
-	}
-}
-
 // provision creates the deployment and its VM. It runs while no VM exists, and a rerun after a
 // stopped run finishes that run. Once the VM has stored its boot secrets, it changes nothing.
 func (env environment) provision() string {
@@ -83,11 +69,25 @@ func (env environment) provision() string {
 		}
 		pending = parsed
 	}
-	for _, pair := range secretOfParameter() {
-		_, recorded := valueOf(existing, pair.Key)
-		_, sent := valueOf(pending, pair.Value)
+	tunnelName := tunnelNameOf(s.Domain)
+	secretParameters := []struct {
+		parameter string
+		secret    string
+		label     string
+		create    func() (string, string, bool)
+	}{
+		{parameters.DesecTokenID, parameters.DesecTokenSecret, "", nil},
+		{parameters.DKIMPublicKey, parameters.DKIMKeySecret, "DKIM key", certificates.CreateDKIMKey},
+		{parameters.RelayPasswordSHA256, parameters.RelayPasswordSecret, "", nil},
+		{parameters.TunnelCACertificate, parameters.TunnelCAKeySecret, "tunnel CA", func() (string, string, bool) { return certificates.CreateTunnelCA(s.Repository, tunnelName) }},
+		{parameters.WebPushPublicKey, parameters.WebPushKeySecret, "Web Push key", certificates.CreateWebPushKey},
+		{parameters.WireguardPublicKey, parameters.WireguardKeySecret, "WireGuard key", certificates.CreateWireguardKey},
+	}
+	for _, pair := range secretParameters {
+		_, recorded := valueOf(existing, pair.parameter)
+		_, sent := valueOf(pending, pair.secret)
 		if recorded && !sent {
-			return "Parameter Store records " + pair.Key + " of a VM that no longer exists. Run ./vm-resources deprovision first (see README)"
+			return "Parameter Store records " + pair.parameter + " of a VM that no longer exists. Run ./vm-resources deprovision first (see README)"
 		}
 	}
 	address, failure := findAddress()
@@ -116,7 +116,6 @@ func (env environment) provision() string {
 		// secret store, and values holds the VM parameters the run writes.
 		var secrets []machine.KeyValue
 		var values []machine.KeyValue
-		tunnelName := tunnelNameOf(s.Domain)
 		pendingHash, hashPending := valueOf(pending, parameters.MailPasswordHashSecret)
 		mailPasswordHash, hashed, failure := hashMailPasswordUnlessPending(pendingHash, hashPending, mailPassword)
 		if failure != "" {
@@ -268,33 +267,24 @@ func (env environment) provision() string {
 		if valueOrEmpty(existing, parameters.RelayPasswordSHA256) != relayPasswordSHA256 {
 			secrets = append(secrets, machine.KeyValue{Key: parameters.RelayPasswordSecret, Value: relayPassword})
 		}
-		// Push subscriptions name the Web Push key's public half, devices name the WireGuard key's, and
-		// DNS publishes the DKIM key's, so each key stays while Parameter Store records its public half.
+		// Parameter Store retains the public halves used by DNS, PostgreSQL clients, push
+		// subscriptions, and WireGuard peers, so provision reuses the corresponding keys.
 		dkimPublicKey := ""
-		for _, generator := range []struct {
-			label     string
-			parameter string
-			secret    string
-			create    func() (string, string, bool)
-		}{
-			// Each boot issues PostgreSQL its tunnel certificate under this CA, which PostgreSQL clients
-			// trust alone for the tunnel name.
-			{"tunnel CA", parameters.TunnelCACertificate, parameters.TunnelCAKeySecret, func() (string, string, bool) { return certificates.CreateTunnelCA(s.Repository, tunnelName) }},
-			{"Web Push key", parameters.WebPushPublicKey, parameters.WebPushKeySecret, certificates.CreateWebPushKey},
-			{"WireGuard key", parameters.WireguardPublicKey, parameters.WireguardKeySecret, certificates.CreateWireguardKey},
-			{"DKIM key", parameters.DKIMPublicKey, parameters.DKIMKeySecret, certificates.CreateDKIMKey},
-		} {
-			publicKey, found := valueOf(existing, generator.parameter)
+		for _, pair := range secretParameters {
+			if pair.create == nil {
+				continue
+			}
+			publicKey, found := valueOf(existing, pair.parameter)
 			if !found {
-				key, madePublicKey, made := generator.create()
+				key, madePublicKey, made := pair.create()
 				if !made {
-					return "certificates: the " + generator.label + " could not be made"
+					return "certificates: the " + pair.label + " could not be made"
 				}
-				secrets = append(secrets, machine.KeyValue{Key: generator.secret, Value: key})
+				secrets = append(secrets, machine.KeyValue{Key: pair.secret, Value: key})
 				publicKey = madePublicKey
 			}
-			values = append(values, machine.KeyValue{Key: generator.parameter, Value: publicKey})
-			if generator.parameter == parameters.DKIMPublicKey {
+			values = append(values, machine.KeyValue{Key: pair.parameter, Value: publicKey})
+			if pair.parameter == parameters.DKIMPublicKey {
 				dkimPublicKey = publicKey
 			}
 		}
