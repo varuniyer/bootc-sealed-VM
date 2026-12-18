@@ -201,7 +201,6 @@ type CertificateSpec struct {
 	ValidDays               int
 	IsCA                    bool
 	MaxPathLenZero          bool
-	CertSign                bool
 	ServerAuth              bool
 	NameConstraintsCritical bool
 	ExcludeEveryIP          bool

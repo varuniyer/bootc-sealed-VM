@@ -20,7 +20,7 @@ func encodePEM(label string, der []byte) string {
 // PostgreSQL's certificate each boot. Its critical name constraint admits the DNS name tunnelName
 // alone, its extended key usage admits server certificates alone, and path length 0 admits no CA.
 func CreateTunnelCA(repository string, tunnelName string) (string, string, bool) {
-	private, public, ok := machine.NewPrivateKey("ECDSA-P256")
+	private, public, ok := machine.NewP256Key()
 	if !ok {
 		return "", "", false
 	}
@@ -29,7 +29,6 @@ func CreateTunnelCA(repository string, tunnelName string) (string, string, bool)
 		ValidDays:               3650,
 		IsCA:                    true,
 		MaxPathLenZero:          true,
-		CertSign:                true,
 		ServerAuth:              true,
 		NameConstraintsCritical: true,
 		PermittedDNS:            []string{tunnelName},
@@ -46,7 +45,7 @@ func CreateTunnelCA(repository string, tunnelName string) (string, string, bool)
 // CreateSecurebootCertificate returns a certificate around the Secure Boot key's public half, in
 // DER, signed by a key it discards, because the firmware matches the certificate itself.
 func CreateSecurebootCertificate(repository string, publicKeyDER []byte) (string, bool) {
-	discarded, _, ok := machine.NewPrivateKey("RSA-2048")
+	discarded, _, ok := machine.NewRSA2048Key()
 	if !ok {
 		return "", false
 	}
@@ -60,7 +59,7 @@ func CreateSecurebootCertificate(repository string, publicKeyDER []byte) (string
 // CreateDKIMKey returns an RSA 2048 key and its public half's DER in base64, which the DKIM record's
 // p= tag holds.
 func CreateDKIMKey() (string, string, bool) {
-	private, public, ok := machine.NewPrivateKey("RSA-2048")
+	private, public, ok := machine.NewRSA2048Key()
 	if !ok {
 		return "", "", false
 	}
@@ -70,7 +69,7 @@ func CreateDKIMKey() (string, string, bool) {
 // CreateWebPushKey returns the P-256 key with which Stalwart signs Web Push notifications, and its
 // public half, which push subscriptions name.
 func CreateWebPushKey() (string, string, bool) {
-	private, public, ok := machine.NewPrivateKey("ECDSA-P256")
+	private, public, ok := machine.NewP256Key()
 	if !ok {
 		return "", "", false
 	}

@@ -19,19 +19,16 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// NewPrivateKey makes a key of algorithm, "ECDSA-P256" or "RSA-2048", and returns it in PKCS #8 and
-// its public half in PKIX, both in DER. It fails on every other algorithm.
-func NewPrivateKey(algorithm string) (privatePKCS8 []byte, publicPKIX []byte, ok bool) {
-	var key crypto.Signer
-	var err error
-	switch algorithm {
-	case "ECDSA-P256":
-		key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	case "RSA-2048":
-		key, err = rsa.GenerateKey(rand.Reader, 2048)
-	default:
-		return nil, nil, false
-	}
+func NewP256Key() (privatePKCS8 []byte, publicPKIX []byte, ok bool) {
+	return marshalKey(ecdsa.GenerateKey(elliptic.P256(), rand.Reader))
+}
+
+func NewRSA2048Key() (privatePKCS8 []byte, publicPKIX []byte, ok bool) {
+	return marshalKey(rsa.GenerateKey(rand.Reader, 2048))
+}
+
+// marshalKey returns key in PKCS #8 and its public half in PKIX, both in DER.
+func marshalKey(key crypto.Signer, err error) (privatePKCS8 []byte, publicPKIX []byte, ok bool) {
 	if err != nil {
 		return nil, nil, false
 	}
@@ -85,7 +82,7 @@ func CreateCertificate(spec CertificateSpec, subjectPublicKey []byte, signerPKCS
 		PermittedDNSDomains:         spec.PermittedDNS,
 		ExcludedDNSDomains:          spec.ExcludedDNS,
 	}
-	if spec.CertSign {
+	if spec.IsCA {
 		template.KeyUsage = x509.KeyUsageCertSign
 	}
 	if spec.ServerAuth {
