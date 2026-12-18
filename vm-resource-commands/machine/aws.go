@@ -17,6 +17,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/aws-sdk-go-v2/service/sfn"
+	sfntypes "github.com/aws/aws-sdk-go-v2/service/sfn/types"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	ssmtypes "github.com/aws/aws-sdk-go-v2/service/ssm/types"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
@@ -453,9 +454,25 @@ func DeleteObjects(bucket string, keys []string) string {
 	return ""
 }
 
-func StartExecution(stateMachineARN string) string {
-	_, err := sfn.NewFromConfig(*awsConfig).StartExecution(signalContext, &sfn.StartExecutionInput{StateMachineArn: aws.String(stateMachineARN)})
-	return failureOf(err)
+func StartExecution(stateMachineARN string) (string, string) {
+	started, err := sfn.NewFromConfig(*awsConfig).StartExecution(signalContext, &sfn.StartExecutionInput{StateMachineArn: aws.String(stateMachineARN)})
+	if err != nil {
+		return "", err.Error()
+	}
+	return aws.ToString(started.ExecutionArn), ""
+}
+
+// DescribeExecution returns the execution's status when Step Functions can see it.
+func DescribeExecution(executionARN string) (string, bool, string) {
+	described, err := sfn.NewFromConfig(*awsConfig).DescribeExecution(signalContext, &sfn.DescribeExecutionInput{ExecutionArn: aws.String(executionARN)})
+	var missing *sfntypes.ExecutionDoesNotExist
+	if errors.As(err, &missing) {
+		return "", false, ""
+	}
+	if err != nil {
+		return "", false, err.Error()
+	}
+	return string(described.Status), true, ""
 }
 
 // GetParameter returns the decrypted value of the parameter name, and false while Parameter Store

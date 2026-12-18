@@ -11,13 +11,17 @@ import (
 	"encoding/json"
 	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	"github.com/aws/aws-sdk-go-v2/service/sfn"
+	sfntypes "github.com/aws/aws-sdk-go-v2/service/sfn/types"
 	"golang.org/x/crypto/bcrypt"
 
+	"vm-resources/internal/awsfake"
 	"vm-resources/kms"
 	"vm-resources/parameters"
 	"vm-resources/postgresql"
@@ -152,5 +156,104 @@ func TestProvisionCreatesTheDeployment(t *testing.T) {
 	stalwart := account.desec.TokensNamed("stalwart")
 	if len(stalwart) != 1 || stalwart[0].Secret != secrets["desec-token"] || stalwart[0].ID != values["desec-token-id"] || !slices.Equal(stalwart[0].AllowedSubnets, []string{"192.0.2.7/32"}) {
 		t.Errorf("the VM's deSEC token: %+v", stalwart)
+	}
+}
+
+func TestProvisionChecksTheExecutionItStartedBeforeEC2ShowsTheBuild(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		status       sfntypes.ExecutionStatus
+		earlierBuild bool
+	}{
+		{"failed", sfntypes.ExecutionStatusFailed, false},
+		{"timed out", sfntypes.ExecutionStatusTimedOut, false},
+		{"aborted", sfntypes.ExecutionStatusAborted, false},
+		{"succeeded before EC2 visibility", sfntypes.ExecutionStatusSucceeded, false},
+		{"succeeded after an earlier build", sfntypes.ExecutionStatusSucceeded, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			account := newFakeAccount(t)
+			if tc.earlierBuild {
+				account.instances = []*fakeInstance{{id: "i-earlier-build", name: account.settings.BuildInstanceName, state: "running"}}
+			}
+			started, descriptions, ec2Polls := false, 0, 0
+			account.aws.Handle = func(call awsfake.Call) (any, error) {
+				switch request := call.Request.(type) {
+				case *sfn.StartExecutionInput:
+					started = true
+					if !tc.earlierBuild {
+						account.instances = nil
+					}
+					return &sfn.StartExecutionOutput{ExecutionArn: aws.String(fakeBuildExecutionARN)}, nil
+				case *sfn.DescribeExecutionInput:
+					if !started || aws.ToString(request.ExecutionArn) != fakeBuildExecutionARN || account.vmAMI != nil {
+						t.Fatalf("provision made an unexpected DescribeExecution call for %q", aws.ToString(request.ExecutionArn))
+					}
+					descriptions++
+					switch descriptions {
+					case 1:
+						return nil, &sfntypes.ExecutionDoesNotExist{}
+					case 2:
+						return &sfn.DescribeExecutionOutput{Status: sfntypes.ExecutionStatusRunning}, nil
+					default:
+						return &sfn.DescribeExecutionOutput{Status: tc.status}, nil
+					}
+				case *ec2.DescribeImagesInput:
+					if started && request.Owners[0] == "self" {
+						ec2Polls++
+						if ec2Polls == 2 {
+							account.instances = nil
+						}
+						if ec2Polls > 5 {
+							t.Fatal("provision ran past its five EC2 polls before its build wait ended")
+						}
+						if ec2Polls == 4 && tc.status == sfntypes.ExecutionStatusSucceeded {
+							account.vmAMI = &ec2types.Image{ImageId: aws.String("ami-after-visibility-delay"), Name: aws.String(account.settings.VMAMIName), State: ec2types.ImageStatePending}
+						}
+					}
+				}
+				return account.handle(call)
+			}
+			failure := account.environment().provision()
+			launched := slices.Contains(account.writes(0), "EC2.RunInstances")
+			if tc.status == sfntypes.ExecutionStatusSucceeded {
+				if failure != "" || !launched || ec2Polls != 5 {
+					t.Errorf("provision returned %q, launched %t, polled EC2 %d times", failure, launched, ec2Polls)
+				}
+			} else if !strings.Contains(failure, fakeBuildExecutionARN+" ended with status "+string(tc.status)) || launched || ec2Polls != 3 {
+				t.Errorf("provision returned %q, launched %t, polled EC2 %d times", failure, launched, ec2Polls)
+			}
+			wantDescriptions := 3
+			if tc.earlierBuild {
+				wantDescriptions = 2 // the earlier instance holds the check off until the second poll
+			}
+			if descriptions != wantDescriptions || len(account.desec.TokensNamed("provision")) != 0 {
+				t.Errorf("provision described its execution %d times, run tokens left %d", descriptions, len(account.desec.TokensNamed("provision")))
+			}
+		})
+	}
+}
+
+func TestProvisionKeepsWaitingForAnEarlierBuildWithoutDescribingItsExecution(t *testing.T) {
+	account := newFakeAccount(t)
+	account.parameters[account.settings.BuildParameterPath+"secureboot-certificate"] = fakeParameter{value: "an existing certificate"}
+	account.instances = append(account.instances, &fakeInstance{id: "i-earlier-build", name: account.settings.BuildInstanceName, state: "running"})
+	polls := 0
+	account.aws.Handle = func(call awsfake.Call) (any, error) {
+		switch request := call.Request.(type) {
+		case *sfn.StartExecutionInput, *sfn.DescribeExecutionInput:
+			t.Fatalf("waiting for an earlier build called %s", call.Operation)
+		case *ec2.DescribeImagesInput:
+			if request.Owners[0] == "self" {
+				polls++
+				if polls == 3 {
+					account.vmAMI = &ec2types.Image{ImageId: aws.String("ami-from-existing-build"), Name: aws.String(account.settings.VMAMIName), State: ec2types.ImageStatePending}
+				}
+			}
+		}
+		return account.handle(call)
+	}
+	if failure := account.environment().provision(); failure != "" || polls != 4 || !slices.Contains(account.writes(0), "EC2.RunInstances") {
+		t.Errorf("provision returned %q, polled for a VM AMI %d times, wrote %v", failure, polls, account.writes(0))
 	}
 }

@@ -202,32 +202,39 @@ func (env environment) provision() (failure string) {
 			return failure
 		}
 	}
-	// A newer build ends an older one, so a build starts only while no VM AMI exists and no build
-	// runs, or when this run made the certificate, which a running build may lack.
+	// A newer build ends an older one, which may have fetched an earlier certificate.
 	buildInstances, failure := findInstances(s.BuildInstanceName, []string{"pending", "running"})
 	if failure != "" {
 		return failure
 	}
+	executionARN, executionUnchecked := "", false
+	var earlierBuildInstances []string
 	if !vmAMIFound && (!certificateListed || len(buildInstances) == 0) {
+		earlierBuildInstances = buildInstances
 		stateMachine, failure := stack.FetchOutputValue("BuildStateMachineArn")
 		if failure != "" {
 			return failure
 		}
-		failure = machine.StartExecution(stateMachine)
+		executionARN, failure = machine.StartExecution(stateMachine)
 		if failure != "" {
 			return failure
 		}
+		executionUnchecked = true
 		machine.Log("provision started a build and is waiting for its VM AMI.")
 	}
-	// EC2 creates an instance only from an available AMI. A build that ends while the AMI is missing
-	// or in a state other than pending, such as failed, has failed. A started build's instance shows
-	// in DescribeInstances only after Step Functions launches it, so the wait first sees the build.
-	seen := len(buildInstances) > 0 || vmAMI.State == "pending"
+	// When this run starts an execution, only an instance that appears after the start shows the new
+	// build.
+	buildVisible := func() bool {
+		return vmAMI.State == "pending" || slices.ContainsFunc(buildInstances, func(id string) bool {
+			return !slices.Contains(earlierBuildInstances, id)
+		})
+	}
+	seen := buildVisible()
 	for vmAMI.State != "available" {
 		if !machine.Pause(text.PollSeconds, false) {
 			return text.Interrupted
 		}
-		vmAMI, _, failure = findVMAMI(s.VMAMIName)
+		vmAMI, vmAMIFound, failure = findVMAMI(s.VMAMIName)
 		if failure != "" {
 			return failure
 		}
@@ -235,15 +242,28 @@ func (env environment) provision() (failure string) {
 		if failure != "" {
 			return failure
 		}
-		building := len(buildInstances) > 0 || vmAMI.State == "pending"
-		if seen && !building && vmAMI.State != "available" {
+		if !seen && len(buildInstances) == 0 && !vmAMIFound && executionUnchecked {
+			status, visible, failure := machine.DescribeExecution(executionARN)
+			if failure != "" {
+				return failure
+			}
+			if visible {
+				switch status {
+				case "FAILED", "TIMED_OUT", "ABORTED":
+					return "the build execution " + executionARN + " ended with status " + status + " before a build instance or VM AMI appeared"
+				case "SUCCEEDED":
+					executionUnchecked = false
+				}
+			}
+		}
+		if seen && len(buildInstances) == 0 && vmAMI.State != "pending" && vmAMI.State != "available" {
 			logBucket, failure := stack.FetchOutputValue(buildLogBucketOutput)
 			if failure != "" {
 				return failure
 			}
 			return "the build ended without an available VM AMI. Read its log in s3://" + logBucket + "/" + s.BuildLog
 		}
-		seen = seen || building
+		seen = seen || buildVisible()
 	}
 
 	// Stalwart logs in to Forward Email's relay with this password. The VM cannot show which

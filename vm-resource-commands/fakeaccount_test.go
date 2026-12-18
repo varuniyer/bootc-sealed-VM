@@ -27,6 +27,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/aws-sdk-go-v2/service/sfn"
+	sfntypes "github.com/aws/aws-sdk-go-v2/service/sfn/types"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
 	ssmtypes "github.com/aws/aws-sdk-go-v2/service/ssm/types"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
@@ -39,6 +40,7 @@ import (
 )
 
 const fakeAccountID = "123456789012"
+const fakeBuildExecutionARN = "arn:aws:states:us-east-2:" + fakeAccountID + ":execution:bootc-build:build"
 
 type fakeParameter struct {
 	value    string
@@ -449,7 +451,12 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 	case *sfn.StartExecutionInput:
 		account.instances = append(account.instances, &fakeInstance{id: account.newID("i"), name: account.settings.BuildInstanceName, state: "running"})
 		account.vmAMI = &ec2types.Image{ImageId: aws.String(account.newID("ami")), Name: aws.String(account.settings.VMAMIName), State: ec2types.ImageStatePending}
-		return &sfn.StartExecutionOutput{}, nil
+		return &sfn.StartExecutionOutput{ExecutionArn: aws.String(fakeBuildExecutionARN)}, nil
+	case *sfn.DescribeExecutionInput:
+		if aws.ToString(request.ExecutionArn) != fakeBuildExecutionARN {
+			return nil, &sfntypes.ExecutionDoesNotExist{}
+		}
+		return &sfn.DescribeExecutionOutput{Status: sfntypes.ExecutionStatusSucceeded}, nil
 
 	case *s3.ListObjectsV2Input:
 		response := &s3.ListObjectsV2Output{}
