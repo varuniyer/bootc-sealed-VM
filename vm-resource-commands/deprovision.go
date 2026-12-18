@@ -15,7 +15,7 @@ import (
 // deprovision removes the deployment once the operator confirms the loss. It keeps the bootc-ip
 // address, both CodeCommit repositories, wireguard-devices, the MX records, and mail.<DOMAIN>'s A
 // record. With nothing else of provision's left, it changes nothing.
-func (env environment) deprovision() (failure string) {
+func (env environment) deprovision() string {
 	s := env.settings
 	vmPath := s.VMParameterPath
 	vmInstanceID, vmFound, failure := findVM()
@@ -240,57 +240,54 @@ func (env environment) deprovision() (failure string) {
 			deleted = append(deleted, rrset)
 		}
 	}
-	runToken, failure := desec.CreateRunToken(env.desecAPI, tokenManagementToken, "deprovision")
-	if failure != "" {
-		return failure
-	}
-	defer func() { failure = text.JoinFailures(failure, runToken.Delete()) }()
-	_, failure = writeRRsets(runToken, clearedRRsets(deleted, nil))
-	if failure != "" {
-		return failure
-	}
-	failure = desec.DeleteTokensNamed(env.desecAPI, tokenManagementToken, vmDesecTokenName)
-	if failure != "" {
-		return failure
-	}
-	if devicesChanged {
-		failure = parameters.Put(vmPath, parameters.WireguardDevices, keptDevices, false, false)
+	return env.withRunToken("deprovision", tokenManagementToken, func(runToken desec.RunToken) string {
+		_, failure = writeRRsets(runToken, clearedRRsets(deleted, nil))
 		if failure != "" {
 			return failure
 		}
-	}
-	if pendingChanged {
-		// Deleting the parameter removes its earlier versions, which hold the VM's secrets, and
-		// Parameter Store asks for 30 seconds before the name is created again. No signal parts the
-		// deletion from the write, which would lose the kept keys.
-		if len(pending) > 0 {
-			machine.Log("deprovision is deleting pending-secrets with its earlier versions, and will write the kept device keys once Parameter Store takes the name again.")
-		}
-		failure = parameters.Delete(vmPath, []string{parameters.PendingSecrets}, true)
+		failure = desec.DeleteTokensNamed(env.desecAPI, tokenManagementToken, vmDesecTokenName)
 		if failure != "" {
 			return failure
 		}
-		if len(pending) > 0 {
-			machine.Pause(30, true)
-			failure = parameters.Put(vmPath, parameters.PendingSecrets, keptPending, true, true)
+		if devicesChanged {
+			failure = parameters.Put(vmPath, parameters.WireguardDevices, keptDevices, false, false)
 			if failure != "" {
 				return failure
 			}
 		}
-	}
-	failure = parameters.Delete(vmPath, vmKeys, false)
-	if failure != "" {
-		return failure
-	}
-	failure = parameters.Delete(s.BuildParameterPath, buildKeys, false)
-	if failure != "" {
-		return failure
-	}
-	for _, alias := range keyAliases {
-		failure = kms.ScheduleKeyDeletionUnlessPending(alias)
+		if pendingChanged {
+			// Deleting the parameter removes its earlier versions, which hold the VM's secrets, and
+			// Parameter Store asks for 30 seconds before the name is created again. No signal parts the
+			// deletion from the write, which would lose the kept keys.
+			if len(pending) > 0 {
+				machine.Log("deprovision is deleting pending-secrets with its earlier versions, and will write the kept device keys once Parameter Store takes the name again.")
+			}
+			failure = parameters.Delete(vmPath, []string{parameters.PendingSecrets}, true)
+			if failure != "" {
+				return failure
+			}
+			if len(pending) > 0 {
+				machine.Pause(30, true)
+				failure = parameters.Put(vmPath, parameters.PendingSecrets, keptPending, true, true)
+				if failure != "" {
+					return failure
+				}
+			}
+		}
+		failure = parameters.Delete(vmPath, vmKeys, false)
 		if failure != "" {
 			return failure
 		}
-	}
-	return ""
+		failure = parameters.Delete(s.BuildParameterPath, buildKeys, false)
+		if failure != "" {
+			return failure
+		}
+		for _, alias := range keyAliases {
+			failure = kms.ScheduleKeyDeletionUnlessPending(alias)
+			if failure != "" {
+				return failure
+			}
+		}
+		return ""
+	})
 }

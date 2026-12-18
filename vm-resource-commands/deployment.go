@@ -2,6 +2,7 @@ package resources
 
 import (
 	"strconv"
+	"vm-resources/desec"
 	"vm-resources/machine"
 	"vm-resources/parameters"
 	"vm-resources/settings"
@@ -29,6 +30,17 @@ type environment struct {
 func loadEnvironment() (environment, string) {
 	deploymentSettings, failure := loadSettingsAndAWS()
 	return environment{settings: deploymentSettings, desecAPI: "https://desec.io/api/v1"}, failure
+}
+
+// withRunToken returns the failures of run and of the token's deletion, which happens even when
+// run fails.
+func (env environment) withRunToken(name, tokenManagementToken string, run func(desec.RunToken) string) (failure string) {
+	runToken, failure := desec.CreateRunToken(env.desecAPI, tokenManagementToken, name)
+	if failure != "" {
+		return failure
+	}
+	defer func() { failure = text.JoinFailures(failure, runToken.Delete()) }()
+	return run(runToken)
 }
 
 // findInstances returns the IDs of the instances whose Name tag is name, in states.

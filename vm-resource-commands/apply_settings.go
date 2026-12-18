@@ -11,13 +11,12 @@ import (
 	"vm-resources/parameters"
 	"vm-resources/prompt"
 	"vm-resources/stack"
-	"vm-resources/text"
 )
 
 // applySettings makes the running deployment match settings.json, infrastructure.yaml, and the key
 // policy, and reboots the VM when it wrote a parameter the VM reads at boot. It refuses a setting
 // change that only a new VM can take, a missing key whose public half the VM holds among them.
-func (env environment) applySettings() (failure string) {
+func (env environment) applySettings() string {
 	s := env.settings
 	path := s.VMParameterPath
 	vmInstanceID, failure := env.requireVM()
@@ -165,31 +164,27 @@ func (env environment) applySettings() (failure string) {
 	if failure != "" {
 		return failure
 	}
-	runToken, failure := desec.CreateRunToken(env.desecAPI, tokenManagementToken, "apply-settings")
-	if failure != "" {
-		return failure
-	}
-	defer func() { failure = text.JoinFailures(failure, runToken.Delete()) }()
-
-	written := false
-	for _, value := range values {
-		if value.Value != valueOrEmpty(existing, value.Key) {
-			failure = parameters.Put(path, value.Key, value.Value, false, false)
+	return env.withRunToken("apply-settings", tokenManagementToken, func(runToken desec.RunToken) string {
+		written := false
+		for _, value := range values {
+			if value.Value != valueOrEmpty(existing, value.Key) {
+				failure = parameters.Put(path, value.Key, value.Value, false, false)
+				if failure != "" {
+					return failure
+				}
+				written = true
+			}
+		}
+		if written {
+			failure = env.rebootVM(vmInstanceID)
 			if failure != "" {
 				return failure
 			}
-			written = true
 		}
-	}
-	if written {
-		failure = env.rebootVM(vmInstanceID)
-		if failure != "" {
-			return failure
-		}
-	}
-	// A sender fetches the MTA-STS policy again when the _mta-sts id changes, so the records follow
-	// the boot that serves the new policy.
-	rrsets := rrsetsOf(names)
-	_, failure = writeRRsets(runToken, append(clearedRRsets(rrsetsOf(stored), rrsets), rrsets...))
-	return failure
+		// A sender fetches the MTA-STS policy again when the _mta-sts id changes, so the records follow
+		// the boot that serves the new policy.
+		rrsets := rrsetsOf(names)
+		_, failure = writeRRsets(runToken, append(clearedRRsets(rrsetsOf(stored), rrsets), rrsets...))
+		return failure
+	})
 }

@@ -12,7 +12,6 @@ import (
 	"vm-resources/machine"
 	"vm-resources/parameters"
 	"vm-resources/prompt"
-	"vm-resources/text"
 )
 
 // command is one command's name, the usage of its arguments, what it does, and the function that runs it
@@ -104,7 +103,7 @@ var commandTable = []command{
 	}},
 	{name: "deprovision", summary: "Remove everything provision made, the VM and its data included, once the operator confirms", run: noArguments(environment.deprovision)},
 	{name: "provision", summary: "Create the deployment and its VM while no VM exists", run: noArguments(environment.provision)},
-	{name: "publish-tlsa", summary: "Pin the key of Stalwart's certificate in the TLSA record of mail.<DOMAIN>", run: func(arguments []string) (failure string) {
+	{name: "publish-tlsa", summary: "Pin the key of Stalwart's certificate in the TLSA record of mail.<DOMAIN>", run: func(arguments []string) string {
 		// The command pins the key of the certificate that Stalwart serves on the VM's port 25 in a
 		// TLSA record of usage 3, selector 1, and matching type 1. It changes nothing when the check
 		// of the certificate fails, so a record that pins the current key stays.
@@ -148,35 +147,32 @@ var commandTable = []command{
 			return tunnelName + ":25 served no certificate that validates for " + mailNameOf(domain) +
 				", so the TLSA record is unchanged. This machine must be an operator device (see README): " + failure
 		}
-		runToken, failure := desec.CreateRunToken(env.desecAPI, tokenManagementToken, "publish-tlsa")
-		if failure != "" {
-			return failure
-		}
-		defer func() { failure = text.JoinFailures(failure, runToken.Delete()) }()
-		name := tlsaNameOf(domain)
-		zones, failure := runToken.FetchZones()
-		if failure != "" {
-			return failure
-		}
-		zone, failure := desec.ZoneOf(zones, name)
-		if failure != "" {
-			return failure
-		}
-		current, failure := runToken.FetchRRsets(zone)
-		if failure != "" {
-			return failure
-		}
-		record := "3 1 1 " + hex.EncodeToString(machine.SHA256(publicKey))
-		written, failure := runToken.WriteRRsets(zone, current, []desec.RRset{{Subname: desec.Subname(name, zone), Type: "TLSA", Records: []string{record}}})
-		if failure != "" {
-			return failure
-		}
-		if written {
-			machine.Log("publish-tlsa set " + name + " to " + record + ".")
-		} else {
-			machine.Log(name + " already holds " + record + ".")
-		}
-		return ""
+		return env.withRunToken("publish-tlsa", tokenManagementToken, func(runToken desec.RunToken) string {
+			name := tlsaNameOf(domain)
+			zones, failure := runToken.FetchZones()
+			if failure != "" {
+				return failure
+			}
+			zone, failure := desec.ZoneOf(zones, name)
+			if failure != "" {
+				return failure
+			}
+			current, failure := runToken.FetchRRsets(zone)
+			if failure != "" {
+				return failure
+			}
+			record := "3 1 1 " + hex.EncodeToString(machine.SHA256(publicKey))
+			written, failure := runToken.WriteRRsets(zone, current, []desec.RRset{{Subname: desec.Subname(name, zone), Type: "TLSA", Records: []string{record}}})
+			if failure != "" {
+				return failure
+			}
+			if written {
+				machine.Log("publish-tlsa set " + name + " to " + record + ".")
+			} else {
+				machine.Log(name + " already holds " + record + ".")
+			}
+			return ""
+		})
 	}},
 	{name: "region", summary: "Print the AWS region that containers/policy.json names", run: func(arguments []string) string {
 		// region lets a shell that runs the AWS CLI take the region from containers/policy.json alone.
