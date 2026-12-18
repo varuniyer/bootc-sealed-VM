@@ -13,8 +13,8 @@ import (
 const fedoraAccount = "125523088429"
 
 // putBuildInstanceAMIIfChanged points build-instance-ami-id at the newest Fedora cloud AMI of
-// BUILD_FEDORA_RELEASE, which the launch template reads, so each build instance boots it. EC2
-// checks the parameter's value as an AMI when the stack creates the launch template.
+// BUILD_FEDORA_RELEASE. Parameter Store validates the aws:ec2:image value asynchronously after
+// the write, and EC2 resolves the parameter at each launch.
 func (env environment) putBuildInstanceAMIIfChanged() string {
 	release := strconv.Itoa(env.settings.BuildFedoraRelease)
 	images, failure := machine.DescribeImages(fedoraAccount, "Fedora-Cloud-Base-AmazonEC2.aarch64-"+release+"-*")

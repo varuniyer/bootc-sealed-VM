@@ -13,8 +13,8 @@ import (
 )
 
 // deprovision removes the deployment once the operator confirms the loss. It keeps the bootc-ip
-// address, both CodeCommit repositories, wireguard-devices, the MX records, and mail.<DOMAIN>'s A
-// record. With nothing else of provision's left, it changes nothing.
+// address, this repository's and the website's CodeCommit repositories, wireguard-devices, the MX records,
+// and mail.<DOMAIN>'s A record. With nothing else of provision's left, it changes nothing.
 func (env environment) deprovision() string {
 	s := env.settings
 	vmPath := s.VMParameterPath
@@ -257,8 +257,8 @@ func (env environment) deprovision() string {
 		}
 		if pendingChanged {
 			// Deleting the parameter removes its earlier versions, which hold the VM's secrets, and
-			// Parameter Store asks for 30 seconds before the name is created again. No signal parts the
-			// deletion from the write, which would lose the kept keys.
+			// Parameter Store asks for 30 seconds before the name is created again. The deletion, the wait,
+			// and the write run detached, whatever signal arrives.
 			if len(pending) > 0 {
 				machine.Log("deprovision is deleting pending-secrets with its earlier versions, and will write the kept device keys once Parameter Store takes the name again.")
 			}

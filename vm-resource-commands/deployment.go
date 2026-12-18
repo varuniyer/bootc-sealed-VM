@@ -10,8 +10,7 @@ import (
 )
 
 const (
-	vmName = "bootc-vm"
-	// DKIM records live at <selector>._domainkey.<DOMAIN>.
+	vmName       = "bootc-vm"
 	dkimSelector = "mail"
 	// addressName tags the VM's Elastic IP address, which provision and apply-settings find by it.
 	addressName = "bootc-ip"

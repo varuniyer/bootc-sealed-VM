@@ -9,8 +9,8 @@ import (
 	"vm-resources/machine"
 )
 
-// plannedRRset is one RRset that provision writes, named in full. An SPF plannedRRset holds the one
-// SPF value of a TXT set whose other values, such as other services' verification values, stay.
+// plannedRRset names an RRset in full. An SPF plannedRRset holds one SPF value and keeps the TXT
+// set's other values.
 type plannedRRset struct {
 	name    string
 	Type    string
@@ -59,6 +59,7 @@ func rrsetsOf(names deploymentNames) []plannedRRset {
 		}
 		dkimStrings = append(dkimStrings, `"`+dkimRecord[start:end]+`"`)
 	}
+	// DKIM verifiers look up <selector>._domainkey.<DOMAIN> for the public key.
 	rrsets = appendRRset(rrsets, names.dkimSelector+"._domainkey."+names.domain, "TXT", strings.Join(dkimStrings, " "))
 	// Forward Email's servers send the domain's mail, and its alias domains send none.
 	rrsets = appendSPF(rrsets, names.domain, "v=spf1 include:spf.forwardemail.net -all")
@@ -71,7 +72,7 @@ func rrsetsOf(names deploymentNames) []plannedRRset {
 	}
 	// The A records point every served name at the address before Caddy's first certificate
 	// requests. The CAA records admit Let's Encrypt alone, through the challenges that Caddy answers
-	// for its names and the DNS-01 challenges that Stalwart answers for mail.<DOMAIN> and the tunnel.
+	// for its names and the DNS-01 challenges that Stalwart answers for mail.<DOMAIN> and the tunnel name.
 	caddyNames := append([]string{names.domain, "mta-sts." + names.domain}, names.websiteAliasDomains...)
 	for i := 0; i < len(names.mailAliasDomains); i++ {
 		caddyNames = append(caddyNames, "mta-sts."+names.mailAliasDomains[i])

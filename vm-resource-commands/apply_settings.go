@@ -14,8 +14,8 @@ import (
 )
 
 // applySettings makes the running deployment match settings.json, infrastructure.yaml, and the key
-// policy, and reboots the VM when it wrote a parameter the VM reads at boot. It refuses a setting
-// change that only a new VM can take, a missing key whose public half the VM holds among them.
+// policy, and reboots the VM when it wrote a parameter the VM reads at boot.
+// It refuses a setting that only a new VM can take, and a missing key whose public half a VM holds.
 func (env environment) applySettings() string {
 	s := env.settings
 	path := s.VMParameterPath

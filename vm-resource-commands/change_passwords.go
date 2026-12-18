@@ -9,8 +9,7 @@ import (
 )
 
 // changeMailPassword sends the VM a bcrypt hash of the mail password and reboots it, unless the
-// VM's Stalwart accepts the password and no hash is pending. bcrypt salts every hash, so a pending
-// hash that the password matches stays, and the reboot a stopped run left undone follows.
+// VM's Stalwart accepts the password and no hash is pending. A pending hash still takes a reboot.
 func (env environment) changeMailPassword() string {
 	s := env.settings
 	vmInstanceID, failure := env.requireVM()

@@ -76,8 +76,8 @@ var commandTable = []command{
 	{name: "change-mail-password", summary: "Send the VM a new mail password, and reboot it", run: noArguments(environment.changeMailPassword)},
 	{name: "change-relay-password", summary: "Send the VM a new Forward Email relay password, and reboot it", run: noArguments(environment.changeRelayPassword)},
 	{name: "create-codecommit-repositories", summary: "Create this repository's and the website's CodeCommit repositories", run: func(arguments []string) string {
-		// The CodeCommit repositories stay outside the stack, so the operator can push before the
-		// first provision.
+		// This repository's and the website's CodeCommit repositories stay outside the stack, so
+		// the operator can push before the first provision.
 		if len(arguments) > 0 {
 			return noArgumentsFailure
 		}

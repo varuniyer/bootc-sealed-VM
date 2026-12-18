@@ -247,7 +247,7 @@ func DescribeAddressesNamed(name string) ([]Address, string) {
 	return addresses, ""
 }
 
-// AllocateAddress allocates an Elastic IP address whose Name tag is nameTag and returns it.
+// AllocateAddress allocates an Elastic IP address whose Name tag is nameTag and returns its public IP.
 func AllocateAddress(nameTag string) (string, string) {
 	allocated, err := elasticComputeCloud().AllocateAddress(signalContext, &ec2.AllocateAddressInput{TagSpecifications: []ec2types.TagSpecification{{
 		ResourceType: ec2types.ResourceTypeElasticIp, Tags: []ec2types.Tag{{Key: aws.String("Name"), Value: aws.String(nameTag)}},
