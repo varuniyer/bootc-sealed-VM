@@ -3,6 +3,7 @@ package commands
 import (
 	"math/big"
 	"math/rand"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -427,7 +428,7 @@ func TestStalwartPlanIsOneValidOperationOnEachLine(t *testing.T) {
 	}
 	lines := strings.Split(strings.TrimSuffix(plan, "\n"), "\n")
 	for i, line := range lines {
-		if operation, ok := MemberText(line, "@type"); !ok || !strings.Contains("upsert update reconcile create", strings.TrimSuffix(operation, "\n")) {
+		if operation, ok := MemberText(line, "@type"); !ok || !slices.Contains([]string{"upsert", "update", "reconcile", "create"}, strings.TrimSuffix(operation, "\n")) {
 			t.Errorf("line %d is no operation: %q", i, line)
 		}
 		if _, ok := MemberText(line, "object"); !ok {
