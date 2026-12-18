@@ -9,8 +9,8 @@ import (
 
 const jsonNestingLimit = 10000
 
-func nestedArrays(nesting int) string {
-	return strings.Repeat("[", nesting) + strings.Repeat("]", nesting)
+func nestedArrays(nesting int, inner string) string {
+	return strings.Repeat("[", nesting) + inner + strings.Repeat("]", nesting)
 }
 
 func TestDocumentStartConformance(t *testing.T) {
@@ -24,8 +24,8 @@ func TestDocumentStartConformance(t *testing.T) {
 		{"null member", `{"a":null}`, true},
 		{"four-byte UTF-8", `{"a":"😀"}`, true},
 		{"surrogate pair", `{"a":"\ud83d\ude00"}`, true},
-		{"nesting at the limit", nestedArrays(jsonNestingLimit), true},
-		{"nesting past the limit", nestedArrays(jsonNestingLimit+1), false},
+		{"nesting at the limit", nestedArrays(jsonNestingLimit, ""), true},
+		{"nesting past the limit", nestedArrays(jsonNestingLimit+1, ""), false},
 		{"invalid UTF-8", "{\"a\":\"\xff\"}", false},
 		{"overlong UTF-8", "{\"a\":\"\xc0\x80\"}", false},
 		{"lone high surrogate", `{"a":"\ud800"}`, false},
@@ -196,6 +196,16 @@ func TestSameDocument(t *testing.T) {
 		if got := SameDocument(c.b, c.a); got != c.want {
 			t.Errorf("SameDocument(%q, %q) = %v, want %v", c.b, c.a, got, c.want)
 		}
+	}
+}
+
+func TestSameDocumentAtJSONNestingLimit(t *testing.T) {
+	document := nestedArrays(jsonNestingLimit, "0")
+	if !SameDocument(document, nestedArrays(jsonNestingLimit, "0.0")) {
+		t.Error("equal values at jsonNestingLimit compared unequal")
+	}
+	if SameDocument(document, nestedArrays(jsonNestingLimit, "1")) {
+		t.Error("distinct values at jsonNestingLimit compared equal")
 	}
 }
 
