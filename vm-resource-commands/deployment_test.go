@@ -1,6 +1,7 @@
 package resources
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -59,7 +60,7 @@ func TestChangeRelayPassword(t *testing.T) {
 		t.Fatal(failure)
 	}
 	order, values := putValues(account, calls)
-	digest := sha256.Sum256([]byte("the second relay password"))
+	digest := sha256.Sum256([]byte(account.answers["Relay password of the Forward Email alias mailbox@example.org"]))
 	if !slices.Equal(order, []string{"pending-secrets", "relay-password-sha256"}) || values["relay-password-sha256"] != hex.EncodeToString(digest[:]) || !strings.Contains(values["pending-secrets"], "the second relay password") {
 		t.Errorf("writes %v of %v", order, values)
 	}
@@ -103,6 +104,27 @@ func TestCommandsRefuseAnotherTunnelName(t *testing.T) {
 	} {
 		if failure := command(); !strings.Contains(failure, `holds "vm.example.com"`) || !strings.Contains(failure, `"vm.example.org"`) {
 			t.Errorf("%s gave %q, want a failure naming both tunnel names", name, failure)
+		}
+	}
+	// remove-boot-secrets checks the tunnel name only when secrets remain and no VM exists.
+	account.instances = nil
+	account.parameters[account.settings.VMParameterPath+"pending-secrets"] = fakeParameter{value: `{"mail-password-hash":"pending"}`}
+	useRunAccount(t, account)
+	var log bytes.Buffer
+	machine.UseLog(&log)
+	machine.UseSMTPServerKey(func(host, _, _, _ string) ([]byte, string) {
+		t.Fatalf("publish-tlsa connected to %s", host)
+		return nil, ""
+	})
+	t.Cleanup(func() { machine.UseSMTPServerKey(nil) })
+	machine.UsePostgreSQL(func(host, _, _ string) ([]byte, bool, bool, string) {
+		t.Fatalf("remove-boot-secrets connected to %s", host)
+		return nil, false, false, ""
+	})
+	for _, name := range []string{"publish-tlsa", "remove-boot-secrets"} {
+		log.Reset()
+		if status := Run([]string{name}); status != 1 || !strings.Contains(log.String(), `holds "vm.example.com"`) || !strings.Contains(log.String(), `"vm.example.org"`) {
+			t.Errorf("%s returned %d, log %q", name, status, log.String())
 		}
 	}
 	if writes := account.writes(calls); len(writes) != 0 || len(account.prompts) != prompts || account.desec.Patches != patches {
