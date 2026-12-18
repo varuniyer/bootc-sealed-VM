@@ -44,16 +44,16 @@ func parsePrivateKey(t *testing.T, keyPEM string) any {
 	return key
 }
 
-// issueLeaf signs a certificate with names' subject, alternative names, and extended key usages
-// under the CA, with the validity and key usage that boot-configuration.sh gives PostgreSQL's.
-func issueLeaf(t *testing.T, ca *x509.Certificate, caKey any, names x509.Certificate) *x509.Certificate {
+// The names and extended key usages of template decide what the leaf that issueLeaf signs admits.
+func issueLeaf(t *testing.T, ca *x509.Certificate, caKey any, template x509.Certificate) *x509.Certificate {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	names.SerialNumber, names.NotBefore, names.NotAfter, names.KeyUsage = big.NewInt(2), time.Now().Add(-time.Minute), time.Now().AddDate(0, 0, 397), x509.KeyUsageDigitalSignature
-	der, err := x509.CreateCertificate(rand.Reader, &names, ca, key.Public(), caKey)
+	now := time.Now()
+	template.SerialNumber, template.NotBefore, template.NotAfter, template.KeyUsage = big.NewInt(2), now.Add(-time.Minute), now.Add(time.Hour), x509.KeyUsageDigitalSignature
+	der, err := x509.CreateCertificate(rand.Reader, &template, ca, key.Public(), caKey)
 	if err != nil {
 		t.Fatal(err)
 	}
