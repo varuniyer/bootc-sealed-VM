@@ -27,6 +27,12 @@ import (
 // LoadAWS loads this machine's AWS sign-in for region, which every later AWS call uses, and fails
 // while the machine has no sign-in whose credentials AWS's SDK can retrieve.
 func LoadAWS(region string) string {
+	if awsConfigIsFake {
+		loaded := *awsConfig
+		loaded.Region = region
+		awsConfig = &loaded
+		return ""
+	}
 	loaded, err := config.LoadDefaultConfig(signalContext, config.WithRegion(region))
 	if err != nil {
 		return err.Error()

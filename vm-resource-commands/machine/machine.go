@@ -23,7 +23,8 @@ var (
 	pauseUnit     = time.Second
 	logWriter     = io.Writer(os.Stderr)
 	// awsConfig is the configuration that LoadAWS and UseAWSConfig install for the AWS calls.
-	awsConfig *aws.Config
+	awsConfig       *aws.Config
+	awsConfigIsFake bool
 )
 
 // Start makes the context that SIGINT, SIGTERM, and SIGHUP cancel, under which every call runs
@@ -100,9 +101,12 @@ func RandomBytes(n int) ([]byte, bool) {
 	return random, err == nil
 }
 
-// UseAWSConfig has the AWS calls use config, as a test's fake account does.
-func UseAWSConfig(config aws.Config) {
-	awsConfig = &config
+// UseAWSConfig has AWS calls and LoadAWS use the fake account's config. The returned function
+// restores the configuration that was installed before it.
+func UseAWSConfig(config aws.Config) func() {
+	previous, previousIsFake := awsConfig, awsConfigIsFake
+	awsConfig, awsConfigIsFake = &config, true
+	return func() { awsConfig, awsConfigIsFake = previous, previousIsFake }
 }
 
 // UsePauseUnit makes each second of a Pause last unit, so a test's waits end at once.

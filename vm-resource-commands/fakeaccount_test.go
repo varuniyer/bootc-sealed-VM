@@ -146,7 +146,7 @@ func (account *fakeAccount) storeSecrets() {
 // environment. Its prompts answer from answers, its mail server accepts a password while
 // mailAccepted is set, and its PostgreSQL answers as answerPostgreSQL does.
 func (account *fakeAccount) environment() environment {
-	machine.UseAWSConfig(account.aws.Config())
+	account.t.Cleanup(machine.UseAWSConfig(account.aws.Config()))
 	machine.UsePauseUnit(time.Millisecond)
 	machine.UseLog(testWriter{account.t})
 	machine.UseTerminal(func(label string, _ bool) (string, string) {
