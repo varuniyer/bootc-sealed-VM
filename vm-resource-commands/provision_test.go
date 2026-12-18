@@ -50,7 +50,7 @@ func TestProvisionCreatesTheDeployment(t *testing.T) {
 	if !postgresql.SCRAMVerifies("postgresql password", values["postgresql-experiments-password-hash"]) {
 		t.Error("the PostgreSQL hash does not match the password")
 	}
-	relayDigest := sha256.Sum256([]byte("the first relay password"))
+	relayDigest := sha256.Sum256([]byte(account.answers["Relay password of the Forward Email alias mailbox@example.org"]))
 	if secrets["relay-password"] != "the first relay password" || values["relay-password-sha256"] != hex.EncodeToString(relayDigest[:]) {
 		t.Error("the relay password or its digest differs")
 	}
@@ -75,8 +75,8 @@ func TestProvisionCreatesTheDeployment(t *testing.T) {
 	if values["dkim-public-key"] != base64.StdEncoding.EncodeToString(dkimPublic) {
 		t.Error("the DKIM public key is not the pending key's")
 	}
-	if _, written := values["image-public-key"]; written {
-		t.Error("provision wrote image-public-key, which no boot reads")
+	if want := []string{"acme-email", "desec-token-id", "dkim-public-key", "dkim-selector", "domain", "mail-alias-domains", "mail-user", "mta-sts-policy", "pending-secrets", "postgresql-experiments-password-hash", "relay-password-sha256", "tunnel-ca-certificate", "tunnel-name", "web-push-public-key", "website-alias-domains", "wireguard-public-key"}; !slices.Equal(slices.Sorted(maps.Keys(values)), want) {
+		t.Errorf("provision wrote VM parameters %v, want %v", slices.Sorted(maps.Keys(values)), want)
 	}
 	for key, want := range map[string]string{
 		"acme-email": "acme@example.org", "domain": "example.org", "tunnel-name": "vm.example.org", "mail-user": "mailbox", "dkim-selector": "mail",
