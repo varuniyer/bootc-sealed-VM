@@ -2,6 +2,7 @@ package desec
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -55,10 +56,17 @@ func TestFakeRefusesWhatDeSECRefuses(t *testing.T) {
 	if _, failure := call(http.MethodPost, fake.URL+"/auth/tokens/", desecfake.TokenManagementToken, `{"allowed_subnets":null,"name":"null subnets"}`, false, 0); !strings.Contains(failure, "400") {
 		t.Errorf("a token with null allowed_subnets got %q, want 400", failure)
 	}
-	for _, maxAge := range []string{"4 hours", "04:00", "1:04:00:00", "365001 00:00:00"} {
+	for _, maxAge := range []string{"4 hours", "1:04:00:00", "365001 00:00:00"} {
 		_, failure := call(http.MethodPost, fake.URL+"/auth/tokens/", desecfake.TokenManagementToken, `{"max_age":`+strconv.Quote(maxAge)+`,"name":"max age"}`, false, 0)
-		if (failure == "") != (maxAge == "04:00") {
-			t.Errorf("a token with max_age %q got %q", maxAge, failure)
+		if !strings.Contains(failure, "400") {
+			t.Errorf("a token with max_age %q got %q, want 400", maxAge, failure)
 		}
+	}
+	if _, failure := call(http.MethodPost, fake.URL+"/auth/tokens/", desecfake.TokenManagementToken, `{"max_age":"04:00","name":"omitted subnets"}`, false, 0); failure != "" {
+		t.Fatal(failure)
+	}
+	tokens := fake.TokensNamed("omitted subnets")
+	if len(tokens) != 1 || !slices.Equal(tokens[0].AllowedSubnets, []string{"0.0.0.0/0", "::/0"}) {
+		t.Errorf("omitting allowed_subnets returned %+v, want one token that admits every address", tokens)
 	}
 }
