@@ -13,7 +13,7 @@ if grep -qx pending-secrets <<< "$keys"; then
 fi
 
 # fetch_matching_parameter prints the Parameter Store value of the key $1, and stops the boot unless matching-value finds
-# the whole value of the type $2. systemd, Caddy, openssl, and mail senders parse the files these
+# the whole value of the pattern name $2. systemd, Caddy, openssl, and mail senders parse the files these
 # values reach.
 fetch_matching_parameter() {
     $script_utils fetch-parameter "$1" | $script_utils matching-value "$2" "$1"

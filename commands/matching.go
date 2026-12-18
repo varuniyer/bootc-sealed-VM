@@ -5,12 +5,12 @@ import (
 	"strings"
 )
 
-// ValuePattern returns the Go regular expression of the values of the type, and false for a type
-// that MatchingValue does not know.
-func ValuePattern(kind string) (string, bool) {
+// ValuePattern returns the Go regular expression for the pattern that patternName names, and false for an
+// unknown pattern name.
+func ValuePattern(patternName string) (string, bool) {
 	hostname := "[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+"
 	hostnames := hostname + "(, " + hostname + ")*"
-	switch kind {
+	switch patternName {
 	case "hostname":
 		return hostname, true
 	case "email-address":
@@ -26,10 +26,10 @@ func ValuePattern(kind string) (string, bool) {
 }
 
 // MatchingValue returns sourceText as bash's command substitution gives it, and whether that value
-// matches the whole of the type's pattern, which ValuePattern returns.
-func MatchingValue(kind string, sourceText string) (string, bool) {
+// matches the whole of the pattern that patternName names, which ValuePattern returns.
+func MatchingValue(patternName string, sourceText string) (string, bool) {
 	// Bash's command substitution drops NUL bytes and the newlines that end the text.
 	value := strings.TrimRight(strings.ReplaceAll(sourceText, "\x00", ""), "\n")
-	pattern, known := ValuePattern(kind)
+	pattern, known := ValuePattern(patternName)
 	return value, known && regexp.MustCompile(`\A(?:`+pattern+`)\z`).MatchString(value)
 }

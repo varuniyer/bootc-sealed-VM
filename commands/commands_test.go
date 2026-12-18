@@ -64,10 +64,10 @@ func TestParseIntegerAgreesWithExactArithmetic(t *testing.T) {
 func TestMatchingValue(t *testing.T) {
 	policy := "version: STSv1\nmode: enforce\nmx: mail.example.org\nmax_age: 86400"
 	cases := []struct {
-		kind   string
-		text   string
-		value  string
-		accept bool
+		patternName string
+		text        string
+		value       string
+		accept      bool
 	}{
 		{"hostname", "example.org", "example.org", true},
 		{"hostname", "example.org\n\n", "example.org", true},
@@ -105,13 +105,13 @@ func TestMatchingValue(t *testing.T) {
 		{"unknown", "example.org", "example.org", false},
 	}
 	for _, c := range cases {
-		value, ok := MatchingValue(c.kind, c.text)
+		value, ok := MatchingValue(c.patternName, c.text)
 		if value != c.value || ok != c.accept {
-			t.Errorf("MatchingValue(%q, %q) = %q, %v, want %q, %v", c.kind, c.text, value, ok, c.value, c.accept)
+			t.Errorf("MatchingValue(%q, %q) = %q, %v, want %q, %v", c.patternName, c.text, value, ok, c.value, c.accept)
 		}
 	}
 	if _, known := ValuePattern("unknown"); known {
-		t.Error("ValuePattern knows an unknown type")
+		t.Error("ValuePattern knows an unknown pattern name")
 	}
 }
 
