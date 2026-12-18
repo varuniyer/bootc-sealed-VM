@@ -142,11 +142,6 @@ func (env environment) applySettings() string {
 	}
 	policy := mtaSTSPolicy(s.Domain, s.MTASTSMode, s.MTASTSMaxAge)
 	websiteAliasDomains, mailAliasDomains := aliasDomainValues(s.WebsiteAliasDomains, s.MailAliasDomains)
-	values := []machine.KeyValue{
-		{Key: parameters.ACMEEmail, Value: s.ACMEEmail}, {Key: parameters.MTASTSPolicy, Value: policy},
-		{Key: parameters.WebsiteAliasDomains, Value: websiteAliasDomains}, {Key: parameters.MailAliasDomains, Value: mailAliasDomains},
-	}
-	slices.SortStableFunc(values, machine.CompareKeys)
 	dkimSelector, selectorFound := valueOf(existing, parameters.DKIMSelector)
 	dkimPublicKey, publicKeyFound := valueOf(existing, parameters.DKIMPublicKey)
 	if !selectorFound || !publicKeyFound {
@@ -165,15 +160,12 @@ func (env environment) applySettings() string {
 		return failure
 	}
 	return env.withRunToken("apply-settings", tokenManagementToken, func(runToken desec.RunToken) string {
-		written := false
-		for _, value := range values {
-			if value.Value != valueOrEmpty(existing, value.Key) {
-				failure = parameters.Put(path, value.Key, value.Value, false, false)
-				if failure != "" {
-					return failure
-				}
-				written = true
-			}
+		written, failure := putIfChanged(path, existing, []machine.KeyValue{
+			{Key: parameters.ACMEEmail, Value: s.ACMEEmail}, {Key: parameters.MTASTSPolicy, Value: policy},
+			{Key: parameters.WebsiteAliasDomains, Value: websiteAliasDomains}, {Key: parameters.MailAliasDomains, Value: mailAliasDomains},
+		})
+		if failure != "" {
+			return failure
 		}
 		if written {
 			failure = env.rebootVM(vmInstanceID)

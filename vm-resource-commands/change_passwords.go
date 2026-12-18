@@ -118,11 +118,10 @@ func (env environment) changeRelayPassword() string {
 	if failure != "" {
 		return failure
 	}
-	if stored != digest {
-		failure = parameters.Put(path, parameters.RelayPasswordSHA256, digest, false, false)
-		if failure != "" {
-			return failure
-		}
+	_, failure = putIfChanged(path, []machine.KeyValue{{Key: parameters.RelayPasswordSHA256, Value: stored}},
+		[]machine.KeyValue{{Key: parameters.RelayPasswordSHA256, Value: digest}})
+	if failure != "" {
+		return failure
 	}
 	return env.rebootVM(vmInstanceID)
 }

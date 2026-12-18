@@ -349,14 +349,8 @@ func (env environment) provision() string {
 		values = append(values, machine.KeyValue{Key: parameters.ACMEEmail, Value: s.ACMEEmail}, machine.KeyValue{Key: parameters.Domain, Value: s.Domain},
 			machine.KeyValue{Key: parameters.TunnelName, Value: tunnelName}, machine.KeyValue{Key: parameters.MailUser, Value: s.MailUser},
 			machine.KeyValue{Key: parameters.WebsiteAliasDomains, Value: websiteAliasDomains}, machine.KeyValue{Key: parameters.MailAliasDomains, Value: mailAliasDomains})
-		slices.SortStableFunc(values, machine.CompareKeys)
-		for _, value := range values {
-			if value.Value != valueOrEmpty(existing, value.Key) {
-				failure = parameters.Put(path, value.Key, value.Value, false, false)
-				if failure != "" {
-					return failure
-				}
-			}
+		if _, failure := putIfChanged(path, existing, values); failure != "" {
+			return failure
 		}
 		// Only the first boot reads the PostgreSQL hash, which SCRAM salts.
 		storedVerifier, verifierFound := valueOf(existing, parameters.PostgreSQLExperimentsPasswordHash)

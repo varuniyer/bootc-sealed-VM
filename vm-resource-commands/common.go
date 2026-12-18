@@ -1,9 +1,11 @@
 package resources
 
 import (
+	"slices"
 	"strings"
 	"vm-resources/awsconfig"
 	"vm-resources/machine"
+	"vm-resources/parameters"
 	"vm-resources/settings"
 )
 
@@ -33,6 +35,22 @@ func valueOf(pairs []machine.KeyValue, key string) (string, bool) {
 func valueOrEmpty(pairs []machine.KeyValue, key string) string {
 	value, _ := valueOf(pairs, key)
 	return value
+}
+
+// putIfChanged writes plain parameters in key order when their values differ from existing, the
+// parameters that the caller read. It reports whether any write succeeded, including before a failure.
+func putIfChanged(path string, existing, values []machine.KeyValue) (bool, string) {
+	slices.SortStableFunc(values, machine.CompareKeys)
+	written := false
+	for _, value := range values {
+		if value.Value != valueOrEmpty(existing, value.Key) {
+			if failure := parameters.Put(path, value.Key, value.Value, false, false); failure != "" {
+				return written, failure
+			}
+			written = true
+		}
+	}
+	return written, ""
 }
 
 // tunnelNameOf returns the name under which WireGuard peers reach the VM, which the tunnel CA's name
