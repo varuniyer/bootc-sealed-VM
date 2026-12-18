@@ -6,9 +6,8 @@ import (
 	"vm-resources/machine"
 )
 
-// Configure loads this machine's AWS sign-in for the region of the registry whose images
-// containers/policy.json makes the VM accept, which holds every AWS resource, and returns the
-// region. It fails while this machine has no AWS sign-in.
+// Configure returns the region that the registry in containers/policy.json names, where the
+// deployment's AWS resources live, and loads this machine's AWS sign-in for it.
 func Configure() (string, string) {
 	policy, ok := machine.ReadFile("containers/policy.json")
 	if !ok {
