@@ -22,11 +22,11 @@ func ParseInteger(literal string) (int, bool) {
 	// appendNumber spells an integer of that range with its digits alone, and any other value with a
 	// sign, a point, or an exponent.
 	spelling := string(appendNumber(nil, literal))
-	if !countText.MatchString(spelling) {
+	if !integerText.MatchString(spelling) {
 		return 0, false
 	}
-	n, err := strconv.Atoi(spelling)
-	return n, err == nil
+	n, _ := strconv.Atoi(spelling)
+	return n, true
 }
 
 // wireguardKey is a WireGuard key in base64: 43 characters and '='. The 43rd carries the key's last

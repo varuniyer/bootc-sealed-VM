@@ -53,7 +53,7 @@ func logTotals(hour string, totals []Total) {
 
 // counterLine is a peer's key, the bytes received from it, and the bytes sent to it between tabs,
 // and wholeCounters is the text of wg show transfer, one counterLine for each peer.
-const counterLinePattern = `([^\t\n]*)\t([0-9]{1,18})\t([0-9]{1,18})\n`
+var counterLinePattern = `([^\t\n]*)\t(` + integerDigits + `)\t(` + integerDigits + `)\n`
 
 var (
 	counterLine   = regexp.MustCompile(counterLinePattern)
@@ -73,7 +73,6 @@ func readCounters() ([]Counter, bool) {
 	}
 	var counters []Counter
 	for _, line := range counterLine.FindAllStringSubmatch(s, -1) {
-		// The pattern admits 18 digits at most, which an int holds.
 		received, _ := strconv.Atoi(line[2])
 		sent, _ := strconv.Atoi(line[3])
 		counters = append(counters, Counter{PublicKey: line[1], Sent: sent, Received: received})

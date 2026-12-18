@@ -213,6 +213,7 @@ func TestRawhideRelease(t *testing.T) {
 		{"empty list", list(), "", false},
 		{"number version", list(release("FEDORA", "rawhide", `46`)), "", false},
 		{"leading plus", list(release("FEDORA", "rawhide", `"+46"`)), "", false},
+		{"eighteen digits", list(release("FEDORA", "rawhide", `"999999999999999999"`)), "999999999999999999\n", true},
 		{"nineteen digits", list(release("FEDORA", "rawhide", `"1000000000000000000"`)), "", false},
 		{"not digits", list(release("FEDORA", "rawhide", `"46a"`)), "", false},
 		{"empty version", list(release("FEDORA", "rawhide", `""`)), "", false},

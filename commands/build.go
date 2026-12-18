@@ -7,10 +7,13 @@ import (
 )
 
 // settingName is an uppercase shell variable name.
-var (
-	settingName = regexp.MustCompile(`\A[A-Z][A-Z0-9_]*\z`)
-	countText   = regexp.MustCompile(`\A[0-9]{1,18}\z`)
-)
+var settingName = regexp.MustCompile(`\A[A-Z][A-Z0-9_]*\z`)
+
+// integerDigits matches at most as many digits as maxCount has, so strconv.Atoi returns the exact
+// value of each match of integerText.
+var integerDigits = `[0-9]{1,` + strconv.Itoa(len(strconv.Itoa(maxCount))) + `}`
+
+var integerText = regexp.MustCompile(`\A` + integerDigits + `\z`)
 
 // SettingAssignments returns a bash assignment of each member of settings, the JSON object of
 // settings.json, on a line of its own, like REPOSITORY='bootc-sealed-vm'.
@@ -97,13 +100,10 @@ func RawhideRelease(releases string) (string, bool) {
 		branch, ok2 := entryText(releases, entries, "branch")
 		if ok1 && ok2 && idPrefix == "FEDORA" && branch == "rawhide" {
 			version, ok := entryText(releases, entries, "version")
-			if !ok {
+			if !ok || !integerText.MatchString(version) {
 				return "", false
 			}
-			n, err := strconv.Atoi(version)
-			if err != nil || !countText.MatchString(version) {
-				return "", false
-			}
+			n, _ := strconv.Atoi(version)
 			if !found || n > largest {
 				largest = n
 			}
