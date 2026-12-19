@@ -14,7 +14,7 @@ Nothing logs into the VM. The OS is a container image that each build signs. The
 
 You need an AWS account, a domain on deSEC, and a Forward Email account whose alias `<MAIL_USER>@<DOMAIN>` can send for the domain (see [Deployment & Configuration](docs/deployment.md#1-prepare-the-machine-accounts-and-settings)).
 
-1. Install Podman, git, the AWS CLI, and wireguard-tools, sign the AWS CLI in as an identity that can create IAM roles, and compile `./vm-resources`:
+1. Prepare this machine as [Deployment & Configuration](docs/deployment.md#1-prepare-the-machine-accounts-and-settings) describes, then compile `./vm-resources`:
    ```bash
    ./build-vm-resources.sh
    ```
