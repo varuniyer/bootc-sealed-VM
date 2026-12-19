@@ -38,7 +38,7 @@ Then edit these settings in `settings.json`, and the registry's region in `conta
 - `WEBSITE_REPOSITORY` is the name of the website's CodeCommit repository (see [Site](architecture.md)).
 - In `containers/policy.json`, the `*.dkr.ecr.<REGION>.amazonaws.com` key names the region of the registry whose images the VM accepts. The `vm-resources` commands read the region from it.
 
-Write `DOMAIN` and each alias domain as a hostname of ASCII letters, digits, hyphens, and dots, with an internationalized name in its `xn--` form. Write `ACME_EMAIL` as an address at such a name whose local part holds only ASCII letters, digits, and the characters `._+-`. The VM's boot stops on any other form (see [Parameter Checks](hardening.md#secrets)).
+Write `DOMAIN` and each alias domain as two or more labels of ASCII letters, digits, and inner hyphens, separated by dots. Write internationalized labels in their `xn--` form. Write `ACME_EMAIL` as an address at such a name whose local part holds only ASCII letters, digits, and the characters `._+-`. The VM's boot stops on any other form (see [Parameter Checks](hardening.md#secrets)).
 
 `./vm-resources apply-settings` applies the settings a running deployment can take (see [How do I change a setting?](faq.md#how-do-i-change-a-setting)), and every other setting takes a new VM (see [Reprovisioning](reprovisioning.md)).
 
