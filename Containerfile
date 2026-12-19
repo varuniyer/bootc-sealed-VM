@@ -130,7 +130,7 @@ COPY --from=vm-resources-compile /tmp/vm-resources /
 # target compiles every .te in /selinux, and the rootfs stage and setup.sh take every .pp it makes.
 FROM localhost/fedora-builder AS selinux-modules
 RUN dnf install -y --setopt=install_weak_deps=False selinux-policy-devel
-COPY caddy/caddy.te caddy/caddy.fc postgresql/postgresql_local.te postgresql/postgresql_local.fc stalwart/stalwart.te stalwart/stalwart.fc phc/chronyd_local.te nftables_local.te /selinux/
+COPY *.te */*.te */*.fc /selinux/
 RUN make -C /selinux -f /usr/share/selinux/devel/Makefile
 
 
