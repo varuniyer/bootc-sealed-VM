@@ -126,8 +126,8 @@ FROM scratch AS vm-resources-binary
 COPY --from=vm-resources-compile /tmp/vm-resources /
 
 
-# The COPY below is the one list of the SELinux modules. selinux-policy-devel's Makefile's default
-# target compiles every .te in /selinux, and the rootfs stage and setup.sh take every .pp it makes.
+# selinux-policy-devel's Makefile's default target compiles every .te in /selinux, and the rootfs
+# stage and setup.sh take every .pp it makes.
 FROM localhost/fedora-builder AS selinux-modules
 RUN dnf install -y --setopt=install_weak_deps=False selinux-policy-devel
 COPY *.te */*.te */*.fc /selinux/
