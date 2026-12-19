@@ -173,6 +173,7 @@ COPY stalwart/run-as-stalwart.conf /usr/lib/systemd/run-as-stalwart.conf
 COPY postgresql/pgdata.conf /usr/lib/systemd/pgdata.conf
 COPY wireguard/wireguard-port.env /usr/lib/systemd/wireguard-port.env
 COPY tmpfiles.d/root.conf   /etc/tmpfiles.d/root.conf
+COPY tmpfiles.d/provision.conf /etc/tmpfiles.d/provision.conf
 COPY nftables.conf          /etc/sysconfig/nftables.conf
 COPY postgresql/postgresql-dirs.conf /usr/lib/tmpfiles.d/postgresql-dirs.conf
 COPY caddy/caddy-dirs.conf  /usr/lib/tmpfiles.d/caddy-dirs.conf
