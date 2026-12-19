@@ -23,7 +23,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 ## The first deployment of the sealed image
 
 - A unit that states `Requires=nftables.service` does not start when nftables.conf's ruleset fails to load. A boot with a broken ruleset must show it.
-- NetworkManager starts under networkmanager-restrictions.conf on the sealed image, whose /var starts empty. The first boot must show it.
+- NetworkManager starts under service-restrictions.conf and networkmanager-restrictions.conf on the sealed image, whose /var starts empty. Two enforcing Rawhide test guests verified the split with a virtual NIC and fixture network services. The first sealed boot must show address assignment and name resolution on ENA with no NetworkManager denial.
 - The kernel arguments and sysctls hold on the sealed image while PostgreSQL, Caddy, and Stalwart run. The first boot must show every sysctl read back and no failed unit.
 - PCR 12 reads the same on two boots of the sealed image. Two boots of a new image must print the same `tpm2_pcrread sha256:12` value before /var stores anything. A second boot with another value leaves /var locked.
 - The sealed image unlocks /var under its own PCR 12 and volume key. The first boot of the sealed image must unlock /var.
