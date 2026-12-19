@@ -152,9 +152,7 @@ COPY setup-root-conf.toml   /usr/lib/composefs/setup-root-conf.toml
 COPY kernel-arguments.toml /usr/lib/bootc/kargs.d/kernel-arguments.toml
 COPY sysctl.d/kernel-restrictions.conf /usr/lib/sysctl.d/kernel-restrictions.conf
 COPY modprobe.d/unused-modules.conf /usr/lib/modprobe.d/unused-modules.conf
-COPY modules-load.d/vfat.conf /usr/lib/modules-load.d/vfat.conf
-COPY modules-load.d/ena.conf /usr/lib/modules-load.d/ena.conf
-COPY modules-load.d/wireguard.conf /usr/lib/modules-load.d/wireguard.conf
+COPY modules-load.d/ /usr/lib/modules-load.d/
 COPY phc/90-ptp-ena.rules   /usr/lib/udev/rules.d/90-ptp-ena.rules
 COPY phc/chrony.conf        /etc/chrony.conf
 COPY caddy/Caddyfile        /etc/caddy/Caddyfile
