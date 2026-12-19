@@ -87,7 +87,7 @@ COPY --chmod=0755 --from=stalwart /stalwart/stalwart /stalwart/stalwart-cli-aarc
 COPY previous-stalwart/ /previous/
 COPY stalwart/config.json /etc/stalwart/config.json
 COPY --from=commands-compile /usr/local/bin/script-utils /usr/local/bin/
-COPY stalwart/check-plan.sh stalwart/start-recovery-mode.sh /check/
+COPY stalwart/check-plan.sh scripts/start-recovery-mode.sh /check/
 RUN bash /check/check-plan.sh
 
 
@@ -177,7 +177,7 @@ COPY containers/sigpolicy.toml /usr/lib/bootc/install/sigpolicy.toml
 COPY postgresql/postgresql.conf postgresql/pg_hba.conf postgresql/pg_ident.conf /etc/postgresql/
 COPY postgresql/bootstrap.sql /usr/share/boot-postgresql/
 
-COPY setup.sh boot-configuration.sh imds.sh aws-api.sh ecr-login.sh var/repart-var.sh var/unlock-var.sh var/var-volume.sh phc/enable-phc.sh wireguard/wireguard-up.sh postgresql/boot-postgresql.sh postgresql/bootstrap.sh stalwart/stalwart-apply.sh stalwart/start-recovery-mode.sh /opt/scripts/
+COPY scripts/ /opt/scripts/
 COPY boot-configuration.service modules-disabled.service phc/enable-phc.service wireguard/wireguard.service wireguard/wireguard-sync.service wireguard/wireguard-sync.timer wireguard/wireguard-peer-traffic.service postgresql/boot-postgresql.service postgresql/postgresql.service caddy/caddy.service caddy/caddy.socket stalwart/stalwart.service stalwart/stalwart-apply.service /usr/lib/systemd/system/
 COPY postgresql/boot-postgresql-capabilities.conf /usr/lib/systemd/system/boot-postgresql.service.d/zz-capabilities.conf
 COPY stalwart/stalwart-capabilities.conf /usr/lib/systemd/system/stalwart.service.d/zz-capabilities.conf

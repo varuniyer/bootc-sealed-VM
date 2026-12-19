@@ -14,7 +14,7 @@ PATH=$PWD/build-commands:$PATH
 settings_assignments=$(script-utils setting-assignments < "$PWD/settings.json")
 eval "$settings_assignments"
 source "$PWD/fetch-url.sh"
-source "$PWD/imds.sh"
+source "$PWD/scripts/imds.sh"
 
 build_instance_id=$(fetch_metadata instance-id)
 AWS_DEFAULT_REGION=$(fetch_metadata placement/region)
