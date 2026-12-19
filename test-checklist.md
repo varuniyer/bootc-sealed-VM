@@ -29,6 +29,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - systemd-gpt-auto-generator applies the image policy's `root` and `esp` terms to a discovered root. A boot of the sealed image must show whether the generator reads the disk under the image's composefs root.
 - modules-disabled.service runs after every module load. The first boot must show the same `lsmod` with the unit as without it, because no unit in the unit's `After=` list marks the end of udev's coldplug.
 - The generated module blocklist leaves the VM what it needs. The first boot of the sealed image must show no failed unit, the same `lsmod` as a boot without /etc/modprobe.d/unused-modules.conf, nftables.conf's ruleset loaded, `/var` unlocked, and the ESP mounted by an update, with no `install` refusal of a module in the journal that a unit needs.
+- The preset leaves the units that the VM runs enabled. The first build's `systemctl list-unit-files --state=enabled` must list the preset's units, the units that setup.sh enabled, and no other unit, and the first sealed boot must show no failed unit and the same `systemctl list-units` as a boot with Fedora's presets.
 - wireguard-sync runs under its unit. The first boot must run the binary under wireguard-sync.service.
 - Caddy sends `Strict-Transport-Security` on an alias domain's redirect over TLS. A request to an alias domain must show the header.
 - Caddy requests a certificate for an alias domain's MTA-STS name. A new alias domain must receive one.

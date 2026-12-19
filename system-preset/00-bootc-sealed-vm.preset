@@ -1,0 +1,23 @@
+# The first matching line decides a unit, and this file sorts before Fedora's presets, so only the
+# units below start enabled and a unit that a later Fedora release adds starts disabled. The
+# repository's own units enable through their [Install] sections in setup.sh.
+enable dbus-broker.service
+enable NetworkManager.service
+enable NetworkManager-wait-online.service
+enable nftables.service
+enable bootc-fetch-apply-updates.timer
+# journald's audit socket carries the SELinux denials to the console.
+enable systemd-journald-audit.socket
+enable systemd-userdbd.socket
+enable fstrim.timer
+enable reboot.target
+enable remote-fs.target
+enable remote-cryptsetup.target
+enable remote-integritysetup.target
+enable remote-veritysetup.target
+enable rpmdb-rebuild.service
+enable selinux-autorelabel-mark.service
+enable systemd-boot-clear-sysfail.service
+enable systemd-network-generator.service
+enable systemd-pstore.service
+disable *

@@ -7,18 +7,15 @@ rm /usr/lib/rpm-ostree/tmpfiles.d/postgresql19-server.conf
 # PGDG's RPM gives postgres a login shell. rpm-ostree keeps the users that packages create in
 # /usr/lib/passwd, which usermod does not edit.
 sed -i '/^postgres:/s,:[^:]*$,:/usr/sbin/nologin,' /usr/lib/passwd
+# The masks below stop the units that start by other means, whatever the preset enables.
+rm -rf /etc/systemd/system/*
+systemctl preset-all
 # systemd-getty-generator adds a login prompt on the kernel's serial console.
 # Masking the template drops it, and the console output stays readable.
 systemctl mask serial-getty@.service
 # NetworkManager-dispatcher runs its scripts as root on network changes, and the VM needs none of them.
 # Nothing logs in, so systemd-homed has no home directory to manage.
 systemctl mask NetworkManager-dispatcher.service getty@.service systemd-homed.service systemd-homed-activate.service
-# systemd-oomd acts only on units that set ManagedOOM* settings, and no unit in the image sets one,
-# so it would run with nothing to watch.
-systemctl mask systemd-oomd.service systemd-oomd.socket
-# authselect rewrites the PAM and NSS files in /etc on every boot.
-# Nothing reads systemd-report's metrics, and bootc alone updates the VM.
-systemctl mask authselect-apply-changes.service systemd-report.socket systemd-report-basic.socket systemd-report-cgroup.socket systemd-report-files.socket systemd-report-sign-plain.socket systemd-report-sign-tpm2.socket systemd-report-sign-tsm.socket systemd-journalctl-metrics.socket systemd-sysupdate-notify-bootctl.socket systemd-sysupdate-notify-pcrlock.socket systemd-sysupdate-notify-sysext.socket
 # A TPM clear would destroy the key that /var's LUKS2 volume is sealed under.
 systemctl mask systemd-tpm2-clear.service
 # systemd-sysext and systemd-confext merge extensions from /var/lib/extensions and /var/lib/confexts
@@ -72,8 +69,6 @@ for unit in boot-postgresql postgresql; do
     ln -s ../../pgdata.conf /usr/lib/systemd/system/$unit.service.d/pgdata.conf
 done
 
-# 90-ptp-ena.rules starts chronyd.
-systemctl disable chronyd
-systemctl enable nftables enable-phc wireguard wireguard-sync.timer wireguard-peer-traffic caddy.socket caddy postgresql stalwart modules-disabled bootc-fetch-apply-updates.timer
+systemctl enable enable-phc wireguard wireguard-sync.timer wireguard-peer-traffic caddy.socket caddy postgresql stalwart modules-disabled
 
 bootc container lint

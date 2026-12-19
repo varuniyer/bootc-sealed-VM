@@ -161,6 +161,7 @@ COPY setup-root-conf.toml   /usr/lib/composefs/setup-root-conf.toml
 COPY kernel-arguments.toml /usr/lib/bootc/kargs.d/kernel-arguments.toml
 COPY sysctl.d/kernel-restrictions.conf /usr/lib/sysctl.d/kernel-restrictions.conf
 COPY modules-load.d/ /usr/lib/modules-load.d/
+COPY system-preset/ /usr/lib/systemd/system-preset/
 COPY --chown=0:0 --from=module-blocklist /unused-modules.conf /etc/modprobe.d/unused-modules.conf
 COPY phc/90-ptp-ena.rules   /usr/lib/udev/rules.d/90-ptp-ena.rules
 COPY phc/chrony.conf        /etc/chrony.conf
