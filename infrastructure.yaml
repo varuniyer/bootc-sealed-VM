@@ -504,8 +504,6 @@ Resources:
     Type: AWS::EC2::PlacementGroup
     Properties:
       Strategy: precision-time
-  # The stack associates the address that vm-resources reserve-address allocates with this interface
-  # before vm-resources provision creates the VM, so the VM has the address from its first packet.
   VmInterface:
     Type: AWS::EC2::NetworkInterface
     Properties:
@@ -515,6 +513,8 @@ Resources:
       Tags:
         - Key: Name
           Value: bootc-vm
+  # The stack associates the address that vm-resources reserve-address allocates with the interface
+  # before vm-resources provision creates the VM, so the VM has the address from its first packet.
   VmAddressAssociation:
     Type: AWS::EC2::EIPAssociation
     Properties:
