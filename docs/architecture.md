@@ -1,6 +1,6 @@
 # Architecture
 
-The image's deployment-specific values are the site it serves, PostgreSQL settings sized for `m9g.medium`, the region of the ECR registry it pulls and verifies updates from, the image key's public half, and its boot chain's signatures by the deployment's Secure Boot and PCR keys. The repository deploys to any AWS account in that region on a Graviton instance type that AWS lists for precision time placement groups.
+The image's deployment-specific values are the site it serves, PostgreSQL settings sized for `m9g.medium`, the region of the ECR registry it pulls and verifies updates from, the image key's public half, and its boot chain's signatures by the deployment's Secure Boot and PCR keys. For the settings and secrets supplied through Parameter Store, see [Deployment & Configuration](deployment.md). The repository deploys to any AWS account in that region on a Graviton instance type that AWS lists for precision time placement groups.
 
 Filesystem layout follows the conventions of bootc's [composefs backend](https://bootc.dev/bootc/bootc-composefs.7.html).
 
