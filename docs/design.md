@@ -16,7 +16,7 @@ Every input to the image enters the root, so the build or the VM checks a signat
 
 A rebuilt package that a build keeps for later builds enters the image only under the RPM cache key's signature (see [RPM Cache](architecture.md)), and the build checks no signature on the site's base images (see [Site](architecture.md)). Each build also signs the boot chain with a Secure Boot key (see [OS Integrity](hardening.md#boot-chain-and-disk)).
 
-Fedora publishes its bootc base images unsigned ([releng#10624](https://forge.fedoraproject.org/releng/tickets/issues/10624)), and the signing server that would sign them runs only in staging ([infra#13655](https://forge.fedoraproject.org/infra/tickets/issues/13655)). The build therefore trusts no base image and composes its own from signed packages.
+Fedora publishes its bootc base images unsigned ([releng#10624](https://forge.fedoraproject.org/releng/tickets/issues/10624)), and the signing server that would sign them runs only in staging ([infra#13655](https://forge.fedoraproject.org/infra/tickets/issues/13655)). The build therefore trusts no bootc base image and composes its own from signed packages.
 
 ### A sealed boot chain
 
