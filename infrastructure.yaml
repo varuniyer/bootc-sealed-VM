@@ -263,7 +263,7 @@ Resources:
           FromPort: 443
           ToPort: 443
           CidrIp: 0.0.0.0/0
-  # Each build runs on its own instance, whose Fedora cloud image has the cgroups v2 that Podman 6 and
+  # Each build runs on its own instance, whose Fedora cloud AMI has the cgroups v2 that Podman 6 and
   # bootc's composefs install need. A hop limit of 1 keeps the role's credentials from the build's
   # containers. vm-resources records the AMI to boot under the build-instance-ami-id parameter.
   BuildLaunchTemplate:

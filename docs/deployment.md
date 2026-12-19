@@ -28,7 +28,7 @@ Delete both files once the machine's tunnel holds the two keys (see [Access](acc
 
 Then edit these settings in `settings.json`, and the registry's region in `containers/policy.json`:
 - `VM_INSTANCE_TYPE` and `VM_BOOT_VOLUME_SIZE` set the VM's instance type and the size of its EBS boot volume in GiB. The root partition takes the 30 GiB that `build-and-publish.sh` passes to `bootc install`, and `/var` takes the rest. The image is arm64, so `VM_INSTANCE_TYPE` must be a Graviton type, and one that AWS lists for precision time placement groups (see [Clock](hardening.md#host)).
-- `BUILD_INSTANCE_TYPE` and `BUILD_FEDORA_RELEASE` set the Graviton instance type of the build instances and the Fedora release whose newest arm64 cloud image they boot. The image itself follows Rawhide (see [Rawhide](architecture.md)).
+- `BUILD_INSTANCE_TYPE` and `BUILD_FEDORA_RELEASE` set the Graviton instance type of the build instances and the Fedora release whose newest arm64 cloud AMI they boot. The image itself follows Rawhide (see [Rawhide](architecture.md)).
 - `DOMAIN` is the primary domain, which Caddy serves and Stalwart receives mail for, and it fills `{$DOMAIN}` in the Caddyfile.
 - `ACME_EMAIL` is the email address for Caddy's and Stalwart's ACME accounts.
 - `WEBSITE_ALIAS_DOMAINS` lists at least one domain that permanently redirects to the same path on `https://<DOMAIN>`. Each redirect carries the site's HSTS header, which covers subdomains, so a browser that visited one of these domains refuses plain HTTP for its subdomains for a year.
