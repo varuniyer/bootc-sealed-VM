@@ -8,7 +8,7 @@ The logos belong to their projects.
 
 ## Why
 
-Nothing logs into the VM. The OS is a container image that each build signs. The firmware boots only that signed image, and `/var` unlocks only for it. The VM therefore changes only through a signed image update or a Parameter Store change. The build checks a signature on each package, archive, and release the image takes from elsewhere, with the exceptions that [Design Choices](docs/design.md) names. That page also compares the design with Fedora CoreOS, NixOS, Guix, and Ansible.
+Nothing logs into the VM. The OS is a container image that each build signs. The VM boots only the signed OS, and `/var` unlocks only for a boot that satisfies its TPM policy (see [Boot Chain and Disk](docs/hardening.md#boot-chain-and-disk)). Only a signed image update changes the OS. The build checks a signature on each package, archive, and release the image takes from elsewhere, with the exceptions that [Design Choices](docs/design.md) names. That page also compares the design with Fedora CoreOS, NixOS, Guix, and Ansible.
 
 ## Quickstart
 
