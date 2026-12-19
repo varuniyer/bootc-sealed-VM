@@ -37,9 +37,9 @@ Parameters:
     Type: Number
 
 Resources:
-  # Each build pushes its image under the candidate tag, moves the latest tag once the registry holds the
-  # image's signature, tagged sha256-<digest>.sig, and then removes every other signature tag. The move
-  # leaves the previous image untagged.
+  # Each build pushes its image under candidate, moves latest once the registry holds the signature,
+  # and removes every other signature tag. ECR expires images that are untagged when it evaluates
+  # the lifecycle rule and are more than one day old, measured from the push.
   ImageRepository:
     Type: AWS::ECR::Repository
     Properties:
