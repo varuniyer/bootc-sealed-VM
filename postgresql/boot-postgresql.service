@@ -11,7 +11,7 @@ Type=oneshot
 Environment=PATH=/usr/pgsql-19/bin:/usr/bin
 ExecStart=/opt/scripts/boot-postgresql.sh
 RemainAfterExit=yes
-# The first boot reads the experiments password's hash from Parameter Store through IMDS.
+# The first boot reads the experiments password's hash from Parameter Store with credentials from IMDS.
 IPAddressAllow=any
 ReadWritePaths=/var/lib/pgsql /run/postgresql
 NoExecPaths=/run/postgresql
