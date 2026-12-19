@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# $PGDATA appears only at the final rename, so boot-postgresql.sh's first-boot test stays true after a failed attempt.
+# The staging directory becomes $PGDATA only at the final rename, so boot-postgresql.sh retries a failed attempt.
 staging_directory=$PGDATA.staging
 rm -rf "$staging_directory"
 # The script's standard input holds the experiments password's hash, which psql alone reads. initdb and
