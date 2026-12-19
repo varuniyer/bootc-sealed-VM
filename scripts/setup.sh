@@ -62,6 +62,7 @@ chmod 0640 /etc/caddy/Caddyfile
 for unit in boot-configuration modules-disabled enable-phc wireguard wireguard-sync wireguard-peer-traffic boot-postgresql caddy postgresql stalwart-apply stalwart chronyd nftables; do
     mkdir -p /usr/lib/systemd/system/$unit.service.d
     ln -s ../../service-restrictions.conf /usr/lib/systemd/system/$unit.service.d/service-restrictions.conf
+    ln -s ../../service-isolation.conf /usr/lib/systemd/system/$unit.service.d/service-isolation.conf
 done
 for unit in stalwart-apply stalwart; do
     ln -s ../../run-as-stalwart.conf /usr/lib/systemd/system/$unit.service.d/run-as-stalwart.conf

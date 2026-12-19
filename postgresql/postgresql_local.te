@@ -5,7 +5,7 @@ gen_require(`
 ')
 
 # bootstrap.sh runs as unconfined_service_t, so its initdb and pg_ctl, and the server pg_ctl starts,
-# enter postgresql_t as postgresql.service's server does. service-restrictions.conf sets
+# enter postgresql_t as postgresql.service's server does. service-isolation.conf sets
 # NoNewPrivileges, under which a domain change on exec takes nnp_transition.
 domain_auto_transition_pattern(unconfined_service_t, postgresql_exec_t, postgresql_t)
 allow unconfined_service_t postgresql_t:process2 nnp_transition;

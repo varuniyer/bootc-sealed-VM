@@ -160,6 +160,7 @@ COPY phc/chrony.conf        /etc/chrony.conf
 COPY caddy/Caddyfile        /etc/caddy/Caddyfile
 COPY journald.conf          /etc/systemd/journald.conf
 COPY service-restrictions.conf           /usr/lib/systemd/service-restrictions.conf
+COPY service-isolation.conf             /usr/lib/systemd/service-isolation.conf
 COPY stalwart/run-as-stalwart.conf /usr/lib/systemd/run-as-stalwart.conf
 COPY postgresql/pgdata.conf /usr/lib/systemd/pgdata.conf
 COPY wireguard/wireguard-port.env /usr/lib/systemd/wireguard-port.env

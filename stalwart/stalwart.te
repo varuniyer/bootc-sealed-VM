@@ -3,7 +3,7 @@ policy_module(stalwart, 1.0.0)
 type stalwart_t;
 type stalwart_exec_t;
 init_daemon_domain(stalwart_t, stalwart_exec_t)
-# service-restrictions.conf sets NoNewPrivileges, under which systemd enters a domain only with
+# service-isolation.conf sets NoNewPrivileges, under which systemd enters a domain only with
 # nnp_transition.
 init_nnp_daemon_domain(stalwart_t)
 # stalwart-apply.sh runs as unconfined_service_t, so the recovery-mode server it starts also enters
