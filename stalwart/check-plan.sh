@@ -31,9 +31,11 @@ fetch_login_status() { curl -q -so /dev/null -w '%{http_code}' --user "mailbox@e
 # stores no other item of a reconciled type, and verifies the mailbox's password. The snapshot covers the
 # planned types and drops the references to the types --allow-unresolved names. $1 names the store.
 check_stored() {
-    local planned_objects failures accepted_status refused_status
-    planned_objects=$(script-utils planned-objects < plan.ndjson | sort -u)
-    run_with_admin_login stalwart-cli snapshot --quiet --include-secrets --allow-unresolved AcmeProvider,Certificate,Directory,PublicKey,Role,SymmetricKey,Tenant --output snapshot.ndjson $planned_objects
+    local planned_object_lines failures accepted_status refused_status
+    local -a planned_objects=()
+    planned_object_lines=$(script-utils planned-objects < plan.ndjson | sort -u)
+    if [ -n "$planned_object_lines" ]; then mapfile -t planned_objects <<< "$planned_object_lines"; fi
+    run_with_admin_login stalwart-cli snapshot --quiet --include-secrets --allow-unresolved AcmeProvider,Certificate,Directory,PublicKey,Role,SymmetricKey,Tenant --output snapshot.ndjson "${planned_objects[@]}"
     failures=$(script-utils plan-differences plan.ndjson snapshot.ndjson)
     [ -z "$failures" ] || { printf 'In %s, the store of this Stalwart release differs from the plan:\n%s\n' "$1" "$failures" >&2; exit 1; }
     # The snapshot masks the password hash, so a login shows whether Stalwart verifies the planned one. Only
