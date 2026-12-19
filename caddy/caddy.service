@@ -1,6 +1,5 @@
 [Unit]
 Description=Caddy web server
-# Caddy may connect to port 80 at any address, and nftables.conf keeps its user from IMDS.
 Requires=boot-configuration.service caddy.socket nftables.service
 After=network-online.target boot-configuration.service caddy.socket nftables.service
 Wants=network-online.target
@@ -8,12 +7,15 @@ Wants=network-online.target
 [Service]
 Type=notify
 User=caddy
+# Caddy keeps its data in $XDG_DATA_HOME/caddy, which caddy-dirs.conf creates and caddy.fc labels.
 Environment=XDG_DATA_HOME=/var/lib
 EnvironmentFile=/run/caddy/environment
 ExecStart=/usr/libexec/caddy run --environ --config /etc/caddy/Caddyfile
 TimeoutStopSec=5s
 LimitNOFILE=1048576
 
+# This unit's address filter admits all IP traffic. nftables.conf blocks Caddy's outbound
+# connections to IMDS and port 80.
 IPAddressAllow=any
 ReadWritePaths=/var/lib/caddy
 
