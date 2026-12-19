@@ -58,11 +58,12 @@ getcap -r /usr /etc /opt | tee /dev/stderr | cut -d' ' -f1 | xargs -r -n1 setcap
 chown root:caddy /etc/caddy/Caddyfile
 chmod 0640 /etc/caddy/Caddyfile
 
-# Every unit this repository provides links the shared restrictions, and so do chronyd and nftables.
-for unit in boot-configuration modules-disabled enable-phc wireguard wireguard-sync wireguard-peer-traffic boot-postgresql caddy postgresql stalwart-apply stalwart chronyd nftables; do
+for unit in boot-configuration modules-disabled enable-phc wireguard wireguard-sync wireguard-peer-traffic boot-postgresql caddy postgresql stalwart-apply stalwart chronyd nftables NetworkManager; do
     mkdir -p /usr/lib/systemd/system/$unit.service.d
     ln -s ../../service-restrictions.conf /usr/lib/systemd/system/$unit.service.d/service-restrictions.conf
-    ln -s ../../service-isolation.conf /usr/lib/systemd/system/$unit.service.d/service-isolation.conf
+    if [[ $unit != NetworkManager ]]; then
+        ln -s ../../service-isolation.conf /usr/lib/systemd/system/$unit.service.d/service-isolation.conf
+    fi
 done
 for unit in stalwart-apply stalwart; do
     ln -s ../../run-as-stalwart.conf /usr/lib/systemd/system/$unit.service.d/run-as-stalwart.conf

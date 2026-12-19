@@ -189,7 +189,7 @@ COPY wireguard/wireguard-peer-traffic-capabilities.conf /usr/lib/systemd/system/
 COPY phc/chronyd-phc.conf /usr/lib/systemd/system/chronyd.service.d/zz-phc.conf
 COPY phc/chronyd-capabilities.conf /usr/lib/systemd/system/chronyd.service.d/zz-capabilities.conf
 COPY nftables-capabilities.conf /usr/lib/systemd/system/nftables.service.d/zz-capabilities.conf
-COPY networkmanager-restrictions.conf /usr/lib/systemd/system/NetworkManager.service.d/restrictions.conf
+COPY networkmanager-restrictions.conf /usr/lib/systemd/system/NetworkManager.service.d/zz-restrictions.conf
 COPY nftables-address-families.conf /usr/lib/systemd/system/nftables.service.d/address-families.conf
 COPY wireguard/nftables-wireguard-port.conf /usr/lib/systemd/system/nftables.service.d/wireguard-port.conf
 COPY var/systemd-repart-var.conf /usr/lib/systemd/system/systemd-repart.service.d/repart-var.conf
