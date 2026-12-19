@@ -163,6 +163,7 @@ fi
 sign_attributes systemd-boot
 "${seal[@]}" localhost/sealing-tools bash /seal.sh attach systemd-boot .signed
 
+"${podman_build[@]}" --target unit-reachability .
 "${podman_build[@]}" --target flattened -t localhost/flattened .
 "${seal[@]}" "${flattened_mount[@]}" localhost/sealing-tools bash /seal.sh uki-policy
 script-utils pcr-policy-digest < sealed/pcr-policy.json | basenc -d --base16 > sealed/pcr-policy-digest

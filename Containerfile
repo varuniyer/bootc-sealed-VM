@@ -212,6 +212,17 @@ COPY bootc-fetch-apply-updates-ecr-login.conf /usr/lib/systemd/system/bootc-fetc
 RUN chmod +x /opt/scripts/* && /opt/scripts/setup.sh
 
 
+# TestComposedTree fails when a unit that the default target reaches requires a masked unit, or when
+# the preset and the repository's units leave an enabled unit unnamed. It logs the units that D-Bus,
+# udev, and failure handlers start. build-and-publish.sh builds this stage right before flattened.
+FROM rootfs AS unit-reachability
+COPY --from=go-release /go /go
+COPY commands/ /commands/
+COPY *.service */*.service */*.socket */*.timer /repository-units/
+WORKDIR /commands
+RUN export PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 GOCACHE=/tmp/go-cache GOPATH=/tmp/go UNIT_ROOT=/ REPOSITORY_UNITS=/repository-units && go test -count=1 -v -run '^TestComposedTree$' . | tee /dev/stderr | grep -q -- '--- PASS: TestComposedTree'
+
+
 # bootc install computes the composefs digest from the image's layers in container storage, and over
 # a multi-layer image that disagrees with the merged tree on some directories' mode and mtime
 # (https://github.com/bootc-dev/bootc/issues/2194). One layer holds the whole tree, so the two agree.
