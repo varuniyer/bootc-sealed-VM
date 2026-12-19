@@ -44,9 +44,9 @@ $script_utils stalwart-plan "$domain" "$mail_alias_domains" "$acme_email" "$dkim
 cp "$STATE_DIRECTORY/dkim-key" "$STATE_DIRECTORY/web-push-key" "$STATE_DIRECTORY/relay-password" "$STATE_DIRECTORY/desec-token" /run/stalwart/
 # wireguard-sync gives wg0 the VM's key, whose public half vm-resources provision recorded.
 cp "$STATE_DIRECTORY/wireguard-key" /run/wireguard/private-key
-# It also reads each device's preshared key, which vm-resources add-device sent through pending-secrets,
-# from one JSON object of device name to key. vm-resources remove-device removes a device from
-# wireguard-devices alone, so the secret store drops an unlisted device's key.
+# device-preshared-keys gathers the stored keys into a JSON object of device name to key, which wireguard-sync
+# reads. vm-resources remove-device removes a device from wireguard-devices alone, so device-preshared-keys
+# also drops an unlisted device's key from the secret store.
 $script_utils fetch-parameter wireguard-devices | $script_utils device-preshared-keys "$STATE_DIRECTORY" > /run/wireguard/device-preshared-keys
 # PostgreSQL clients reach it over WireGuard under the tunnel name and trust only the tunnel CA,
 # which vm-resources provision makes. Each boot issues PostgreSQL a certificate for a key made for that boot,
