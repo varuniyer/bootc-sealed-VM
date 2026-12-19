@@ -134,6 +134,15 @@ COPY *.te */*.te */*.fc /selinux/
 RUN make -C /selinux -f /usr/share/selinux/devel/Makefile
 
 
+# The blocklist refuses every module of the composed kernel that no modules-load.d module needs. It
+# installs in /etc/modprobe.d, which dracut's hostonly=no leaves out of the initramfs, whose own
+# udev and bootc modules load modules outside modules-load.d's list.
+FROM localhost/fedora-base AS module-blocklist
+COPY --from=commands-compile /usr/local/bin/script-utils /usr/local/bin/
+COPY modules-load.d/ /modules-load.d/
+RUN script-utils module-blocklist /usr/lib/modules/* /modules-load.d > /unused-modules.conf
+
+
 FROM localhost/fedora-base AS rootfs
 
 COPY --chown=0:0 --from=caddy-compile /build/caddy /usr/libexec/
@@ -151,8 +160,8 @@ COPY var/50-var.conf        /usr/lib/repart.d/50-var.conf
 COPY setup-root-conf.toml   /usr/lib/composefs/setup-root-conf.toml
 COPY kernel-arguments.toml /usr/lib/bootc/kargs.d/kernel-arguments.toml
 COPY sysctl.d/kernel-restrictions.conf /usr/lib/sysctl.d/kernel-restrictions.conf
-COPY modprobe.d/unused-modules.conf /usr/lib/modprobe.d/unused-modules.conf
 COPY modules-load.d/ /usr/lib/modules-load.d/
+COPY --chown=0:0 --from=module-blocklist /unused-modules.conf /etc/modprobe.d/unused-modules.conf
 COPY phc/90-ptp-ena.rules   /usr/lib/udev/rules.d/90-ptp-ena.rules
 COPY phc/chrony.conf        /etc/chrony.conf
 COPY caddy/Caddyfile        /etc/caddy/Caddyfile
