@@ -607,3 +607,27 @@ func TestPlanDifferencesMatchOnTreatsAMissingMemberAsNull(t *testing.T) {
 		}
 	}
 }
+
+func TestModuleBlocklist(t *testing.T) {
+	m := installFakeMachine(t)
+	m.files["/k/modules.dep"] = "kernel/net/a-b.ko.xz: kernel/lib/lib.ko.xz\nkernel/lib/lib.ko.xz:\nkernel/net/other.ko.xz: kernel/lib/lib.ko.xz\nkernel/fs/zzz.ko.xz:\nkernel/fs/vfat.ko.xz: kernel/fs/fat.ko.xz\nkernel/fs/fat.ko.xz:\n"
+	m.files["/k/modules.builtin"] = "kernel/fs/ext4.ko\n"
+	m.files["/load/one.conf"] = "# a comment\n\na-b\nvfat extra\next4\n"
+	m.files["/load/ignored.txt"] = "zzz\n"
+	got, ok := ModuleBlocklist("/k", "/load")
+	if want := "install other /bin/false\ninstall zzz /bin/false\n"; !ok || got != want {
+		t.Errorf("ModuleBlocklist = %q, %v, want %q", got, ok, want)
+	}
+	m.files["/load/two.conf"] = "a_b\n"
+	if again, _ := ModuleBlocklist("/k", "/load"); again != got {
+		t.Errorf("a hyphen and an underscore named two modules: %q", again)
+	}
+	m.files["/load/two.conf"] = "missing\n"
+	if _, ok := ModuleBlocklist("/k", "/load"); ok {
+		t.Error("a module that the kernel lacks was accepted")
+	}
+	delete(m.files, "/k/modules.builtin")
+	if _, ok := ModuleBlocklist("/k", "/load"); ok {
+		t.Error("a kernel without modules.builtin was accepted")
+	}
+}

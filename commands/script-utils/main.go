@@ -21,6 +21,16 @@ func main() {
 		"member-text": func() {
 			stdio.Filter(arguments, 1, "script-utils member-text <key> < <object>", func(sourceText string) (string, bool) { return commands.MemberText(sourceText, arguments[0]) }, "member-text: standard input is no JSON object with a string member of that name.")
 		},
+		"module-blocklist": func() {
+			if len(arguments) != 2 {
+				stdio.ExitUsage("script-utils module-blocklist <kernel modules directory> <modules-load.d directory>")
+			}
+			blocklist, ok := commands.ModuleBlocklist(arguments[0], arguments[1])
+			if !ok {
+				os.Exit(1)
+			}
+			os.Stdout.WriteString(blocklist)
+		},
 		"pcr-policy-digest": func() {
 			stdio.Filter(arguments, 0, "script-utils pcr-policy-digest < pcr-policy.json", commands.PcrPolicyDigest, "pcr-policy-digest: standard input is no JSON object whose sha256 member holds one policy with a pol.")
 		},

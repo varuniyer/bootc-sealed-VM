@@ -2,6 +2,7 @@ package commands
 
 import (
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -237,4 +238,87 @@ func AttestationBundles(answer string) (string, bool) {
 		out = append(out, '\n')
 	}
 	return string(out), true
+}
+
+// underscored returns the name with underscores in place of hyphens, which modprobe treats as one
+// character in a module's name.
+func underscored(name string) string {
+	return strings.ReplaceAll(name, "-", "_")
+}
+
+// moduleName returns the name that modprobe gives the module file at path.
+func moduleName(path string) string {
+	name := path[strings.LastIndex(path, "/")+1:]
+	if end := strings.Index(name, ".ko"); end >= 0 {
+		name = name[:end]
+	}
+	return underscored(name)
+}
+
+// ModuleBlocklist returns an install line for each loadable module of the kernel in kernelDirectory
+// except the modules that loadDirectory's .conf files name and the modules those need. It fails when
+// a file names a module that the kernel lacks.
+func ModuleBlocklist(kernelDirectory string, loadDirectory string) (string, bool) {
+	dependencyList, ok := readFile(kernelDirectory + "/modules.dep")
+	if !ok {
+		return "", false
+	}
+	builtinList, ok := readFile(kernelDirectory + "/modules.builtin")
+	if !ok {
+		return "", false
+	}
+	// modules.dep lists each module's dependencies in full, the dependencies of dependencies included.
+	dependencies := map[string][]string{}
+	for _, line := range strings.Split(dependencyList, "\n") {
+		module, needs, found := strings.Cut(line, ":")
+		if !found {
+			continue
+		}
+		name := moduleName(module)
+		dependencies[name] = nil
+		for _, need := range strings.Fields(needs) {
+			dependencies[name] = append(dependencies[name], moduleName(need))
+		}
+	}
+	builtin := map[string]bool{}
+	for _, line := range strings.Split(builtinList, "\n") {
+		builtin[moduleName(line)] = true
+	}
+	files, ok := listDirectory(loadDirectory)
+	if !ok {
+		return "", false
+	}
+	needed := map[string]bool{}
+	for _, file := range files {
+		if !strings.HasSuffix(file, ".conf") {
+			continue
+		}
+		text, ok := readFile(loadDirectory + "/" + file)
+		if !ok {
+			return "", false
+		}
+		for _, line := range strings.Split(text, "\n") {
+			fields := strings.Fields(line)
+			if len(fields) == 0 || fields[0][0] == '#' || fields[0][0] == ';' {
+				continue
+			}
+			name := underscored(fields[0])
+			if _, loadable := dependencies[name]; !loadable && !builtin[name] {
+				logLine(loadDirectory + "/" + file + " names " + quote(fields[0]) + ", which the kernel has no module or built-in code for.")
+				return "", false
+			}
+			needed[name] = true
+			for _, need := range dependencies[name] {
+				needed[need] = true
+			}
+		}
+	}
+	var refused []string
+	for name := range dependencies {
+		if !needed[name] {
+			refused = append(refused, "install "+name+" /bin/false\n")
+		}
+	}
+	sort.Strings(refused)
+	return strings.Join(refused, ""), true
 }
