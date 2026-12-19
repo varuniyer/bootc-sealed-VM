@@ -6,8 +6,7 @@ REVOKE CONNECT, TEMPORARY ON DATABASE postgres, template1, experiments FROM PUBL
 -- wireguard-sync logs in as this role through pg_ident.conf's map, and reads the job peers.
 CREATE ROLE wireguard_sync LOGIN;
 GRANT CONNECT ON DATABASE experiments TO wireguard_sync;
--- postgresql.conf reserves connections for these two roles, so job roles whose sessions fill the rest
--- leave me and wireguard-sync one each.
+-- postgresql.conf sets the connection reserve that these two roles can use.
 GRANT pg_use_reserved_connections TO experiments, wireguard_sync;
 
 \connect experiments
