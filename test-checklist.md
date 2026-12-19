@@ -10,6 +10,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - A compose of all 15 rebuilt packages passes both of compose.sh's checks. The first build's compose must pass them.
 - The stalwart-check stage passes under `podman build`. The first build's log must show that it passed on a new store, and the second build's log must show that it passed again on the previous image's store.
 - The RPM bucket's second policy statement denies `s3:PutObject` and `s3:DeleteObject` to every principal other than the `bootc-build` role. A write from another principal must fail on the RPM bucket. The IAM policy simulator accepted the statement.
+- `vm-resources provision` reports a failed execution it started before a build instance or VM AMI appears. The fake account verified failure reporting and delayed visibility of both executions and instances. In a test account, check the same wait with the operator's `states:DescribeExecution` permission and a launch that fails.
 - The test of Caddy's Go version accepts the latest Caddy release. The first build's caddy-compile stage must pass it. It must run on a build instance.
 - The publish sequence works against ECR. After the first build, `aws ecr describe-images` must list `latest` and `candidate` for one image. The tag `sha256-<digest>.sig` must name the same attachment before and after skopeo copies the image to `latest`.
 - The build removes old signature tags from ECR. After the second build, the ECR repository's tags must be `latest`, `candidate`, and one signature tag.
