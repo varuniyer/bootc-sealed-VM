@@ -39,7 +39,6 @@
 - Every commit goes to `main`, audit and fix passes included, and `main` stays the only branch.
 - Run `git log -1` before any `git commit --amend`. The operator makes commits between turns, so HEAD may not be the commit you expect.
 - Remove tracked files with `git rm`, which stages the removal.
-- When one "commit" instruction covers several changes from the conversation, write one combined commit.
 
 ## Build
 
