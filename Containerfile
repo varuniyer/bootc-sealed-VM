@@ -187,7 +187,7 @@ COPY postgresql/postgresql.conf postgresql/pg_hba.conf postgresql/pg_ident.conf 
 COPY postgresql/bootstrap.sql /usr/share/boot-postgresql/
 
 COPY scripts/ /opt/scripts/
-COPY boot-configuration.service modules-disabled.service phc/enable-phc.service wireguard/wireguard.service wireguard/wireguard-sync.service wireguard/wireguard-sync.timer wireguard/wireguard-peer-traffic.service postgresql/boot-postgresql.service postgresql/postgresql.service caddy/caddy.service caddy/caddy.socket stalwart/stalwart.service stalwart/stalwart-apply.service /usr/lib/systemd/system/
+COPY *.service */*.service */*.socket */*.timer /usr/lib/systemd/system/
 COPY postgresql/boot-postgresql-capabilities.conf /usr/lib/systemd/system/boot-postgresql.service.d/zz-capabilities.conf
 COPY stalwart/stalwart-capabilities.conf /usr/lib/systemd/system/stalwart.service.d/zz-capabilities.conf
 COPY phc/enable-phc-capabilities.conf /usr/lib/systemd/system/enable-phc.service.d/zz-capabilities.conf

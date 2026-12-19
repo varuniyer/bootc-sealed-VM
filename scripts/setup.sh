@@ -55,13 +55,24 @@ getcap -r /usr /etc /opt | tee /dev/stderr | cut -d' ' -f1 | xargs -r -n1 setcap
 chown root:caddy /etc/caddy/Caddyfile
 chmod 0640 /etc/caddy/Caddyfile
 
-for unit in boot-configuration modules-disabled enable-phc wireguard wireguard-sync wireguard-peer-traffic boot-postgresql caddy postgresql stalwart-apply stalwart chronyd nftables NetworkManager; do
-    mkdir -p /usr/lib/systemd/system/$unit.service.d
-    ln -s ../../service-restrictions.conf /usr/lib/systemd/system/$unit.service.d/service-restrictions.conf
-    if [[ $unit != NetworkManager ]]; then
-        ln -s ../../service-isolation.conf /usr/lib/systemd/system/$unit.service.d/service-isolation.conf
+# A service takes service-restrictions.conf, and service-isolation.conf unless it is NetworkManager.
+restrict_service() {
+    mkdir -p /usr/lib/systemd/system/$1.service.d
+    ln -s ../../service-restrictions.conf /usr/lib/systemd/system/$1.service.d/service-restrictions.conf
+    if [[ $1 != NetworkManager ]]; then
+        ln -s ../../service-isolation.conf /usr/lib/systemd/system/$1.service.d/service-isolation.conf
     fi
+}
+# A regular unit file that no package owns is one of this repository's. Its [Install] section enables
+# it, and a service of it takes the restrictions, as Fedora's chronyd, nftables, and NetworkManager do.
+for path in /usr/lib/systemd/system/*.{service,socket,timer}; do
+    if [[ -L $path ]] || rpm -qf "$path" &> /dev/null; then continue; fi
+    unit=${path##*/}
+    echo "$unit" >&2
+    if grep -q '^\[Install\]' "$path"; then systemctl enable "$unit"; fi
+    if [[ $unit == *.service ]]; then restrict_service "${unit%.service}"; fi
 done
+for unit in chronyd nftables NetworkManager; do restrict_service $unit; done
 for unit in stalwart-apply stalwart; do
     ln -s ../../run-as-stalwart.conf /usr/lib/systemd/system/$unit.service.d/run-as-stalwart.conf
 done
@@ -69,6 +80,7 @@ for unit in boot-postgresql postgresql; do
     ln -s ../../pgdata.conf /usr/lib/systemd/system/$unit.service.d/pgdata.conf
 done
 
-systemctl enable enable-phc wireguard wireguard-sync.timer wireguard-peer-traffic caddy.socket caddy postgresql stalwart modules-disabled
+# The build log lists every enabled unit, which the preset and the loop above settled.
+systemctl list-unit-files --state=enabled >&2
 
 bootc container lint
