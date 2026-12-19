@@ -95,9 +95,9 @@ Resources:
             Condition:
               'Null':
                 s3:if-none-match: 'true'
-          # The bucket refuses each write and delete of an entry to every principal but the build
+          # The RPM bucket refuses each write and delete of an entry to every principal but the build
           # instances' role, whatever an IAM policy grants, so vm-resources deprovision deletes this
-          # policy before it empties the bucket.
+          # policy before it empties the RPM bucket.
           - Effect: Deny
             Principal: '*'
             Action:

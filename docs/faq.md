@@ -45,7 +45,7 @@ Generate a new password for the alias `<MAIL_USER>@<DOMAIN>` in Forward Email, t
 
 Reprovision (see [Reprovisioning](reprovisioning.md)), which replaces the Secure Boot, PCR, image, and RPM cache keys and the Secure Boot certificate. A running VM cannot take a new key: EC2 sets an instance's firmware keys from its AMI at launch, so the firmware would reject an update signed with a new Secure Boot key, and a UKI whose policy the new PCR key signed would leave `/var` locked.
 
-Reprovision also after a build you no longer trust. Such a build could sign with every key while its credentials lasted (see [Signing Keys](hardening.md#boot-chain-and-disk)), and the entries it added to the bucket of rebuilt packages stay in use (see [Rebuilt-Package Cache](architecture.md)). Reprovisioning empties that bucket and makes new keys.
+Reprovision also after a build you no longer trust. Such a build could sign with every key while its credentials lasted (see [Signing Keys](hardening.md#boot-chain-and-disk)), and the entries it added to the RPM bucket stay in use (see [RPM Cache](architecture.md)). Reprovisioning empties the RPM bucket and makes new keys.
 
 ## What if an update fails to boot?
 
