@@ -4,8 +4,12 @@ set -euo pipefail
 # This script runs as root on a build instance (see infrastructure.yaml). The instance's role reads the build's
 # parameters, signs with the KMS keys, pushes the image, and replaces the VM AMI.
 dnf install -y -q podman skopeo gh openssl python3-virt-firmware
-# The build reads JSON with the build's commands of commands/, which it compiles first with the Go
-# that go-version names and that install-go.sh accepts only under Google's signature.
+# The build reads JSON with the build's commands of commands/, which it compiles first with the newest
+# Go release. go.dev names it, go-version carries the name to the go-release stage, and install-go.sh
+# accepts the release only under Google's signature.
+source "$PWD/fetch-url.sh"
+go_version_answer=$(fetch_url 'https://go.dev/VERSION?m=text')
+head -n 1 <<< "$go_version_answer" > go-version
 bash "$PWD/install-go.sh" "$(<go-version)"
 (cd commands && PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 go build -trimpath -o ../build-commands/script-utils ./script-utils)
 PATH=$PWD/build-commands:$PATH
@@ -13,7 +17,6 @@ PATH=$PWD/build-commands:$PATH
 # becomes its items joined by ", ", the form the VM's parameters hold.
 settings_assignments=$(script-utils setting-assignments < "$PWD/settings.json")
 eval "$settings_assignments"
-source "$PWD/fetch-url.sh"
 source "$PWD/scripts/imds.sh"
 
 build_instance_id=$(fetch_metadata instance-id)
