@@ -4,6 +4,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 
 ## The builds and the stack
 
+- bootc's composefs install records the signature policy. After the first sealed boot, the origin must name `ostree-image-signed:docker://<ECR>:latest`, and an update must pass with `policy.json` as the VM holds it.
 - The build pulls the previous image with `podman pull --signature-policy containers/policy.json`. The second build's log must show the pull pass.
 - The postgresql-rpm, bootc-rpm, and fedora-rpms stages finish under the build instance's rootful podman. The first build must finish them. Check that PostgreSQL 19 was built without LLVM.
 - The RPM cache reads and writes through S3 and KMS. The second build's log must show `Verified OK` once for each package and no fedora-rpms stage.
