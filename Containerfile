@@ -109,6 +109,14 @@ COPY stalwart/check-plan.sh scripts/start-recovery-mode.sh /check/
 RUN bash /check/check-plan.sh
 
 
+# fetch-release.sh takes tailscaled and tailscale from Tailscale's newest stable release, which it
+# accepts only under Tailscale's signature.
+FROM localhost/fedora-builder AS tailscale-release
+COPY --from=commands-compile /usr/local/bin/script-utils /usr/local/bin/
+COPY fetch-url.sh tailscale/fetch-release.sh tailscale/distsign-roots.pem /
+RUN bash /fetch-release.sh
+
+
 # build.sh compiles Caddy from its latest release tag, which it accepts only under a maintainer's
 # signature, and fails unless the binary it compiles equals the release binary.
 FROM localhost/fedora-builder AS caddy-compile
@@ -166,6 +174,7 @@ FROM localhost/fedora-base AS rootfs
 
 COPY --chown=0:0 --from=caddy-compile /build/caddy /usr/libexec/
 COPY --chown=0:0 --from=projects-compile /build/ /usr/libexec/
+COPY --chown=0:0 --from=tailscale-release /tailscale/ /usr/bin/
 COPY --chown=0:0 --from=commands-compile /usr/local/bin/script-utils /usr/local/bin/wireguard-sync /usr/local/bin/wireguard-peer-traffic /opt/scripts/
 COPY --chown=0:0 site/ /usr/share/site/
 COPY --chown=0:0 sealed/systemd-boot/signed/ /usr/lib/systemd/boot/efi/
