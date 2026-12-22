@@ -2,19 +2,20 @@ package resources
 
 import (
 	"bytes"
+	"crypto/pbkdf2"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"vm-resources/certificates"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
-	"golang.org/x/crypto/bcrypt"
-
-	"vm-resources/machine"
 )
 
 // putValues returns the values of each PutParameter call since index, by key below the VM's path,
@@ -31,6 +32,27 @@ func putValues(account *fakeAccount, index int) ([]string, map[string]string) {
 		}
 	}
 	return order, values
+}
+
+// hashMatches reports whether secrets holds under key a PBKDF2-HMAC-SHA-256 hash of password, in
+// the form "pbkdf2-sha256$<n>$<salt>$<key>", with solomail's "$" and "i=" for the mail password.
+func hashMatches(t *testing.T, secrets map[string]string, key string, password string) bool {
+	t.Helper()
+	fields := strings.Split(strings.TrimPrefix(secrets[key], "$"), "$")
+	if len(fields) != 4 || fields[0] != "pbkdf2-sha256" {
+		return false
+	}
+	iterations, iterationsErr := strconv.Atoi(strings.TrimPrefix(fields[1], "i="))
+	salt, saltErr := base64.RawStdEncoding.DecodeString(fields[2])
+	stored, storedErr := base64.RawStdEncoding.DecodeString(fields[3])
+	if iterationsErr != nil || saltErr != nil || storedErr != nil {
+		return false
+	}
+	derived, err := pbkdf2.Key(sha256.New, password, salt, iterations, len(stored))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bytes.Equal(derived, stored)
 }
 
 func decodePEM(t *testing.T, value string) []byte {
@@ -70,75 +92,19 @@ func TestChangeRelayPasswordRotatesTheSESAccessKey(t *testing.T) {
 	}
 }
 
-// A writer of tunnel-name must not choose the host that a command connects to.
-func TestCommandsRefuseAnotherTunnelName(t *testing.T) {
-	account := provisioned(t)
-	account.parameters[account.settings.VMParameterPath+"tunnel-name"] = fakeParameter{value: "vm.example.com"}
-	account.settings.MTASTSMode = "testing"
-	calls, prompts, patches := len(account.aws.Calls), len(account.prompts), account.desec.Patches
-	env := account.environment()
-	machine.UseMail(func(tunnelName, _, _ string) bool {
-		t.Errorf("change-mail-password sent the password to %s", tunnelName)
-		return false
-	})
-	for name, command := range map[string]func() string{
-		"change-mail-password":  env.changeMailPassword,
-		"change-relay-password": env.changeRelayPassword,
-		"apply-settings":        env.applySettings,
-		"deprovision":           env.deprovision,
-		"a reboot": func() string {
-			for _, instance := range account.instances {
-				if instance.name == vmName && instance.state != "terminated" {
-					return env.rebootVM(instance.id)
-				}
-			}
-			return "no VM runs"
-		},
-		"add-device": func() string { return env.addDevice("tablet", "dGFibGV0", "tablet psk", false) },
-	} {
-		if failure := command(); !strings.Contains(failure, `holds "vm.example.com"`) || !strings.Contains(failure, `"vm.example.org"`) {
-			t.Errorf("%s gave %q, want a failure naming both tunnel names", name, failure)
-		}
-	}
-	// remove-boot-secrets checks the tunnel name only when secrets remain and no VM exists.
-	account.instances = nil
-	account.parameters[account.settings.VMParameterPath+"pending-secrets"] = fakeParameter{value: `{"mail-password-hash":"pending"}`}
-	useRunAccount(t, account)
-	var log bytes.Buffer
-	machine.UseLog(&log)
-	machine.UseSMTPServerKey(func(host, _, _, _ string) ([]byte, string) {
-		t.Fatalf("publish-tlsa connected to %s", host)
-		return nil, ""
-	})
-	t.Cleanup(func() { machine.UseSMTPServerKey(nil) })
-	machine.UsePostgreSQL(func(host, _, _ string) ([]byte, bool, bool, string) {
-		t.Fatalf("remove-boot-secrets connected to %s", host)
-		return nil, false, false, ""
-	})
-	for _, name := range []string{"publish-tlsa", "remove-boot-secrets"} {
-		log.Reset()
-		if status := Run([]string{name}); status != 1 || !strings.Contains(log.String(), `holds "vm.example.com"`) || !strings.Contains(log.String(), `"vm.example.org"`) {
-			t.Errorf("%s returned %d, log %q", name, status, log.String())
-		}
-	}
-	if writes := account.writes(calls); len(writes) != 0 || len(account.prompts) != prompts || account.desec.Patches != patches {
-		t.Errorf("the refused commands wrote %v and asked %v", writes, account.prompts[prompts:])
-	}
-}
-
 func TestChangeMailPasswordReplacesStalePending(t *testing.T) {
 	account := provisioned(t)
-	stale, err := bcrypt.GenerateFromPassword([]byte("stopped run's password"), 4)
-	if err != nil {
-		t.Fatal(err)
+	stale, failure := addPasswordHash(nil, nil, "mail-password-hash", "stopped run's password")
+	if failure != "" {
+		t.Fatal(failure)
 	}
-	account.parameters[account.settings.VMParameterPath+"pending-secrets"] = fakeParameter{value: fmt.Sprintf(`{"mail-password-hash":%q}`, stale)}
+	account.parameters[account.settings.VMParameterPath+"pending-secrets"] = fakeParameter{value: fmt.Sprintf(`{"mail-password-hash":%q}`, stale[0].Value)}
 	account.mailAccepted = true
 	if failure := account.environment().changeMailPassword(); failure != "" {
 		t.Fatal(failure)
 	}
-	if bcrypt.CompareHashAndPassword([]byte(account.storedSecrets["mail-password-hash"]), []byte("mail password")) != nil || account.parameter("pending-secrets") != "" {
-		t.Errorf("the VM stored %q, pending %q", account.storedSecrets["mail-password-hash"], account.parameter("pending-secrets"))
+	if !hashMatches(t, account.storedSecrets, "mail-password-hash", "mail password") || !hashMatches(t, account.storedSecrets, "david-password-hash", "mail password") || account.parameter("pending-secrets") != "" {
+		t.Errorf("the VM stored %v, pending %q", account.storedSecrets, account.parameter("pending-secrets"))
 	}
 }
 
@@ -150,16 +116,32 @@ func TestChangeMailPassword(t *testing.T) {
 		t.Fatal(failure)
 	}
 	if writes := account.writes(calls); len(writes) != 0 {
-		t.Errorf("a password Stalwart accepts led to %v", writes)
+		t.Errorf("a password that solomail accepts led to %v", writes)
 	}
 	account.mailAccepted = false
 	if failure := account.environment().changeMailPassword(); failure != "" {
 		t.Fatal(failure)
 	}
-	_, values := putValues(account, calls)
+	order, values := putValues(account, calls)
 	var secrets map[string]string
 	json.Unmarshal([]byte(values["pending-secrets"]), &secrets)
-	if bcrypt.CompareHashAndPassword([]byte(secrets["mail-password-hash"]), []byte("mail password")) != nil || !slices.Contains(account.writes(calls), "EC2.RebootInstances") {
-		t.Errorf("writes %v", account.writes(calls))
+	if !slices.Equal(order, []string{"pending-secrets"}) || !hashMatches(t, secrets, "mail-password-hash", "mail password") || secrets["boot-request"] == "" ||
+		!slices.Contains(account.writes(calls), "EC2.RebootInstances") || account.parameter("pending-secrets") != "" {
+		t.Errorf("writes %v of %v", account.writes(calls), values)
+	}
+}
+
+// A rerun of provision while the VM exists waits for the boot request that the first run sent, and
+// changes nothing once the boot secrets are gone.
+func TestProvisionFinishesAStoppedWait(t *testing.T) {
+	account := provisioned(t)
+	calls := len(account.aws.Calls)
+	if failure := account.environment().provision(); failure != "" || len(account.writes(calls)) != 0 {
+		t.Fatalf("the rerun gave %q and wrote %v", failure, account.writes(calls))
+	}
+	account.parameters[account.settings.VMParameterPath+"pending-secrets"] = fakeParameter{value: `{"boot-request":"0123","tailscale-auth-key":"k"}`}
+	account.console += "boot-configuration: stored boot request 0123\n"
+	if failure := account.environment().provision(); failure != "" || !slices.Equal(account.writes(calls), []string{"SSM.DeleteParameters"}) {
+		t.Errorf("the rerun of a stopped run gave %q and wrote %v", failure, account.writes(calls))
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -81,8 +82,8 @@ type fakeChangeSet struct {
 }
 
 // fakeAccount holds one AWS account and one deSEC account, and answers every call the commands
-// make. A started build launches at StartExecution, and its VM AMI then becomes available. boots
-// counts the VM's boots, each of which makes PostgreSQL's certificate a new key.
+// make. A started build launches at StartExecution, and its VM AMI then becomes available. console
+// holds what the VM's boots have logged.
 type fakeAccount struct {
 	t               *testing.T
 	aws             *awsfake.Fake
@@ -106,7 +107,7 @@ type fakeAccount struct {
 	smtpKeysMade    int
 	sesAccount      sesv2.GetAccountOutput
 	rebootState     int
-	boots           int
+	console         string
 	storedSecrets   map[string]string
 	answers         map[string]string
 	prompts         []string
@@ -133,31 +134,32 @@ func newFakeAccount(t *testing.T) *fakeAccount {
 		keys:         map[string]*fakeKey{}, aliases: map[string]string{}, changeSets: map[string]*fakeChangeSet{},
 		objectPaths: map[string]bool{"bootc-build-logs-" + fakeAccountID + "/" + deploymentSettings.BuildLog: true, "bootc-build-rpms-" + fakeAccountID + "/openssl-4.0.3-1.fc46/0123.tar": true},
 		answers: map[string]string{
-			"PostgreSQL experiments password":          "postgresql password",
+			"gologdb administrative password":          "gologdb password",
+			"Tailscale one-time auth key":              "tskey-auth-fake",
 			"Mail password for mailbox@example.org":    "mail password",
 			"deSEC token-management token":             desecfake.TokenManagementToken,
 			"Type bootc-sealed-vm to delete all of it": "bootc-sealed-vm",
 		},
 	}
 	account.aws = &awsfake.Fake{Handle: account.handle}
-	account.parameters[deploymentSettings.VMParameterPath+"wireguard-devices"] = fakeParameter{
-		value: `{"laptop":{"public_key":"cHVibGlj","preshared_key_sha256":"abc","address":"10.0.0.2"},"phone":{"public_key":"cGhvbmU=","preshared_key_sha256":"def","address":"10.0.1.0"}}`,
-	}
-	account.parameters[deploymentSettings.VMParameterPath+"pending-secrets"] = fakeParameter{value: `{"wireguard-preshared-key-laptop":"psk"}`}
 	account.desec.Records[".example.org TXT"] = []string{`"google-site-verification=x"`, `"v=spf1 a -all"`}
 	return account
 }
 
-// storeSecrets merges the pending secrets into the VM's secret store, as a boot does.
-func (account *fakeAccount) storeSecrets() {
+// boot merges the pending secrets into the VM's secret store and logs their boot request, as
+// boot-configuration.sh does.
+func (account *fakeAccount) boot() {
 	var pending map[string]string
 	json.Unmarshal([]byte(account.parameter("pending-secrets")), &pending)
 	maps.Copy(account.storedSecrets, pending)
+	if token, found := pending["boot-request"]; found {
+		account.console += "boot-configuration: stored boot request " + token + "\r\n"
+	}
 }
 
 // environment installs machine's test hooks over the fake account and returns the commands'
-// environment. Its prompts answer from answers, its mail server accepts a password while
-// mailAccepted is set, and its PostgreSQL answers as answerPostgreSQL does.
+// environment. Its prompts answer from answers, and its mail server accepts a password while
+// mailAccepted is set.
 func (account *fakeAccount) environment() environment {
 	account.t.Cleanup(machine.UseAWSConfig(account.aws.Config()))
 	machine.UsePauseUnit(time.Millisecond)
@@ -171,23 +173,7 @@ func (account *fakeAccount) environment() environment {
 		return value, ""
 	})
 	machine.UseMail(func(string, string, string) bool { return account.mailAccepted })
-	machine.UsePostgreSQL(account.answerPostgreSQL)
 	return environment{settings: account.settings, desecAPI: account.desec.URL}
-}
-
-// answerPostgreSQL answers as the VM's PostgreSQL does. After a reboot it answers twice more from
-// the old boot and then gives no answer once, while the new boot stores the pending secrets.
-func (account *fakeAccount) answerPostgreSQL(string, string, string) ([]byte, bool, bool, string) {
-	switch account.rebootState {
-	case 1, 2:
-		account.rebootState++
-	case 3:
-		account.rebootState = 0
-		account.boots++
-		account.storeSecrets()
-		return nil, false, false, ""
-	}
-	return []byte{byte(account.boots)}, true, true, ""
 }
 
 type testWriter struct{ t *testing.T }
@@ -314,12 +300,24 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 	case *ec2.RunInstancesInput:
 		account.instances = append(account.instances, &fakeInstance{id: account.newID("i"), name: aws.ToString(request.TagSpecifications[0].Tags[0].Value), state: "running", instanceType: string(request.InstanceType), volumeSize: aws.ToInt32(request.BlockDeviceMappings[0].Ebs.VolumeSize)})
 		account.storedSecrets = map[string]string{}
-		account.boots++
-		account.storeSecrets()
-		return &ec2.RunInstancesOutput{}, nil
+		account.boot()
+		return &ec2.RunInstancesOutput{Instances: []ec2types.Instance{{InstanceId: aws.String(account.instances[len(account.instances)-1].id)}}}, nil
 	case *ec2.RebootInstancesInput:
 		account.rebootState = 1
 		return &ec2.RebootInstancesOutput{}, nil
+	case *ec2.GetConsoleOutputInput:
+		if !aws.ToBool(request.Latest) {
+			account.t.Error("GetConsoleOutput reads the output of an earlier transition")
+		}
+		// After a reboot, two reads still see the old output.
+		switch account.rebootState {
+		case 1, 2:
+			account.rebootState++
+		case 3:
+			account.rebootState = 0
+			account.boot()
+		}
+		return &ec2.GetConsoleOutputOutput{Output: aws.String(base64.StdEncoding.EncodeToString([]byte(account.console)))}, nil
 	case *ec2.TerminateInstancesInput:
 		for _, instance := range account.instances {
 			if slices.Contains(request.InstanceIds, instance.id) {

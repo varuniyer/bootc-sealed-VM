@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"vm-resources/machine"
+	"vm-resources/internal/awsfake"
 )
 
 func TestApplySettingsWritesRecordsAfterTheReboot(t *testing.T) {
@@ -14,12 +14,12 @@ func TestApplySettingsWritesRecordsAfterTheReboot(t *testing.T) {
 	before := account.desec.Records["_mta-sts.example.org TXT"]
 	env := account.environment()
 	var duringReboot []string
-	machine.UsePostgreSQL(func(host, port, rootsPEM string) ([]byte, bool, bool, string) {
+	account.aws.Handle = func(call awsfake.Call) (any, error) {
 		if account.rebootState != 0 {
 			duringReboot = account.desec.Records["_mta-sts.example.org TXT"]
 		}
-		return account.answerPostgreSQL(host, port, rootsPEM)
-	})
+		return account.handle(call)
+	}
 	if failure := env.applySettings(); failure != "" {
 		t.Fatal(failure)
 	}

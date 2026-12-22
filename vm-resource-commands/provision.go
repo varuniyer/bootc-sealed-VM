@@ -2,12 +2,12 @@ package resources
 
 import (
 	"slices"
+	"strconv"
 	"vm-resources/certificates"
 	"vm-resources/desec"
 	"vm-resources/kms"
 	"vm-resources/machine"
 	"vm-resources/parameters"
-	"vm-resources/postgresql"
 	"vm-resources/prompt"
 	"vm-resources/stack"
 	"vm-resources/text"
@@ -25,40 +25,13 @@ func (env environment) provision() string {
 			return "the CodeCommit repository " + repository + " has no readable main branch. Run ./vm-resources create-codecommit-repositories and push main first (see README): " + branchFailure
 		}
 	}
-	_, vmFound, failure := findVM()
+	vmInstanceID, vmFound, failure := findVM()
 	if failure != "" {
 		return failure
 	}
 	existing, failure := parameters.FetchAll(path)
 	if failure != "" {
 		return failure
-	}
-	if vmFound {
-		// Only provision writes the PostgreSQL hash, which the VM's first boot reads.
-		if _, found := valueOf(existing, parameters.PostgreSQLExperimentsPasswordHash); found {
-			machine.Log("The VM exists, and provision waits until its first boot has stored the boot secrets.")
-			return env.removeBootSecretsOnceAccepting()
-		}
-		machine.Log("The VM exists, so provision changes nothing. Run ./vm-resources apply-settings, change-mail-password, or change-relay-password to change it, or deprovision to remove it (see README).")
-		return ""
-	}
-	// remove-boot-secrets, which ends provision, reaches PostgreSQL through an operator device, which
-	// takes an address from 10.0.0.2 to 10.0.0.255, and a new VM admits a device only once it holds
-	// the device's preshared key.
-	operatorKeyed := false
-	if devicesValue, found := valueOf(existing, parameters.WireguardDevices); found {
-		devices, failure := parseDevices(devicesValue)
-		if failure != "" {
-			return failure
-		}
-		for _, device := range devices {
-			if addressInRange(device.Address, firstOperatorDeviceAddress, lastOperatorDeviceAddress) && device.PresharedKeySHA256 != "" {
-				operatorKeyed = true
-			}
-		}
-	}
-	if !operatorKeyed {
-		return "no operator device has a preshared key for a new VM. Run ./vm-resources add-device --operator with a new preshared key first (see README)"
 	}
 	var pending []machine.KeyValue
 	if pendingValue, found := valueOf(existing, parameters.PendingSecrets); found {
@@ -68,7 +41,16 @@ func (env environment) provision() string {
 		}
 		pending = parsed
 	}
-	tunnelName := tunnelNameOf(s.Domain)
+	if vmFound {
+		// Only provision sends the Tailscale auth key, which the VM's first boot reads.
+		bootRequest, requested := valueOf(pending, parameters.BootRequestSecret)
+		if _, authKeyPending := valueOf(pending, parameters.TailscaleAuthKeySecret); authKeyPending && requested {
+			machine.Log("The VM exists, and provision waits until its first boot has stored the boot secrets.")
+			return env.removeBootSecretsOnceStored(vmInstanceID, bootRequest)
+		}
+		machine.Log("The VM exists, so provision changes nothing. Run ./vm-resources apply-settings, change-mail-password, or change-relay-password to change it, or deprovision to remove it (see README).")
+		return ""
+	}
 	secretParameters := []struct {
 		parameter string
 		secret    string
@@ -78,9 +60,6 @@ func (env environment) provision() string {
 		{parameters.DesecTokenID, parameters.DesecTokenSecret, "", nil},
 		{parameters.DKIMPublicKey, parameters.DKIMKeySecret, "DKIM key", certificates.CreateDKIMKey},
 		{parameters.RelayUsername, parameters.RelayPasswordSecret, "", nil},
-		{parameters.TunnelCACertificate, parameters.TunnelCAKeySecret, "tunnel CA", func() (string, string, bool) { return certificates.CreateTunnelCA(s.Repository, tunnelName) }},
-		{parameters.WebPushPublicKey, parameters.WebPushKeySecret, "Web Push key", certificates.CreateWebPushKey},
-		{parameters.WireguardPublicKey, parameters.WireguardKeySecret, "WireGuard key", certificates.CreateWireguardKey},
 	}
 	for _, pair := range secretParameters {
 		_, recorded := valueOf(existing, pair.parameter)
@@ -94,11 +73,15 @@ func (env environment) provision() string {
 		return failure
 	}
 
-	postgresqlPassword, failure := prompt.ReadPassword("PostgreSQL experiments password")
+	mailPassword, failure := prompt.ReadPassword("Mail password for " + s.MailUser + "@" + s.Domain)
 	if failure != "" {
 		return failure
 	}
-	mailPassword, failure := prompt.ReadBcryptPassword("Mail password for " + s.MailUser + "@" + s.Domain)
+	gologdbPassword, failure := prompt.ReadPassword("gologdb administrative password")
+	if failure != "" {
+		return failure
+	}
+	authKey, failure := prompt.ReadSecret("Tailscale one-time auth key")
 	if failure != "" {
 		return failure
 	}
@@ -109,16 +92,22 @@ func (env environment) provision() string {
 	return env.withRunToken("provision", tokenManagementToken, func(runToken desec.RunToken) string {
 		// secrets holds what this run adds to the pending secrets, which every boot stores in the
 		// secret store, and values holds the VM parameters the run writes.
-		var secrets []machine.KeyValue
-		var values []machine.KeyValue
-		pendingHash, hashPending := valueOf(pending, parameters.MailPasswordHashSecret)
-		mailPasswordHash, hashed, failure := hashMailPasswordUnlessPending(pendingHash, hashPending, mailPassword)
+		request, failure := newBootRequest()
 		if failure != "" {
 			return failure
 		}
-		if hashed {
-			secrets = append(secrets, machine.KeyValue{Key: parameters.MailPasswordHashSecret, Value: mailPasswordHash})
+		secrets := []machine.KeyValue{request, {Key: parameters.TailscaleAuthKeySecret, Value: authKey}}
+		for _, key := range mailPasswordHashSecrets {
+			secrets, failure = addPasswordHash(secrets, pending, key, mailPassword)
+			if failure != "" {
+				return failure
+			}
 		}
+		secrets, failure = addPasswordHash(secrets, pending, parameters.GologdbPasswordHashSecret, gologdbPassword)
+		if failure != "" {
+			return failure
+		}
+		var values []machine.KeyValue
 
 		accountID, failure := machine.AccountID()
 		if failure != "" {
@@ -186,7 +175,7 @@ func (env environment) provision() string {
 			if !made {
 				return "certificates: the Secure Boot certificate could not be made"
 			}
-			failure = parameters.Put(s.BuildParameterPath, parameters.SecurebootCertificate, certificate, false, false)
+			failure = parameters.Put(s.BuildParameterPath, parameters.SecurebootCertificate, certificate, false)
 			if failure != "" {
 				return failure
 			}
@@ -255,7 +244,7 @@ func (env environment) provision() string {
 			seen = seen || buildVisible()
 		}
 
-		// Stalwart logs in to SES's SMTP interface with an access key's ID and the password derived from
+		// solomail logs in to SES's SMTP interface with an access key's ID and the password derived from
 		// its secret. Parameter Store records the ID, and a run keeps the key while it does.
 		relayUsername, relayRecorded := valueOf(existing, parameters.RelayUsername)
 		if !relayRecorded {
@@ -268,8 +257,7 @@ func (env environment) provision() string {
 		}
 		values = append(values, machine.KeyValue{Key: parameters.RelayUsername, Value: relayUsername},
 			machine.KeyValue{Key: parameters.RelayHost, Value: "email-smtp." + machine.Region() + ".amazonaws.com"})
-		// Parameter Store retains the public halves used by DNS, PostgreSQL clients, push
-		// subscriptions, and WireGuard peers, so provision reuses the corresponding keys.
+		// Parameter Store retains the public half that DNS publishes, so provision reuses its key.
 		dkimPublicKey := ""
 		for _, pair := range secretParameters {
 			if pair.create == nil {
@@ -291,12 +279,14 @@ func (env environment) provision() string {
 		}
 
 		policy := mtaSTSPolicy(s.Domain, s.MTASTSMode, s.MTASTSMaxAge)
-		values = append(values, machine.KeyValue{Key: parameters.MTASTSPolicy, Value: policy})
-		values = append(values, machine.KeyValue{Key: parameters.DKIMSelector, Value: dkimSelector})
-		// A new VM's Stalwart generates a new key, so the run deletes the TLSA record that pinned the
-		// old one, and publish-tlsa pins the new one.
+		values = append(values, machine.KeyValue{Key: parameters.MTASTSMode, Value: s.MTASTSMode},
+			machine.KeyValue{Key: parameters.MTASTSMaxAge, Value: strconv.Itoa(s.MTASTSMaxAge)},
+			machine.KeyValue{Key: parameters.GologdbAdminNetworks, Value: s.GologdbAdminNetworks},
+			machine.KeyValue{Key: parameters.DKIMSelector, Value: dkimSelector})
+		// A new VM's solomail makes a new certificate key, and it waits out a TLSA record of another
+		// key, so the run deletes the old record.
 		rrsets := rrsetsOf(deploymentNames{
-			domain: s.Domain, tunnelName: tunnelName, address: address.PublicIP, dkimSelector: dkimSelector, dkimPublicKey: dkimPublicKey,
+			domain: s.Domain, address: address.PublicIP, dkimSelector: dkimSelector, dkimPublicKey: dkimPublicKey,
 			mtaSTSPolicy: policy, websiteAliasDomains: s.WebsiteAliasDomains, mailAliasDomains: s.MailAliasDomains,
 		})
 		rrsets = append(rrsets, plannedRRset{name: tlsaNameOf(s.Domain), Type: "TLSA", records: []string{}})
@@ -304,13 +294,15 @@ func (env environment) provision() string {
 		if failure != "" {
 			return failure
 		}
-		// Stalwart writes its DNS-01 challenges through the VM's deSEC token, whose policies deny every
-		// RRset but the two _acme-challenge TXT sets, and which deSEC accepts from the VM's address alone.
+		// solomail writes its DNS-01 challenges and TLSA record through the VM's deSEC token, whose policies
+		// deny every other RRset, and which deSEC accepts from the VM's address alone.
 		zone, failure := desec.ZoneOf(zoneNames, s.Domain)
 		if failure != "" {
 			return failure
 		}
-		scope := desec.WriterScope(zone, address.PublicIP+"/32", desec.Subname("_acme-challenge."+mailNameOf(s.Domain), zone), desec.Subname("_acme-challenge."+tunnelName, zone))
+		scope := desec.WriterScope(zone, address.PublicIP+"/32",
+			desec.RRset{Subname: desec.Subname("_acme-challenge."+mailNameOf(s.Domain), zone), Type: "TXT"},
+			desec.RRset{Subname: desec.Subname(tlsaNameOf(s.Domain), zone), Type: "TLSA"})
 		tokenID, tokenRecorded := valueOf(existing, parameters.DesecTokenID)
 		tokenCurrent := false
 		if tokenRecorded {
@@ -338,22 +330,10 @@ func (env environment) provision() string {
 		}
 		websiteAliasDomains, mailAliasDomains := aliasDomainValues(s.WebsiteAliasDomains, s.MailAliasDomains)
 		values = append(values, machine.KeyValue{Key: parameters.ACMEEmail, Value: s.ACMEEmail}, machine.KeyValue{Key: parameters.Domain, Value: s.Domain},
-			machine.KeyValue{Key: parameters.TunnelName, Value: tunnelName}, machine.KeyValue{Key: parameters.MailUser, Value: s.MailUser},
+			machine.KeyValue{Key: parameters.MailUser, Value: s.MailUser},
 			machine.KeyValue{Key: parameters.WebsiteAliasDomains, Value: websiteAliasDomains}, machine.KeyValue{Key: parameters.MailAliasDomains, Value: mailAliasDomains})
 		if _, failure := putIfChanged(path, existing, values); failure != "" {
 			return failure
-		}
-		// Only the first boot reads the PostgreSQL hash, which SCRAM salts.
-		storedVerifier, verifierFound := valueOf(existing, parameters.PostgreSQLExperimentsPasswordHash)
-		if !verifierFound || !postgresql.SCRAMVerifies(postgresqlPassword, storedVerifier) {
-			verifier, failure := postgresql.NewSCRAMVerifier(postgresqlPassword)
-			if failure != "" {
-				return failure
-			}
-			failure = parameters.Put(path, parameters.PostgreSQLExperimentsPasswordHash, verifier, true, false)
-			if failure != "" {
-				return failure
-			}
 		}
 		// The VM takes its firmware keys from the VM AMI. The role lets the VM read its parameters and
 		// pull its image, and a hop limit of 1 keeps the role's credentials from anything behind a NAT.
@@ -365,13 +345,13 @@ func (env environment) provision() string {
 		if failure != "" {
 			return failure
 		}
-		failure = machine.RunInstance(machine.LaunchSpec{
+		vmInstanceID, failure = machine.RunInstance(machine.LaunchSpec{
 			ImageID: vmAMI.ID, InstanceType: s.VMInstanceType, NetworkInterfaceID: networkInterface, PlacementGroup: placementGroup, InstanceProfile: vmName,
 			RootDeviceName: "/dev/sda1", VolumeType: "gp3", NameTag: vmName, VolumeSize: s.VMBootVolumeSize, HopLimit: 1,
 		})
 		if failure != "" {
 			return failure
 		}
-		return env.removeBootSecretsOnceAccepting()
+		return env.removeBootSecretsOnceStored(vmInstanceID, request.Value)
 	})
 }

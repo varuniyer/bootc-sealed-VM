@@ -2,7 +2,6 @@ package resources
 
 import (
 	"commands"
-	"strings"
 	"vm-resources/desec"
 	"vm-resources/kms"
 	"vm-resources/machine"
@@ -13,8 +12,7 @@ import (
 )
 
 // deprovision removes the deployment once the operator confirms the loss. It keeps the bootc-ip
-// address, the CodeCommit repositories that builds clone, wireguard-devices, the MX records, and
-// mail.<DOMAIN>'s A record. With nothing else of provision's left, it changes nothing.
+// address, the CodeCommit repositories that builds clone, the MX records, and mail.<DOMAIN>'s A record. With nothing else of provision's left, it changes nothing.
 func (env environment) deprovision() string {
 	s := env.settings
 	vmPath := s.VMParameterPath
@@ -42,59 +40,13 @@ func (env environment) deprovision() string {
 	if failure != "" {
 		return failure
 	}
-	tunnelName, tunnelNameFound := valueOf(vmValues, parameters.TunnelName)
 	domain, deployed := valueOf(vmValues, parameters.Domain)
 	if !deployed {
 		domain = s.Domain
 	}
-	if tunnelNameFound {
-		failure = checkTunnelName(tunnelName, domain)
-		if failure != "" {
-			return failure
-		}
-	}
-	// A new VM's secret store starts empty, so only pending preshared keys outlive the deployment,
-	// and each other device's hash clears, so that add-device sends it a new key.
-	var pending []machine.KeyValue
-	pendingValue, pendingFound := valueOf(vmValues, parameters.PendingSecrets)
-	if pendingFound {
-		secrets, ok := parameters.ParsePendingSecrets(pendingValue)
-		if !ok {
-			return "pending-secrets is no JSON object of strings"
-		}
-		for _, secret := range secrets {
-			if strings.HasPrefix(secret.Key, commands.PresharedKeyPrefix) {
-				pending = append(pending, secret)
-			}
-		}
-	}
-	keptPending := ""
-	pendingChanged := pendingFound
-	if len(pending) > 0 {
-		keptPending = parameters.EncodePendingSecrets(pending)
-		pendingChanged = keptPending != pendingValue
-	}
-	keptDevices := ""
-	devicesChanged := false
-	devicesValue, devicesFound := valueOf(vmValues, parameters.WireguardDevices)
-	if devicesFound {
-		devices, refusal := parseDevices(devicesValue)
-		if refusal != "" {
-			return refusal
-		}
-		for i, device := range devices {
-			if _, sent := valueOf(pending, commands.PresharedKeyPrefix+device.Name); !sent {
-				devices[i].PresharedKeySHA256 = ""
-			}
-		}
-		keptDevices = renderDevices(devices)
-		devicesChanged = keptDevices != devicesValue
-	}
 	var vmKeys []string
 	for _, pair := range vmValues {
-		if pair.Key != parameters.WireguardDevices && pair.Key != parameters.PendingSecrets {
-			vmKeys = append(vmKeys, pair.Key)
-		}
+		vmKeys = append(vmKeys, pair.Key)
 	}
 	var buildKeys []string
 	for _, pair := range buildValues {
@@ -110,13 +62,12 @@ func (env environment) deprovision() string {
 			keyAliases = append(keyAliases, key.Alias)
 		}
 	}
-	if !vmFound && len(buildInstances) == 0 && !vmAMIFound && !stackFound && len(vmKeys) == 0 && len(buildKeys) == 0 && len(keyAliases) == 0 &&
-		!devicesChanged && !pendingChanged {
+	if !vmFound && len(buildInstances) == 0 && !vmAMIFound && !stackFound && len(vmKeys) == 0 && len(buildKeys) == 0 && len(keyAliases) == 0 {
 		machine.Log("Nothing that provision makes exists, so deprovision changes nothing.")
 		return ""
 	}
 
-	machine.Log("deprovision deletes the VM and everything under its /var: PostgreSQL's data, the WebDAV files, the mail, calendars, and contacts, Stalwart's certificate, and the VM's WireGuard key. It also schedules the deletion of the Secure Boot, PCR, image, and RPM cache keys, so the next provision makes new ones.")
+	machine.Log("deprovision deletes the VM and everything under its /var: gologdb's data, the mail, calendars, and contacts, solomail's certificate, and the VM's Tailscale state. Delete the VM's node in the Tailscale admin console yourself, so a new VM can take its name. It also schedules the deletion of the Secure Boot, PCR, image, and RPM cache keys, so the next provision makes new ones.")
 	confirmation, failure := prompt.ReadLine("Type " + s.Repository + " to delete all of it")
 	if failure != "" {
 		return failure
@@ -226,10 +177,10 @@ func (env environment) deprovision() string {
 	// The DNS records derive from the deployment's parameters, which the step after this deletes,
 	// and from settings.json while a stopped provision left none. The MX and mail A RRsets stay, so
 	// mail sent before the next provision arrives once its VM runs, since senders retry for days.
-	names := deploymentNames{domain: s.Domain, tunnelName: tunnelNameOf(s.Domain), dkimSelector: dkimSelector, websiteAliasDomains: s.WebsiteAliasDomains, mailAliasDomains: s.MailAliasDomains}
+	names := deploymentNames{domain: s.Domain, dkimSelector: dkimSelector, websiteAliasDomains: s.WebsiteAliasDomains, mailAliasDomains: s.MailAliasDomains}
 	if deployed {
 		names = deploymentNames{
-			domain: domain, tunnelName: tunnelNameOf(domain), dkimSelector: valueOrEmpty(vmValues, parameters.DKIMSelector),
+			domain: domain, dkimSelector: valueOrEmpty(vmValues, parameters.DKIMSelector),
 			websiteAliasDomains: commands.SplitDomains(valueOrEmpty(vmValues, parameters.WebsiteAliasDomains)),
 			mailAliasDomains:    commands.SplitDomains(valueOrEmpty(vmValues, parameters.MailAliasDomains)),
 		}
@@ -253,36 +204,11 @@ func (env environment) deprovision() string {
 		if failure != "" {
 			return failure
 		}
-		if devicesChanged {
-			failure = parameters.Put(vmPath, parameters.WireguardDevices, keptDevices, false, false)
-			if failure != "" {
-				return failure
-			}
-		}
-		if pendingChanged {
-			// Deleting the parameter removes its earlier versions, which hold the VM's secrets, and
-			// Parameter Store asks for 30 seconds before the name is created again. The deletion, the wait,
-			// and the write run detached, whatever signal arrives.
-			if len(pending) > 0 {
-				machine.Log("deprovision is deleting pending-secrets with its earlier versions, and will write the kept device keys once Parameter Store takes the name again.")
-			}
-			failure = parameters.Delete(vmPath, []string{parameters.PendingSecrets}, true)
-			if failure != "" {
-				return failure
-			}
-			if len(pending) > 0 {
-				machine.Pause(30, true)
-				failure = parameters.Put(vmPath, parameters.PendingSecrets, keptPending, true, true)
-				if failure != "" {
-					return failure
-				}
-			}
-		}
-		failure = parameters.Delete(vmPath, vmKeys, false)
+		failure = parameters.Delete(vmPath, vmKeys)
 		if failure != "" {
 			return failure
 		}
-		failure = parameters.Delete(s.BuildParameterPath, buildKeys, false)
+		failure = parameters.Delete(s.BuildParameterPath, buildKeys)
 		if failure != "" {
 			return failure
 		}

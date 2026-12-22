@@ -409,12 +409,12 @@ func (runToken RunToken) WriteRRsets(zone string, current, rrsets []RRset) (bool
 	return true, failure
 }
 
-// WriterScope returns the scope of a token accepted from subnet alone that writes the TXT sets of
-// subnames in zone and denies every other RRset.
-func WriterScope(zone, subnet string, subnames ...string) TokenScope {
+// WriterScope returns the scope of a token accepted from subnet alone that writes the RRsets of zone
+// that writable names by subname and type, and denies every other RRset.
+func WriterScope(zone, subnet string, writable ...RRset) TokenScope {
 	policies := []rrsetPolicy{{}}
-	for _, subname := range subnames {
-		policies = append(policies, rrsetPolicy{Domain: zone, Subname: subname, Type: "TXT", HasDomain: true, HasSubname: true, HasType: true, PermWrite: true})
+	for _, rrset := range writable {
+		policies = append(policies, rrsetPolicy{Domain: zone, Subname: rrset.Subname, Type: rrset.Type, HasDomain: true, HasSubname: true, HasType: true, PermWrite: true})
 	}
 	return TokenScope{AllowedSubnets: []string{subnet}, Policies: policies}
 }

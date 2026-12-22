@@ -41,8 +41,6 @@ Parameters:
     Type: AWS::EC2::Subnet::Id
   AddressAllocationId:
     Type: String
-  WireguardPort:
-    Type: Number
 
 Resources:
   # Each build pushes its image under candidate, moves latest once the registry holds the signature,
@@ -417,9 +415,8 @@ Resources:
               - Effect: Allow
                 Action: states:StartExecution
                 Resource: !Ref BuildStateMachine
-  # The daily build includes the latest package updates. It starts at half past the hour, so it
-  # publishes the image before the VM's fetch at the top of the next
-  # (bootc-fetch-apply-updates-hourly.conf).
+  # The daily build includes the latest package updates. The VM fetches it within an hour
+  # of its publication, as confined.json's bootc-update service runs.
   DailyBuild:
     Type: AWS::Events::Rule
     Properties:
@@ -500,7 +497,7 @@ Resources:
     Type: AWS::EC2::SecurityGroup
     Properties:
       GroupName: bootc-vm
-      GroupDescription: Web, SMTP, and WireGuard
+      GroupDescription: Web, SMTP, and Tailscale
       SecurityGroupIngress:
         - IpProtocol: tcp
           FromPort: 80
@@ -514,9 +511,10 @@ Resources:
           FromPort: 25
           ToPort: 25
           CidrIp: 0.0.0.0/0
+        # tailscaled's UDP port, which confined.json passes as --port and nftables.conf admits.
         - IpProtocol: udp
-          FromPort: !Ref WireguardPort
-          ToPort: !Ref WireguardPort
+          FromPort: 41641
+          ToPort: 41641
           CidrIp: 0.0.0.0/0
   # AWS provides the PTP hardware clock, the VM's time source, to instances in a precision time
   # placement group.

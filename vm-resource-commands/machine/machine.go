@@ -225,13 +225,6 @@ type LaunchSpec struct {
 // CertificateSpec is every field of a certificate that the caller decides. The issuer equals the
 // subject, and the serial number and the start of validity come from the call that signs it.
 type CertificateSpec struct {
-	CommonName              string
-	ValidDays               int
-	IsCA                    bool
-	MaxPathLenZero          bool
-	ServerAuth              bool
-	NameConstraintsCritical bool
-	ExcludeEveryIP          bool
-	PermittedDNS            []string
-	ExcludedDNS             []string
+	CommonName string
+	ValidDays  int
 }

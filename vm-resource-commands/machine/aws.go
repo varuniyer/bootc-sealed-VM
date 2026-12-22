@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"encoding/base64"
 	"errors"
 	"strings"
 
@@ -441,9 +442,9 @@ func TerminateInstances(ids []string) string {
 }
 
 // RunInstance launches one instance as spec states, with its network interface as the first, its
-// root volume under spec's device name, and its Name tag.
-func RunInstance(spec LaunchSpec) string {
-	_, err := elasticComputeCloud().RunInstances(signalContext, &ec2.RunInstancesInput{
+// root volume under spec's device name, and its Name tag. It returns the instance's ID.
+func RunInstance(spec LaunchSpec) (string, string) {
+	launched, err := elasticComputeCloud().RunInstances(signalContext, &ec2.RunInstancesInput{
 		ImageId: aws.String(spec.ImageID), InstanceType: ec2types.InstanceType(spec.InstanceType), MinCount: aws.Int32(1), MaxCount: aws.Int32(1),
 		NetworkInterfaces:  []ec2types.InstanceNetworkInterfaceSpecification{{NetworkInterfaceId: aws.String(spec.NetworkInterfaceID), DeviceIndex: aws.Int32(0)}},
 		Placement:          &ec2types.Placement{GroupName: aws.String(spec.PlacementGroup)},
@@ -455,9 +456,27 @@ func RunInstance(spec LaunchSpec) string {
 		TagSpecifications: []ec2types.TagSpecification{{ResourceType: ec2types.ResourceTypeInstance, Tags: []ec2types.Tag{{Key: aws.String("Name"), Value: aws.String(spec.NameTag)}}}},
 	})
 	if err != nil {
-		return err.Error()
+		return "", err.Error()
 	}
-	return ""
+	return aws.ToString(launched.Instances[0].InstanceId), ""
+}
+
+// ConsoleOutput returns the newest serial console output of the instance, which EC2 holds as its last
+// 64 KiB, and none until EC2 registers a new instance's ID.
+func ConsoleOutput(id string) (string, string) {
+	output, err := elasticComputeCloud().GetConsoleOutput(signalContext, &ec2.GetConsoleOutputInput{InstanceId: aws.String(id), Latest: aws.Bool(true)})
+	var apiError smithy.APIError
+	if errors.As(err, &apiError) && apiError.ErrorCode() == "InvalidInstanceID.NotFound" {
+		return "", ""
+	}
+	if err != nil {
+		return "", err.Error()
+	}
+	decoded, err := base64.StdEncoding.DecodeString(aws.ToString(output.Output))
+	if err != nil {
+		return "", "the console output of " + id + " is no base64: " + err.Error()
+	}
+	return string(decoded), ""
 }
 
 // DescribeKey returns the metadata of the key that alias names, and found false while no key
@@ -644,24 +663,9 @@ func GetParametersByPath(path string, nextToken string) ([]KeyValue, string, str
 	return parameters, aws.ToString(page.NextToken), ""
 }
 
-// GetParameterNames returns the names among names that Parameter Store holds.
-func GetParameterNames(names []string) ([]string, string) {
-	var found []string
-	fetched, err := ssm.NewFromConfig(*awsConfig).GetParameters(signalContext, &ssm.GetParametersInput{Names: names})
-	if err != nil {
-		return found, err.Error()
-	}
-	for _, parameter := range fetched.Parameters {
-		found = append(found, aws.ToString(parameter.Name))
-	}
-	return found, ""
-}
-
 // PutParameter writes value to the parameter name, as a SecureString when secure is set, as an AMI
 // ID that Parameter Store validates when imageID is set, and replaces any value the parameter held.
-func PutParameter(name string, value string, secure bool, imageID bool, detached bool) string {
-	ctx, cancel := callContext(detached, 90)
-	defer cancel()
+func PutParameter(name string, value string, secure bool, imageID bool) string {
 	request := &ssm.PutParameterInput{Name: aws.String(name), Type: ssmtypes.ParameterTypeString, Overwrite: aws.Bool(true), Value: aws.String(value)}
 	if secure {
 		request.Type = ssmtypes.ParameterTypeSecureString
@@ -669,7 +673,7 @@ func PutParameter(name string, value string, secure bool, imageID bool, detached
 	if imageID {
 		request.DataType = aws.String("aws:ec2:image")
 	}
-	if _, err := ssm.NewFromConfig(*awsConfig).PutParameter(ctx, request); err != nil {
+	if _, err := ssm.NewFromConfig(*awsConfig).PutParameter(signalContext, request); err != nil {
 		return err.Error()
 	}
 	return ""
@@ -677,10 +681,8 @@ func PutParameter(name string, value string, secure bool, imageID bool, detached
 
 // DeleteParameters deletes the parameters names, at most 10, and skips each one Parameter Store
 // lacks.
-func DeleteParameters(names []string, detached bool) string {
-	ctx, cancel := callContext(detached, 90)
-	defer cancel()
-	if _, err := ssm.NewFromConfig(*awsConfig).DeleteParameters(ctx, &ssm.DeleteParametersInput{Names: names}); err != nil {
+func DeleteParameters(names []string) string {
+	if _, err := ssm.NewFromConfig(*awsConfig).DeleteParameters(signalContext, &ssm.DeleteParametersInput{Names: names}); err != nil {
 		return err.Error()
 	}
 	return ""

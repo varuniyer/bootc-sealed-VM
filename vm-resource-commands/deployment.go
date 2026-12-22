@@ -1,7 +1,9 @@
 package resources
 
 import (
+	"encoding/hex"
 	"strconv"
+	"strings"
 	"vm-resources/desec"
 	"vm-resources/machine"
 	"vm-resources/parameters"
@@ -10,12 +12,13 @@ import (
 )
 
 const (
+	// vmName names the VM in EC2, and in the tailnet as tailscale-up.sh joins it.
 	vmName       = "bootc-vm"
 	dkimSelector = "mail"
 	// addressName tags the VM's Elastic IP address, which provision and apply-settings find by it.
 	addressName = "bootc-ip"
-	// vmDesecTokenName names the deSEC token that Stalwart writes its DNS-01 challenges through.
-	vmDesecTokenName = "stalwart"
+	// vmDesecTokenName names the deSEC token that solomail writes its DNS records through.
+	vmDesecTokenName = "solomail"
 )
 
 // environment holds what the commands that change the deployment take from settings.json, and the
@@ -106,130 +109,54 @@ func findAddress() (machine.Address, string) {
 	return addresses[0], ""
 }
 
-// checkTunnelName fails when stored, the tunnel-name parameter, differs from the name that
-// tunnelNameOf gives domain. The commands connect to that name and send it a typed password, so no
-// other writer of the parameter may choose it.
-func checkTunnelName(stored string, domain string) string {
-	derived := tunnelNameOf(domain)
-	if stored != derived {
-		return "the " + parameters.TunnelName + " parameter holds " + strconv.Quote(stored) + ", and provision writes " + strconv.Quote(derived) +
-			" for the domain " + domain + ". The command stops before it uses a name that provision did not write"
+// newBootRequest returns a new boot-request secret, whose value only a boot that reads it can log.
+func newBootRequest() (machine.KeyValue, string) {
+	random, ok := machine.RandomBytes(16)
+	if !ok {
+		return machine.KeyValue{}, "no random boot request could be made"
 	}
-	return ""
+	return machine.KeyValue{Key: parameters.BootRequestSecret, Value: hex.EncodeToString(random)}, ""
 }
 
-// fetchTunnelName returns the tunnel-name parameter, and fails while Parameter Store lacks it or
-// checkTunnelName refuses it. A command that reboots the VM calls it before it prompts or writes.
-func (env environment) fetchTunnelName() (string, string) {
-	tunnelName, found, failure := parameters.Fetch(env.settings.VMParameterPath, parameters.TunnelName)
-	if failure != "" {
-		return "", failure
-	}
-	if !found {
-		return "", "Parameter Store holds no tunnel-name. Run ./vm-resources provision first (see README)"
-	}
-	return tunnelName, checkTunnelName(tunnelName, env.settings.Domain)
+// bootRequestStored reports whether the VM's console output shows that a boot stored the pending
+// secrets that hold bootRequest, in the line that boot-configuration.sh logs once it has stored them.
+func bootRequestStored(vmInstanceID string, bootRequest string) (bool, string) {
+	output, failure := machine.ConsoleOutput(vmInstanceID)
+	return failure == "" && strings.Contains(output, "boot-configuration: stored boot request "+bootRequest), failure
 }
 
-// fetchTunnelNameAndRoots returns the name under which PostgreSQL answers on the tunnel and the
-// tunnel CA's certificate, which alone verifies PostgreSQL's certificate.
-func (env environment) fetchTunnelNameAndRoots() (string, string, string) {
-	path := env.settings.VMParameterPath
-	tunnelName, foundName, failure := parameters.Fetch(path, parameters.TunnelName)
-	if failure != "" {
-		return "", "", failure
-	}
-	rootsPEM, foundCertificate, failure := parameters.Fetch(path, parameters.TunnelCACertificate)
-	if failure != "" {
-		return "", "", failure
-	}
-	if !foundName || !foundCertificate || !machine.ParsesAsCertificates(rootsPEM) {
-		return "", "", "Parameter Store holds no tunnel-name or tunnel-ca-certificate. Run ./vm-resources provision first (see README)"
-	}
-	return tunnelName, rootsPEM, checkTunnelName(tunnelName, env.settings.Domain)
-}
-
-// waitForPostgreSQL returns the public key of the first answer of PostgreSQL at tunnelName from a
-// server that accepts connections when accepting is set, under another key than previousKey when
-// hasPrevious is set. An attempt without an answer tells nothing, so it waits on.
-func waitForPostgreSQL(tunnelName string, rootsPEM string, accepting bool, previousKey []byte, hasPrevious bool) ([]byte, string) {
+// removeBootSecretsOnceStored deletes pending-secrets once the VM's console output shows that a boot
+// stored the ones that hold bootRequest.
+func (env environment) removeBootSecretsOnceStored(vmInstanceID string, bootRequest string) string {
 	for {
-		publicKey, answered, isAccepting, failure := machine.PostgreSQLAnswer(tunnelName, "5432", rootsPEM)
+		stored, failure := bootRequestStored(vmInstanceID, bootRequest)
 		if failure != "" {
-			return publicKey, failure
+			return failure
 		}
-		if answered && (isAccepting || !accepting) && (!hasPrevious || string(publicKey) != string(previousKey)) {
-			return publicKey, ""
+		if stored {
+			return parameters.Delete(env.settings.VMParameterPath, []string{parameters.PendingSecrets})
 		}
 		if !machine.Pause(text.PollSeconds, false) {
-			return publicKey, text.Interrupted
+			return text.Interrupted
 		}
 	}
 }
 
-func bootSecretNames() []string {
-	return []string{parameters.PendingSecrets, parameters.PostgreSQLExperimentsPasswordHash}
-}
-
-// findBootSecrets reports whether Parameter Store holds a boot secret.
-func (env environment) findBootSecrets() (bool, string) {
-	var paths []string
-	for _, name := range bootSecretNames() {
-		paths = append(paths, env.settings.VMParameterPath+name)
-	}
-	found, failure := machine.GetParameterNames(paths)
-	return failure == "" && len(found) > 0, failure
-}
-
-// deleteBootSecrets deletes the boot secrets, and changes nothing while Parameter Store holds
-// neither. Its caller has seen PostgreSQL accept connections on a boot that stored them.
-func (env environment) deleteBootSecrets() string {
-	found, failure := env.findBootSecrets()
-	if failure != "" || !found {
-		return failure
-	}
-	return parameters.Delete(env.settings.VMParameterPath, bootSecretNames(), false)
-}
-
-// removeBootSecretsOnceAccepting deletes the boot secrets once PostgreSQL accepts connections. An
-// answer proves that a boot stored them only when every boot of the VM began after their last
-// write, as after provision creates the VM.
-func (env environment) removeBootSecretsOnceAccepting() string {
-	tunnelName, rootsPEM, failure := env.fetchTunnelNameAndRoots()
+// rebootVM hands secrets to the VM through a reboot. Each call makes a new boot request, so the console
+// line of an earlier boot, which read other secrets, never removes these.
+func (env environment) rebootVM(instanceID string, secrets []machine.KeyValue) string {
+	request, failure := newBootRequest()
 	if failure != "" {
 		return failure
 	}
-	_, failure = waitForPostgreSQL(tunnelName, rootsPEM, true, nil, false)
+	_, failure = parameters.AddPendingSecrets(env.settings.VMParameterPath, append(secrets, request))
 	if failure != "" {
 		return failure
-	}
-	return env.deleteBootSecrets()
-}
-
-// rebootVM reboots the VM so that it reads its parameters and pending secrets, and removes the boot
-// secrets once the new boot accepts connections. Each boot makes the key of PostgreSQL's certificate
-// anew, so an answer under another key than the one read before the reboot comes from a later boot.
-func (env environment) rebootVM(instanceID string) string {
-	tunnelName, rootsPEM, failure := env.fetchTunnelNameAndRoots()
-	if failure != "" {
-		return failure
-	}
-	machine.Log("vm-resources is reading the key of PostgreSQL's certificate over WireGuard, which tells the running boot from the next.")
-	running, failure := waitForPostgreSQL(tunnelName, rootsPEM, false, nil, false)
-	if failure != "" {
-		return failure
-	}
-	if len(running) == 0 {
-		return "PostgreSQL answered over WireGuard under no certificate key, which tells no boot from the next."
 	}
 	failure = machine.RebootInstance(instanceID)
 	if failure != "" {
 		return failure
 	}
-	machine.Log("vm-resources is rebooting the VM and waiting until PostgreSQL accepts connections under a new certificate key.")
-	_, failure = waitForPostgreSQL(tunnelName, rootsPEM, true, running, true)
-	if failure != "" {
-		return failure
-	}
-	return env.deleteBootSecrets()
+	machine.Log("vm-resources is rebooting the VM and waiting until its console shows that the boot stored the boot secrets.")
+	return env.removeBootSecretsOnceStored(instanceID, request.Value)
 }

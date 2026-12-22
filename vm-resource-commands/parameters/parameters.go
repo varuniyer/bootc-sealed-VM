@@ -12,33 +12,30 @@ import (
 // each has one spelling here. The names that end in Secret are keys inside PendingSecrets, and the
 // last two are keys under the build parameter path.
 const (
-	MailPasswordHashSecret            = "mail-password-hash"
-	RelayPasswordSecret               = "relay-password"
-	DesecTokenSecret                  = "desec-token"
-	DKIMKeySecret                     = "dkim-key"
-	TunnelCAKeySecret                 = "tunnel-ca-key"
-	WebPushKeySecret                  = "web-push-key"
-	WireguardKeySecret                = "wireguard-key"
-	ACMEEmail                         = "acme-email"
-	DesecTokenID                      = "desec-token-id"
-	DKIMPublicKey                     = "dkim-public-key"
-	DKIMSelector                      = "dkim-selector"
-	Domain                            = "domain"
-	MailAliasDomains                  = "mail-alias-domains"
-	MailUser                          = "mail-user"
-	MTASTSPolicy                      = "mta-sts-policy"
-	PendingSecrets                    = "pending-secrets"
-	PostgreSQLExperimentsPasswordHash = "postgresql-experiments-password-hash"
-	RelayUsername                     = "relay-username"
-	RelayHost                         = "relay-host"
-	TunnelCACertificate               = "tunnel-ca-certificate"
-	TunnelName                        = "tunnel-name"
-	WebPushPublicKey                  = "web-push-public-key"
-	WebsiteAliasDomains               = "website-alias-domains"
-	WireguardDevices                  = "wireguard-devices"
-	WireguardPublicKey                = "wireguard-public-key"
-	BuildInstanceAMIID                = "build-instance-ami-id"
-	SecurebootCertificate             = "secureboot-certificate"
+	MailPasswordHashSecret    = "mail-password-hash"
+	DavidPasswordHashSecret   = "david-password-hash"
+	GologdbPasswordHashSecret = "gologdb-admin-password-hash"
+	RelayPasswordSecret       = "relay-password"
+	DesecTokenSecret          = "desec-token"
+	DKIMKeySecret             = "dkim-key"
+	TailscaleAuthKeySecret    = "tailscale-auth-key"
+	BootRequestSecret         = "boot-request"
+	ACMEEmail                 = "acme-email"
+	DesecTokenID              = "desec-token-id"
+	DKIMPublicKey             = "dkim-public-key"
+	DKIMSelector              = "dkim-selector"
+	Domain                    = "domain"
+	GologdbAdminNetworks      = "gologdb-admin-networks"
+	MailAliasDomains          = "mail-alias-domains"
+	MailUser                  = "mail-user"
+	MTASTSMode                = "mta-sts-mode"
+	MTASTSMaxAge              = "mta-sts-max-age"
+	PendingSecrets            = "pending-secrets"
+	RelayUsername             = "relay-username"
+	RelayHost                 = "relay-host"
+	WebsiteAliasDomains       = "website-alias-domains"
+	BuildInstanceAMIID        = "build-instance-ami-id"
+	SecurebootCertificate     = "secureboot-certificate"
 )
 
 // Fetch returns the decrypted value of key under path, and false while Parameter Store lacks it.
@@ -66,20 +63,20 @@ func FetchAll(path string) ([]machine.KeyValue, string) {
 }
 
 // Put writes value to key under path, as a SecureString when secure is set.
-func Put(path string, key string, value string, secure bool, detached bool) string {
-	return machine.PutParameter(path+key, value, secure, false, detached)
+func Put(path string, key string, value string, secure bool) string {
+	return machine.PutParameter(path+key, value, secure, false)
 }
 
 // Delete deletes keys under path, ten at a time, the most DeleteParameters takes. Parameter Store
 // skips each key it lacks.
-func Delete(path string, keys []string, detached bool) string {
+func Delete(path string, keys []string) string {
 	for len(keys) > 0 {
 		count := min(len(keys), 10)
 		var names []string
 		for _, key := range keys[:count] {
 			names = append(names, path+key)
 		}
-		failure := machine.DeleteParameters(names, detached)
+		failure := machine.DeleteParameters(names)
 		if failure != "" {
 			return failure
 		}
@@ -174,5 +171,5 @@ func AddPendingSecrets(path string, secrets []machine.KeyValue) (bool, string) {
 	if !changed {
 		return false, ""
 	}
-	return true, Put(path, PendingSecrets, EncodePendingSecrets(updated), true, false)
+	return true, Put(path, PendingSecrets, EncodePendingSecrets(updated), true)
 }

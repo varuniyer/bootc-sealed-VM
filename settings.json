@@ -10,6 +10,7 @@
     "MAIL_ALIAS_DOMAINS": ["varuniyer.info"],
     "MTA_STS_MODE": "enforce",
     "MTA_STS_MAX_AGE": 604800,
+    "GOLOGDB_ADMIN_NETWORKS": "100.64.0.0/10",
     "WEBSITE_REPOSITORY": "website",
     "CONFINED_REPOSITORY": "confined",
     "DAVID_REPOSITORY": "david",

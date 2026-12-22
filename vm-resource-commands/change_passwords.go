@@ -1,25 +1,22 @@
 package resources
 
 import (
+	"slices"
 	"vm-resources/certificates"
 	"vm-resources/machine"
 	"vm-resources/parameters"
 	"vm-resources/prompt"
 )
 
-// changeMailPassword sends the VM a bcrypt hash of the mail password and reboots it, unless the
-// VM's Stalwart accepts the password and no hash is pending. A pending hash still takes a reboot.
+// changeMailPassword sends the VM new hashes of the mail password and reboots it, unless the VM's
+// solomail accepts the password and no hash is pending. A pending hash still takes a reboot.
 func (env environment) changeMailPassword() string {
 	s := env.settings
 	vmInstanceID, failure := env.requireVM()
 	if failure != "" {
 		return failure
 	}
-	tunnelName, failure := env.fetchTunnelName()
-	if failure != "" {
-		return failure
-	}
-	password, failure := prompt.ReadBcryptPassword("Mail password for " + s.MailUser + "@" + s.Domain)
+	password, failure := prompt.ReadPassword("Mail password for " + s.MailUser + "@" + s.Domain)
 	if failure != "" {
 		return failure
 	}
@@ -27,38 +24,26 @@ func (env environment) changeMailPassword() string {
 	if failure != "" {
 		return failure
 	}
-	pendingHash, hashPending := valueOf(pending, parameters.MailPasswordHashSecret)
-	if !hashPending && machine.MailAccepts(tunnelName, s.MailUser, password) {
-		return ""
+	if !slices.ContainsFunc(mailPasswordHashSecrets, func(key string) bool {
+		_, found := valueOf(pending, key)
+		return found
+	}) {
+		accepted, failure := machine.MailAccepts(vmName, s.MailUser, password)
+		if failure != "" || accepted {
+			return failure
+		}
 	}
-	hash, hashed, failure := hashMailPasswordUnlessPending(pendingHash, hashPending, password)
-	if failure != "" {
-		return failure
-	}
-	if hashed {
-		_, failure = parameters.AddPendingSecrets(s.VMParameterPath, []machine.KeyValue{{Key: parameters.MailPasswordHashSecret, Value: hash}})
+	var secrets []machine.KeyValue
+	for _, key := range mailPasswordHashSecrets {
+		secrets, failure = addPasswordHash(secrets, pending, key, password)
 		if failure != "" {
 			return failure
 		}
 	}
-	return env.rebootVM(vmInstanceID)
+	return env.rebootVM(vmInstanceID, secrets)
 }
 
-// hashMailPasswordUnlessPending returns a new bcrypt hash of password and true, or false while
-// the pending mail-password-hash, which hashPending says exists, matches password. bcrypt salts
-// every hash, so a matching hash stays.
-func hashMailPasswordUnlessPending(pendingHash string, hashPending bool, password string) (string, bool, string) {
-	if hashPending && machine.BcryptMatches(pendingHash, password) {
-		return "", false, ""
-	}
-	hash, ok := machine.BcryptHash(password, 12)
-	if !ok {
-		return "", false, "bcrypt cannot hash the mail password"
-	}
-	return hash, true, ""
-}
-
-// smtpUserName names the IAM user whose access key logs Stalwart in to SES's SMTP interface.
+// smtpUserName names the IAM user whose access key logs solomail in to SES's SMTP interface.
 const smtpUserName = "bootc-ses-smtp"
 
 // newRelayLogin gives smtpUserName one new access key, which replaces the user's earlier keys, and
@@ -86,17 +71,12 @@ func (env environment) changeRelayPassword() string {
 	if failure != "" {
 		return failure
 	}
-	// The reboot connects to the tunnel name, so the check precedes every write.
-	_, failure = env.fetchTunnelName()
-	if failure != "" {
-		return failure
-	}
 	pending, failure := parameters.FetchPendingSecrets(path)
 	if failure != "" {
 		return failure
 	}
-	_, relayPending := valueOf(pending, parameters.RelayPasswordSecret)
-	if !relayPending {
+	var secrets []machine.KeyValue
+	if _, relayPending := valueOf(pending, parameters.RelayPasswordSecret); !relayPending {
 		username, password, failure := env.newRelayLogin()
 		if failure != "" {
 			return failure
@@ -112,10 +92,7 @@ func (env environment) changeRelayPassword() string {
 		if failure != "" {
 			return failure
 		}
-		_, failure = parameters.AddPendingSecrets(path, []machine.KeyValue{{Key: parameters.RelayPasswordSecret, Value: password}})
-		if failure != "" {
-			return failure
-		}
+		secrets = []machine.KeyValue{{Key: parameters.RelayPasswordSecret, Value: password}}
 	}
-	return env.rebootVM(vmInstanceID)
+	return env.rebootVM(vmInstanceID, secrets)
 }

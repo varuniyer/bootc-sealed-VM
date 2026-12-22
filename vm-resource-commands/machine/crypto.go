@@ -2,9 +2,6 @@ package machine
 
 import (
 	"crypto"
-	"crypto/ecdh"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/hmac"
 	"crypto/pbkdf2"
 	"crypto/rand"
@@ -13,15 +10,8 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"math/big"
-	"net"
 	"time"
-
-	"golang.org/x/crypto/bcrypt"
 )
-
-func NewP256Key() (privatePKCS8 []byte, publicPKIX []byte, ok bool) {
-	return marshalKey(ecdsa.GenerateKey(elliptic.P256(), rand.Reader))
-}
 
 func NewRSA2048Key() (privatePKCS8 []byte, publicPKIX []byte, ok bool) {
 	return marshalKey(rsa.GenerateKey(rand.Reader, 2048))
@@ -38,15 +28,6 @@ func marshalKey(key crypto.Signer, err error) (privatePKCS8 []byte, publicPKIX [
 	}
 	publicPKIX, err = x509.MarshalPKIXPublicKey(key.Public())
 	return privatePKCS8, publicPKIX, err == nil
-}
-
-// NewX25519Key makes an X25519 key and returns it and its public half, 32 raw bytes each.
-func NewX25519Key() (privateKey []byte, publicKey []byte, ok bool) {
-	key, err := ecdh.X25519().GenerateKey(rand.Reader)
-	if err != nil {
-		return nil, nil, false
-	}
-	return key.Bytes(), key.PublicKey().Bytes(), true
 }
 
 // CreateCertificate returns in DER the certificate that spec describes around the PKIX public key
@@ -71,25 +52,10 @@ func CreateCertificate(spec CertificateSpec, subjectPublicKey []byte, signerPKCS
 	}
 	now := time.Now()
 	template := &x509.Certificate{
-		SerialNumber:                serial,
-		Subject:                     pkix.Name{CommonName: spec.CommonName},
-		NotBefore:                   now,
-		NotAfter:                    now.AddDate(0, 0, spec.ValidDays),
-		BasicConstraintsValid:       spec.IsCA,
-		IsCA:                        spec.IsCA,
-		MaxPathLenZero:              spec.MaxPathLenZero,
-		PermittedDNSDomainsCritical: spec.NameConstraintsCritical,
-		PermittedDNSDomains:         spec.PermittedDNS,
-		ExcludedDNSDomains:          spec.ExcludedDNS,
-	}
-	if spec.IsCA {
-		template.KeyUsage = x509.KeyUsageCertSign
-	}
-	if spec.ServerAuth {
-		template.ExtKeyUsage = []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}
-	}
-	if spec.ExcludeEveryIP {
-		template.ExcludedIPRanges = []*net.IPNet{{IP: net.IPv4zero.To4(), Mask: net.CIDRMask(0, 32)}, {IP: net.IPv6zero, Mask: net.CIDRMask(0, 128)}}
+		SerialNumber: serial,
+		Subject:      pkix.Name{CommonName: spec.CommonName},
+		NotBefore:    now,
+		NotAfter:     now.AddDate(0, 0, spec.ValidDays),
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, publicKey, signer)
 	return der, err == nil
@@ -106,16 +72,4 @@ func HMACSHA256(key []byte, message []byte) []byte {
 func PBKDF2SHA256(password string, salt []byte, iterations int, length int) ([]byte, bool) {
 	key, err := pbkdf2.Key(sha256.New, password, salt, iterations, length)
 	return key, err == nil
-}
-
-// BcryptHash returns a bcrypt hash of password at cost under a new salt, and fails when bcrypt
-// refuses them, as it refuses a password longer than 72 bytes.
-func BcryptHash(password string, cost int) (string, bool) {
-	hash, err := bcrypt.GenerateFromPassword([]byte(password), cost)
-	return string(hash), err == nil
-}
-
-// BcryptMatches reports whether hash is a bcrypt hash of password.
-func BcryptMatches(hash string, password string) bool {
-	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil
 }

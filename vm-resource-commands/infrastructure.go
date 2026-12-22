@@ -2,7 +2,6 @@ package resources
 
 import (
 	"strconv"
-	"strings"
 	"vm-resources/machine"
 	"vm-resources/parameters"
 	"vm-resources/settings"
@@ -36,7 +35,7 @@ func (env environment) putBuildInstanceAMIIfChanged() string {
 	if failure != "" || existing == newest.ID {
 		return failure
 	}
-	return machine.PutParameter(path+parameters.BuildInstanceAMIID, newest.ID, false, true, false)
+	return machine.PutParameter(path+parameters.BuildInstanceAMIID, newest.ID, false, true)
 }
 
 // deployStack makes the stack match infrastructure.yaml and the settings it takes, with the VM's
@@ -46,28 +45,9 @@ func (env environment) deployStack(subnet string, allocationID string) string {
 	if !ok {
 		return "infrastructure.yaml cannot be read"
 	}
-	// wireguard/wireguard-port.env is the port's one source.
-	portFile, ok := machine.ReadFile("wireguard/wireguard-port.env")
-	if !ok {
-		return "wireguard/wireguard-port.env cannot be read"
-	}
-	port := ""
-	found := false
-	for _, line := range strings.Split(portFile, "\n") {
-		line = strings.Trim(line, " \t\n\v\f\r")
-		if strings.HasPrefix(line, "WIREGUARD_PORT=") {
-			port = strings.TrimPrefix(line, "WIREGUARD_PORT=")
-			found = true
-			break
-		}
-	}
-	if !found {
-		return "wireguard/wireguard-port.env sets no WIREGUARD_PORT"
-	}
 	stackParameters := []machine.KeyValue{
 		{Key: "BuildInstanceType", Value: env.settings.BuildInstanceType}, {Key: "RpmCacheKey", Value: env.settings.RPMCacheKey},
 		{Key: "VmAmiName", Value: env.settings.VMAMIName}, {Key: "Subnet", Value: subnet}, {Key: "AddressAllocationId", Value: allocationID},
-		{Key: "WireguardPort", Value: port},
 	}
 	for _, parameter := range fixedStackParameters(env.settings) {
 		stackParameters = append(stackParameters, machine.KeyValue{Key: parameter.parameter, Value: parameter.value})

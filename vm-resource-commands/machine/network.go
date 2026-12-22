@@ -2,16 +2,13 @@ package machine
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto/tls"
-	"crypto/x509"
-	"encoding/binary"
-	"errors"
 	"io"
 	"net"
 	"net/http"
-	"net/smtp"
+	"net/netip"
+	"slices"
 	"strings"
 	"time"
 )
@@ -19,31 +16,62 @@ import (
 // mailAnswer answers each MailAccepts in place of the mail server once UseMail installs it.
 var mailAnswer func(host string, user string, password string) bool
 
-// ParsesAsCertificates reports whether pem holds at least one certificate in PEM.
-func ParsesAsCertificates(pem string) bool {
-	return x509.NewCertPool().AppendCertsFromPEM([]byte(pem))
-}
+// Tailscale gives each node an address from these ranges.
+var tailnetRanges = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
 
-// MailAccepts reports whether the JMAP server at host accepts user's login with password within 30
-// seconds. The session endpoint answers only a logged-in client, and any failure counts as a
-// refusal of the password.
-func MailAccepts(host string, user string, password string) bool {
+// MailAccepts reports whether the IMAP server at the node host of this machine's tailnet accepts
+// user's login with password. It sends the password only to a ts.net name at a Tailscale address.
+func MailAccepts(host string, user string, password string) (bool, string) {
 	if mailAnswer != nil {
-		return mailAnswer(host, user, password)
+		return mailAnswer(host, user, password), ""
 	}
 	ctx, cancel := context.WithTimeout(signalContext, 30*time.Second)
 	defer cancel()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+host+"/.well-known/jmap", nil)
+	unresolved := "the VM's name " + host + " resolves to no tailnet node, so this machine must run Tailscale with MagicDNS in the VM's tailnet"
+	name, err := net.DefaultResolver.LookupCNAME(ctx, host)
+	if err != nil {
+		return false, unresolved + ": " + err.Error()
+	}
+	name = strings.TrimSuffix(name, ".")
+	addresses, err := net.DefaultResolver.LookupNetIP(ctx, "ip", name)
+	if err != nil || len(addresses) == 0 || !strings.HasSuffix(name, ".ts.net") {
+		return false, unresolved
+	}
+	address := addresses[0].Unmap()
+	if !slices.ContainsFunc(tailnetRanges, func(prefix netip.Prefix) bool { return prefix.Contains(address) }) {
+		return false, unresolved
+	}
+	return LoginIMAP(ctx, netip.AddrPortFrom(address, 993).String(), &tls.Config{ServerName: name}, user, password), ""
+}
+
+// LoginIMAP reports whether the IMAP server at address, under TLS that configuration verifies,
+// accepts user's login with password. Any failure counts as a refusal.
+func LoginIMAP(ctx context.Context, address string, configuration *tls.Config, user string, password string) bool {
+	connection, err := (&tls.Dialer{Config: configuration}).DialContext(ctx, "tcp", address)
 	if err != nil {
 		return false
 	}
-	request.SetBasicAuth(user, password)
-	response, err := http.DefaultClient.Do(request)
-	if err != nil {
+	defer connection.Close()
+	if deadline, set := ctx.Deadline(); set {
+		connection.SetDeadline(deadline)
+	}
+	reader := bufio.NewReader(connection)
+	if greeting, err := reader.ReadString('\n'); err != nil || !strings.HasPrefix(greeting, "* OK") {
 		return false
 	}
-	response.Body.Close()
-	return response.StatusCode == http.StatusOK
+	quote := strings.NewReplacer(`\`, `\\`, `"`, `\"`)
+	if _, err := io.WriteString(connection, `a LOGIN "`+quote.Replace(user)+`" "`+quote.Replace(password)+"\"\r\n"); err != nil {
+		return false
+	}
+	for {
+		line, err := reader.ReadString('\n')
+		if err != nil {
+			return false
+		}
+		if strings.HasPrefix(line, "a ") {
+			return strings.HasPrefix(line, "a OK")
+		}
+	}
 }
 
 // UseMail has MailAccepts return what answer returns, as a test's fake VM does.
@@ -79,150 +107,4 @@ func DesecSend(method, url, token, body string, detached bool, timeoutSeconds in
 		return 0, "", "", err.Error()
 	}
 	return reply.StatusCode, reply.Header.Get("Retry-After"), string(read), ""
-}
-
-// postgreSQLAnswer is the answer that UsePostgreSQL installs in place of a server's.
-var postgreSQLAnswer func(host string, port string, rootsPEM string) ([]byte, bool, bool, string)
-
-// PostgreSQLAnswer asks the PostgreSQL server at host and port for 30 seconds, under TLS that
-// rootsPEM verifies, and returns its certificate's public key in DER, whether the handshake
-// finished, and whether it accepts connections. A refused TLS or a failed verification fails.
-func PostgreSQLAnswer(host string, port string, rootsPEM string) ([]byte, bool, bool, string) {
-	address := net.JoinHostPort(host, port)
-	if postgreSQLAnswer != nil {
-		return postgreSQLAnswer(host, port, rootsPEM)
-	}
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM([]byte(rootsPEM)) {
-		return nil, false, false, "the roots for the PostgreSQL server at " + address + " hold no certificate"
-	}
-	ctx, cancel := context.WithTimeout(signalContext, 30*time.Second)
-	defer cancel()
-	return FetchPostgreSQLAnswer(ctx, address, roots)
-}
-
-// FetchPostgreSQLAnswer returns PostgreSQLAnswer's values for the server at address under ctx and
-// roots. Any reply but SQLSTATE 57P03 counts as accepting and silence as not, as in pg_isready.
-func FetchPostgreSQLAnswer(ctx context.Context, address string, roots *x509.CertPool) ([]byte, bool, bool, string) {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return nil, false, false, err.Error()
-	}
-	connection, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)
-	if err != nil {
-		return nil, false, false, ""
-	}
-	defer connection.Close()
-	if deadline, set := ctx.Deadline(); set {
-		connection.SetDeadline(deadline)
-	}
-	// 80877103 opens an SSLRequest in PostgreSQL's frontend/backend protocol.
-	if _, err := connection.Write(binary.BigEndian.AppendUint32(binary.BigEndian.AppendUint32(nil, 8), 80877103)); err != nil {
-		return nil, false, false, ""
-	}
-	sslAnswer := make([]byte, 1)
-	if _, err := io.ReadFull(connection, sslAnswer); err != nil {
-		return nil, false, false, ""
-	}
-	if sslAnswer[0] != 'S' {
-		return nil, false, false, "the PostgreSQL server at " + address + " refuses TLS"
-	}
-	tlsConnection := tls.Client(connection, &tls.Config{ServerName: host, RootCAs: roots, MinVersion: tls.VersionTLS13})
-	// A failed verification is a failure, since a retry meets the same certificate.
-	if err := tlsConnection.HandshakeContext(ctx); err != nil {
-		var verification *tls.CertificateVerificationError
-		if errors.As(err, &verification) {
-			return nil, false, false, "TLS with the PostgreSQL server at " + address + ": " + err.Error()
-		}
-		return nil, false, false, ""
-	}
-	publicKey := tlsConnection.ConnectionState().PeerCertificates[0].RawSubjectPublicKeyInfo
-	parameters := []byte("user\x00experiments\x00database\x00experiments\x00\x00")
-	// A StartupMessage opens with its length and protocol version 3.0, which is 3 << 16.
-	startup := binary.BigEndian.AppendUint32(nil, uint32(8+len(parameters)))
-	startup = append(binary.BigEndian.AppendUint32(startup, 3<<16), parameters...)
-	if _, err := tlsConnection.Write(startup); err != nil {
-		return publicKey, true, false, ""
-	}
-	reader := bufio.NewReader(tlsConnection)
-	tag, err := reader.ReadByte()
-	if err != nil {
-		return publicKey, true, false, ""
-	}
-	if tag != 'E' {
-		return publicKey, true, true, ""
-	}
-	var length uint32
-	if err := binary.Read(reader, binary.BigEndian, &length); err != nil || length < 4 {
-		return publicKey, true, true, ""
-	}
-	body := make([]byte, length-4)
-	if _, err := io.ReadFull(reader, body); err != nil {
-		return publicKey, true, true, ""
-	}
-	// The ErrorResponse's field of type 'C' holds its SQLSTATE.
-	for field := range bytes.SplitSeq(body, []byte{0}) {
-		if len(field) > 0 && field[0] == 'C' {
-			return publicKey, true, string(field[1:]) != "57P03", ""
-		}
-	}
-	return publicKey, true, true, ""
-}
-
-// UsePostgreSQL has PostgreSQLAnswer return what answer returns, as a test's fake VM does.
-func UsePostgreSQL(answer func(host string, port string, rootsPEM string) ([]byte, bool, bool, string)) {
-	postgreSQLAnswer = answer
-}
-
-var smtpServerKey func(host, port, serverName, rootsPEM string) ([]byte, string)
-
-// UseSMTPServerKey has SMTPServerKey return what answer returns, as a test's fake VM does.
-func UseSMTPServerKey(answer func(host, port, serverName, rootsPEM string) ([]byte, string)) {
-	smtpServerKey = answer
-}
-
-// SMTPServerKey starts TLS on the SMTP server at host and port within 30 seconds and returns the
-// public key in DER of the certificate it serves for serverName, which TLS verifies against the
-// certificates in rootsPEM alone.
-func SMTPServerKey(host string, port string, serverName string, rootsPEM string) ([]byte, string) {
-	if smtpServerKey != nil {
-		return smtpServerKey(host, port, serverName, rootsPEM)
-	}
-	address := net.JoinHostPort(host, port)
-	roots := x509.NewCertPool()
-	if !roots.AppendCertsFromPEM([]byte(rootsPEM)) {
-		return nil, "the roots for the SMTP server at " + address + " hold no certificate"
-	}
-	ctx, cancel := context.WithTimeout(signalContext, 30*time.Second)
-	defer cancel()
-	return FetchSMTPServerKey(ctx, address, serverName, roots)
-}
-
-// FetchSMTPServerKey returns SMTPServerKey's values for the server at address under ctx and roots.
-func FetchSMTPServerKey(ctx context.Context, address string, serverName string, roots *x509.CertPool) ([]byte, string) {
-	host, _, err := net.SplitHostPort(address)
-	if err != nil {
-		return nil, err.Error()
-	}
-	connection, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)
-	if err != nil {
-		return nil, err.Error()
-	}
-	defer connection.Close()
-	if deadline, set := ctx.Deadline(); set {
-		connection.SetDeadline(deadline)
-	}
-	client, err := smtp.NewClient(connection, host)
-	if err != nil {
-		return nil, err.Error()
-	}
-	if err := client.StartTLS(&tls.Config{ServerName: serverName, RootCAs: roots}); err != nil {
-		return nil, err.Error()
-	}
-	state, _ := client.TLSConnectionState()
-	client.Quit()
-	if len(state.PeerCertificates) == 0 {
-		return nil, "the SMTP server at " + address + " served no certificate"
-	}
-	return state.PeerCertificates[0].RawSubjectPublicKeyInfo, ""
 }

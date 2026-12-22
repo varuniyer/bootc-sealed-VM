@@ -1,8 +1,6 @@
 package resources
 
 import (
-	"crypto/ecdh"
-	"crypto/ecdsa"
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
@@ -21,12 +19,10 @@ import (
 	kmstypes "github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/aws/aws-sdk-go-v2/service/sfn"
 	sfntypes "github.com/aws/aws-sdk-go-v2/service/sfn/types"
-	"golang.org/x/crypto/bcrypt"
 
 	"vm-resources/internal/awsfake"
 	"vm-resources/kms"
 	"vm-resources/parameters"
-	"vm-resources/postgresql"
 )
 
 func TestProvisionCreatesTheDeployment(t *testing.T) {
@@ -40,34 +36,24 @@ func TestProvisionCreatesTheDeployment(t *testing.T) {
 	if err := json.Unmarshal([]byte(values["pending-secrets"]), &secrets); err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"desec-token", "dkim-key", "mail-password-hash", "relay-password", "tunnel-ca-key", "web-push-key", "wireguard-key", "wireguard-preshared-key-laptop"}; !slices.Equal(slices.Sorted(maps.Keys(secrets)), want) {
+	if want := []string{"boot-request", "david-password-hash", "desec-token", "dkim-key", "gologdb-admin-password-hash", "mail-password-hash", "relay-password", "tailscale-auth-key"}; !slices.Equal(slices.Sorted(maps.Keys(secrets)), want) {
 		t.Errorf("pending secrets %v, want %v", slices.Sorted(maps.Keys(secrets)), want)
 	}
 	if pendingIndex := slices.Index(order, "pending-secrets"); pendingIndex != 0 {
 		t.Errorf("pending-secrets is written at %d, after another parameter", pendingIndex)
 	}
-	if bcrypt.CompareHashAndPassword([]byte(secrets["mail-password-hash"]), []byte("mail password")) != nil {
-		t.Error("the mail hash does not match the mail password")
+	for key, password := range map[string]string{"mail-password-hash": "mail password", "david-password-hash": "mail password", "gologdb-admin-password-hash": "gologdb password"} {
+		if !hashMatches(t, secrets, key, password) {
+			t.Errorf("%s does not match its password", key)
+		}
 	}
-	if !postgresql.SCRAMVerifies("postgresql password", values["postgresql-experiments-password-hash"]) {
-		t.Error("the PostgreSQL hash does not match the password")
+	if !strings.HasPrefix(secrets["mail-password-hash"], "$pbkdf2-sha256$i=600000$") || !strings.HasPrefix(secrets["david-password-hash"], "pbkdf2-sha256$600000$") ||
+		!strings.HasPrefix(secrets["gologdb-admin-password-hash"], "pbkdf2-sha256$600000$") || secrets["tailscale-auth-key"] != "tskey-auth-fake" {
+		t.Errorf("the hashes' forms or the auth key differ: %v", secrets)
 	}
 	if secrets["relay-password"] != certificates.SESSMTPPassword("secret-of-AKIAFAKEKEY000000001", "us-east-2") || values["relay-username"] != "AKIAFAKEKEY000000001" ||
 		values["relay-host"] != "email-smtp.us-east-2.amazonaws.com" || !slices.Equal(account.smtpKeyIDs, []string{"AKIAFAKEKEY000000001"}) {
 		t.Errorf("the relay login differs: username %q, host %q, keys %v", values["relay-username"], values["relay-host"], account.smtpKeyIDs)
-	}
-	caKey, err := x509.ParsePKCS8PrivateKey(decodePEM(t, secrets["tunnel-ca-key"]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	ca, err := x509.ParseCertificate(decodePEM(t, values["tunnel-ca-certificate"]))
-	if err != nil || !caKey.(*ecdsa.PrivateKey).PublicKey.Equal(ca.PublicKey) || ca.PermittedDNSDomains[0] != "vm.example.org" {
-		t.Errorf("the tunnel CA's key or name constraint differs: %v", err)
-	}
-	wireguardKey, _ := base64.StdEncoding.DecodeString(secrets["wireguard-key"])
-	wireguardPrivate, err := ecdh.X25519().NewPrivateKey(wireguardKey)
-	if err != nil || base64.StdEncoding.EncodeToString(wireguardPrivate.PublicKey().Bytes()) != values["wireguard-public-key"] {
-		t.Error("the WireGuard public key is not the pending key's")
 	}
 	dkimKey, err := x509.ParsePKCS8PrivateKey(decodePEM(t, secrets["dkim-key"]))
 	if err != nil {
@@ -77,20 +63,20 @@ func TestProvisionCreatesTheDeployment(t *testing.T) {
 	if values["dkim-public-key"] != base64.StdEncoding.EncodeToString(dkimPublic) {
 		t.Error("the DKIM public key is not the pending key's")
 	}
-	if want := []string{"acme-email", "desec-token-id", "dkim-public-key", "dkim-selector", "domain", "mail-alias-domains", "mail-user", "mta-sts-policy", "pending-secrets", "postgresql-experiments-password-hash", "relay-host", "relay-username", "tunnel-ca-certificate", "tunnel-name", "web-push-public-key", "website-alias-domains", "wireguard-public-key"}; !slices.Equal(slices.Sorted(maps.Keys(values)), want) {
+	if want := []string{"acme-email", "desec-token-id", "dkim-public-key", "dkim-selector", "domain", "gologdb-admin-networks", "mail-alias-domains", "mail-user", "mta-sts-max-age", "mta-sts-mode", "pending-secrets", "relay-host", "relay-username", "website-alias-domains"}; !slices.Equal(slices.Sorted(maps.Keys(values)), want) {
 		t.Errorf("provision wrote VM parameters %v, want %v", slices.Sorted(maps.Keys(values)), want)
 	}
 	for key, want := range map[string]string{
-		"acme-email": "acme@example.org", "domain": "example.org", "tunnel-name": "vm.example.org", "mail-user": "mailbox", "dkim-selector": "mail",
+		"acme-email": "acme@example.org", "domain": "example.org", "mail-user": "mailbox", "dkim-selector": "mail",
 		"website-alias-domains": "example.net, www.example.org", "mail-alias-domains": "example.net",
-		"mta-sts-policy": "version: STSv1\nmode: enforce\nmx: mail.example.org\nmax_age: 604800\n",
+		"mta-sts-mode": "enforce", "mta-sts-max-age": "604800", "gologdb-admin-networks": "100.64.0.0/10",
 	} {
 		if values[key] != want {
 			t.Errorf("%s is %q, want %q", key, values[key], want)
 		}
 	}
-	// remove-boot-secrets deletes the boot secrets once PostgreSQL answers.
-	if account.parameter("pending-secrets") != "" || account.parameter("postgresql-experiments-password-hash") != "" || !maps.Equal(account.storedSecrets, secrets) {
+	// provision deletes the boot secrets once the console shows that the first boot stored them.
+	if account.parameter("pending-secrets") != "" || !maps.Equal(account.storedSecrets, secrets) {
 		t.Error("the boot secrets remain, or the VM stored others")
 	}
 	writes := account.writes(0)
@@ -122,7 +108,7 @@ func TestProvisionCreatesTheDeployment(t *testing.T) {
 		}
 	}
 	for key, want := range map[string]string{
-		"Subnet": "subnet-a", "AddressAllocationId": "eipalloc-1", "WireguardPort": "41641", "BuildInstanceType": account.settings.BuildInstanceType,
+		"Subnet": "subnet-a", "AddressAllocationId": "eipalloc-1", "BuildInstanceType": account.settings.BuildInstanceType,
 		"RpmCacheKey": "alias/bootc-rpm-cache", "VmAmiName": account.settings.VMAMIName,
 	} {
 		if account.stack.parameters[key] != want {
@@ -136,7 +122,7 @@ func TestProvisionCreatesTheDeployment(t *testing.T) {
 
 	records := account.desec.Records
 	for key, want := range map[string][]string{
-		"mail.example.org A": {"192.0.2.7"}, "vm.example.org A": {"10.0.0.1"}, ".example.net MX": {"10 mail.example.org."},
+		"mail.example.org A": {"192.0.2.7"}, "vm.example.org A": nil, ".example.net MX": {"10 mail.example.org."},
 		".example.org TXT": {`"google-site-verification=x"`, `"v=spf1 include:amazonses.com -all"`}, "www.example.org MX": {"0 ."},
 		"mta-sts.example.net A": {"192.0.2.7"}, "mta-sts.example.net CAA": records["mta-sts.example.org CAA"], "_mta-sts.example.net TXT": records["_mta-sts.example.org TXT"],
 	} {
@@ -144,16 +130,17 @@ func TestProvisionCreatesTheDeployment(t *testing.T) {
 			t.Errorf("%s holds %v, want %v", key, records[key], want)
 		}
 	}
-	policyDigest := sha256.Sum256([]byte(values["mta-sts-policy"]))
-	if want := []string{`"v=STSv1; id=` + hex.EncodeToString(policyDigest[:])[:20] + `"`}; !slices.Equal(records["_mta-sts.example.org TXT"], want) || !slices.Equal(records["mta-sts.example.org CAA"], records[".example.org CAA"]) || len(records[".example.org CAA"]) != 1 {
+	// The text is solomail's policy (mtasts.go), whose id is the first 32 digits of its SHA-256.
+	policyDigest := sha256.Sum256([]byte("version: STSv1\r\nmode: enforce\r\nmx: mail.example.org\r\nmax_age: 604800\r\n"))
+	if want := []string{`"v=STSv1; id=` + hex.EncodeToString(policyDigest[:16]) + `"`}; !slices.Equal(records["_mta-sts.example.org TXT"], want) || !slices.Equal(records["mta-sts.example.org CAA"], records[".example.org CAA"]) || len(records[".example.org CAA"]) != 1 {
 		t.Errorf("_mta-sts.example.org holds %v, want %v, and mta-sts.example.org's CAA set is %v", records["_mta-sts.example.org TXT"], want, records["mta-sts.example.org CAA"])
 	}
 	if len(account.desec.TokensNamed("provision")) != 0 {
 		t.Error("the run's deSEC token remains")
 	}
-	stalwart := account.desec.TokensNamed("stalwart")
-	if len(stalwart) != 1 || stalwart[0].Secret != secrets["desec-token"] || stalwart[0].ID != values["desec-token-id"] || !slices.Equal(stalwart[0].AllowedSubnets, []string{"192.0.2.7/32"}) {
-		t.Errorf("the VM's deSEC token: %+v", stalwart)
+	solomail := account.desec.TokensNamed("solomail")
+	if len(solomail) != 1 || solomail[0].Secret != secrets["desec-token"] || solomail[0].ID != values["desec-token-id"] || !slices.Equal(solomail[0].AllowedSubnets, []string{"192.0.2.7/32"}) {
+		t.Errorf("the VM's deSEC token: %+v", solomail)
 	}
 }
 

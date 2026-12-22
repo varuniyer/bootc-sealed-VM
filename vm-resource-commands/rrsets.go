@@ -21,7 +21,6 @@ type plannedRRset struct {
 // deploymentNames holds the names and values that the records derive from.
 type deploymentNames struct {
 	domain              string
-	tunnelName          string
 	address             string
 	dkimSelector        string
 	dkimPublicKey       string
@@ -30,10 +29,10 @@ type deploymentNames struct {
 	mailAliasDomains    []string
 }
 
-// mtaSTSPolicy returns the policy that Caddy serves at mta-sts.<DOMAIN> and at mta-sts.<alias> for
-// each mail alias domain, whose MX names the same mail server.
+// mtaSTSPolicy returns the policy that solomail serves, which Caddy proxies at mta-sts.<DOMAIN> and
+// at mta-sts.<alias> for each mail alias domain. It must match solomail's text byte for byte.
 func mtaSTSPolicy(domain string, mode string, maxAge int) string {
-	return "version: STSv1\nmode: " + mode + "\nmx: " + mailNameOf(domain) + "\nmax_age: " + strconv.Itoa(maxAge) + "\n"
+	return "version: STSv1\r\nmode: " + mode + "\r\nmx: " + mailNameOf(domain) + "\r\nmax_age: " + strconv.Itoa(maxAge) + "\r\n"
 }
 
 func appendRRset(rrsets []plannedRRset, name string, qtype string, value string) []plannedRRset {
@@ -72,7 +71,7 @@ func rrsetsOf(names deploymentNames) []plannedRRset {
 	}
 	// The A records point every served name at the address before Caddy's first certificate
 	// requests. The CAA records admit Let's Encrypt alone, through the challenges that Caddy answers
-	// for its names and the DNS-01 challenges that Stalwart answers for mail.<DOMAIN> and the tunnel name.
+	// for its names and the DNS-01 challenges that solomail answers for mail.<DOMAIN>.
 	caddyNames := append([]string{names.domain, "mta-sts." + names.domain}, names.websiteAliasDomains...)
 	for i := 0; i < len(names.mailAliasDomains); i++ {
 		caddyNames = append(caddyNames, "mta-sts."+names.mailAliasDomains[i])
@@ -83,7 +82,6 @@ func rrsetsOf(names deploymentNames) []plannedRRset {
 	}
 	rrsets = appendRRset(rrsets, mailNameOf(names.domain), "A", names.address)
 	rrsets = appendRRset(rrsets, mailNameOf(names.domain), "CAA", `0 issue "letsencrypt.org; validationmethods=dns-01"`)
-	rrsets = appendRRset(rrsets, names.tunnelName, "CAA", `0 issue "letsencrypt.org; validationmethods=dns-01"`)
 	// A website alias domain that receives no mail refuses it with a null MX and sends none.
 	for i := 0; i < len(names.websiteAliasDomains); i++ {
 		receivesMail := false
@@ -97,8 +95,8 @@ func rrsetsOf(names deploymentNames) []plannedRRset {
 			rrsets = appendSPF(rrsets, names.websiteAliasDomains[i], "v=spf1 -all")
 		}
 	}
-	rrsets = appendRRset(rrsets, names.tunnelName, "A", "10.0.0.1")
-	policyID := hex.EncodeToString(machine.SHA256([]byte(names.mtaSTSPolicy)))[:20]
+	// solomail derives the id the same way, from the first 16 bytes of the policy's SHA-256.
+	policyID := hex.EncodeToString(machine.SHA256([]byte(names.mtaSTSPolicy))[:16])
 	for i := 0; i < len(mailDomains); i++ {
 		rrsets = appendRRset(rrsets, "_mta-sts."+mailDomains[i], "TXT", `"v=STSv1; id=`+policyID+`"`)
 	}

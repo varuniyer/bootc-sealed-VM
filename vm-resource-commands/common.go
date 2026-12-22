@@ -44,7 +44,7 @@ func putIfChanged(path string, existing, values []machine.KeyValue) (bool, strin
 	written := false
 	for _, value := range values {
 		if value.Value != valueOrEmpty(existing, value.Key) {
-			if failure := parameters.Put(path, value.Key, value.Value, false, false); failure != "" {
+			if failure := parameters.Put(path, value.Key, value.Value, false); failure != "" {
 				return written, failure
 			}
 			written = true
@@ -53,26 +53,20 @@ func putIfChanged(path string, existing, values []machine.KeyValue) (bool, strin
 	return written, ""
 }
 
-// tunnelNameOf returns the name under which WireGuard peers reach the VM, which the tunnel CA's name
-// constraint admits alone.
-func tunnelNameOf(domain string) string {
-	return "vm." + domain
-}
-
 // mailNameOf returns the name of the domain's mail server, which the MX records name.
 func mailNameOf(domain string) string {
 	return "mail." + domain
 }
 
-// tlsaNameOf returns the name of the TLSA record that pins the key of Stalwart's certificate for
+// tlsaNameOf returns the name of the TLSA record that pins the key of solomail's certificate for
 // SMTP on port 25.
 func tlsaNameOf(domain string) string {
 	return "_25._tcp." + mailNameOf(domain)
 }
 
 // aliasDomainValues returns the website-alias-domains and mail-alias-domains values. Parameter
-// Store rejects an empty value, so an empty mail list is stored as ",", which the VM's
-// stalwart-plan command splits at commas and spaces.
+// Store rejects an empty value, so an empty mail list is stored as ",", which
+// boot-configuration.sh reads as no alias domain.
 func aliasDomainValues(websiteAliasDomains []string, mailAliasDomains []string) (string, string) {
 	mail := strings.Join(mailAliasDomains, ", ")
 	if mail == "" {

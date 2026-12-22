@@ -3,10 +3,7 @@
 package resources
 
 import (
-	"commands"
-	"encoding/hex"
 	"strconv"
-	"strings"
 	"vm-resources/awsconfig"
 	"vm-resources/desec"
 	"vm-resources/machine"
@@ -43,35 +40,6 @@ func noArguments(method func(environment) string) func([]string) string {
 // commandTable lists the commands in the order of their names, which usageText prints and Run
 // dispatches by.
 var commandTable = []command{
-	{name: "add-device", usage: "[--operator] <name>", summary: "Add a device, whose WireGuard public key and preshared key are on stdin, to the VM's peers", run: func(arguments []string) string {
-		operator := false
-		rest := arguments
-		if len(rest) > 0 && (rest[0] == "--operator" || rest[0] == "-operator") {
-			operator = true
-			rest = rest[1:]
-		}
-		// The name becomes a key of pending-secrets, which the VM's boot stores as a file.
-		if len(rest) != 1 || !commands.IsSecretStoreKey(rest[0]) {
-			return "usage: add-device [--operator] <name>, where the name holds letters, digits, '.', '_', and '-'"
-		}
-		var keys []string
-		for index, name := range []string{"public key", "preshared key"} {
-			line, ok := machine.ReadStdinLine()
-			if !ok {
-				return "stdin cannot be read"
-			}
-			key := strings.Trim(line, " \t\n\v\f\r")
-			if !commands.IsWireguardKey(key) {
-				return "line " + strconv.Itoa(index+1) + " of stdin holds no WireGuard " + name + ", which is 32 bytes in base64"
-			}
-			keys = append(keys, key)
-		}
-		env, failure := loadEnvironment()
-		if failure != "" {
-			return failure
-		}
-		return env.addDevice(rest[0], keys[0], keys[1], operator)
-	}},
 	{name: "apply-settings", summary: "Make the running deployment match settings.json and infrastructure.yaml, and reboot the VM when it writes a parameter that differed", run: noArguments(environment.applySettings)},
 	{name: "change-mail-password", summary: "Send the VM a new mail password, and reboot it", run: noArguments(environment.changeMailPassword)},
 	{name: "change-relay-password", summary: "Give the VM a new SES login, and reboot it", run: noArguments(environment.changeRelayPassword)},
@@ -169,65 +137,6 @@ var commandTable = []command{
 	}},
 	{name: "deprovision", summary: "Remove everything provision made, the VM and its data included, once the operator confirms", run: noArguments(environment.deprovision)},
 	{name: "provision", summary: "Create the deployment and its VM while no VM exists", run: noArguments(environment.provision)},
-	{name: "publish-tlsa", summary: "Pin the key of Stalwart's certificate in the TLSA record of mail.<DOMAIN>", run: func(arguments []string) string {
-		// The command pins the key of the certificate that Stalwart serves on the VM's port 25 in a
-		// TLSA record of usage 3, selector 1, and matching type 1. It changes nothing when the check
-		// of the certificate fails, so a record that pins the current key stays.
-		if len(arguments) > 0 {
-			return noArgumentsFailure
-		}
-		env, failure := loadEnvironment()
-		if failure != "" {
-			return failure
-		}
-		path := env.settings.VMParameterPath
-		domain, foundDomain, failure := parameters.Fetch(path, parameters.Domain)
-		if failure != "" {
-			return failure
-		}
-		tunnelName, foundName, failure := parameters.Fetch(path, parameters.TunnelName)
-		if failure != "" {
-			return failure
-		}
-		if !foundDomain || !foundName {
-			return "Parameter Store holds no domain or tunnel-name. Run ./vm-resources provision first (see README)"
-		}
-		failure = checkTunnelName(tunnelName, env.settings.Domain)
-		if failure != "" {
-			return failure
-		}
-		rootsPEM, ok := machine.ReadFile("letsencrypt-roots.pem")
-		if !ok {
-			return "letsencrypt-roots.pem cannot be read"
-		}
-		if !machine.ParsesAsCertificates(rootsPEM) {
-			return "letsencrypt-roots.pem holds no certificate"
-		}
-		tokenManagementToken, failure := prompt.ReadSecret("deSEC token-management token")
-		if failure != "" {
-			return failure
-		}
-		// Only operator devices reach the VM's port 25 over WireGuard (see nftables.conf).
-		publicKey, failure := machine.SMTPServerKey(tunnelName, "25", mailNameOf(domain), rootsPEM)
-		if failure != "" {
-			return tunnelName + ":25 served no certificate that validates for " + mailNameOf(domain) +
-				", so the TLSA record is unchanged. This machine must be an operator device (see README): " + failure
-		}
-		return env.withRunToken("publish-tlsa", tokenManagementToken, func(runToken desec.RunToken) string {
-			name := tlsaNameOf(domain)
-			record := "3 1 1 " + hex.EncodeToString(machine.SHA256(publicKey))
-			_, written, failure := writeRRsets(runToken, []plannedRRset{{name: name, Type: "TLSA", records: []string{record}}})
-			if failure != "" {
-				return failure
-			}
-			if written {
-				machine.Log("publish-tlsa set " + name + " to " + record + ".")
-			} else {
-				machine.Log(name + " already holds " + record + ".")
-			}
-			return ""
-		})
-	}},
 	{name: "region", summary: "Print the AWS region that containers/policy.json names", run: func(arguments []string) string {
 		// region lets a shell that runs the AWS CLI take the region from containers/policy.json alone.
 		if len(arguments) > 0 {
@@ -240,44 +149,29 @@ var commandTable = []command{
 		machine.WriteStdout(region + "\n")
 		return ""
 	}},
-	{name: "remove-boot-secrets", summary: "Remove the boot secrets once a VM that provision creates after this command starts accepts connections", run: noArguments(func(env environment) string {
-		found, failure := env.findBootSecrets()
-		if failure != "" || !found {
-			return failure
-		}
-		_, vmFound, failure := findVM()
-		if failure != "" {
-			return failure
-		}
-		if vmFound {
-			return "the VM exists, and this run saw no boot of it begin, so it cannot tell whether a boot has stored the boot secrets. Run again the command that stopped: provision removes them after the VM's first boot, and add-device, change-mail-password, and change-relay-password reboot the VM and remove them after its next boot (see README)"
-		}
-		return env.removeBootSecretsOnceAccepting()
-	})},
-	{name: "remove-device", usage: "<name>", summary: "Remove a device from the VM's peers", run: func(arguments []string) string {
-		if len(arguments) != 1 {
-			return "usage: remove-device <name>"
-		}
-		env, failure := loadEnvironment()
-		if failure != "" {
-			return failure
-		}
+	{name: "remove-boot-secrets", summary: "Remove the boot secrets once the VM's console shows that a boot stored them", run: noArguments(func(env environment) string {
 		path := env.settings.VMParameterPath
-		devices, failure := fetchDevices(path)
+		pending, failure := parameters.FetchPendingSecrets(path)
+		if failure != "" || len(pending) == 0 {
+			return failure
+		}
+		vmInstanceID, failure := env.requireVM()
 		if failure != "" {
 			return failure
 		}
-		var kept []deviceEntry
-		for i := 0; i < len(devices); i++ {
-			if devices[i].Name != arguments[0] {
-				kept = append(kept, devices[i])
+		bootRequest, requested := valueOf(pending, parameters.BootRequestSecret)
+		stored := false
+		if requested {
+			stored, failure = bootRequestStored(vmInstanceID, bootRequest)
+			if failure != "" {
+				return failure
 			}
 		}
-		if len(kept) == len(devices) {
-			return ""
+		if !stored {
+			return "the VM's console output holds no line from a boot that stored the boot secrets. Run again the command that stopped: provision waits for the VM's first boot, and change-mail-password and change-relay-password reboot the VM and remove them after its next boot (see README)"
 		}
-		return putDevices(path, kept)
-	}},
+		return parameters.Delete(path, []string{parameters.PendingSecrets})
+	})},
 	{name: "request-ses-production-access", summary: "Ask AWS to lift the SES sandbox's limits once SES has verified the identity of <DOMAIN>", run: noArguments(func(env environment) string {
 		// AWS leaves a request unchanged while it reviews it, and it names a verified identity as the
 		// way to get a request approved faster, so the command asks once SES has verified the identity.

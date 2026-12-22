@@ -76,11 +76,6 @@ func (env environment) applySettings() string {
 		return "settings.json changes " + strings.Join(changedSettings, ", ") +
 			", which only a new VM takes. Restore the deployed value, or run ./vm-resources deprovision and then provision (see README)"
 	}
-	tunnelName := valueOrEmpty(existing, parameters.TunnelName)
-	failure = checkTunnelName(tunnelName, s.Domain)
-	if failure != "" {
-		return failure
-	}
 	accountID, failure := machine.AccountID()
 	if failure != "" {
 		return failure
@@ -143,11 +138,10 @@ func (env environment) applySettings() string {
 		return "Parameter Store holds no DKIM selector or public key. Run ./vm-resources provision first (see README)"
 	}
 	names := deploymentNames{
-		domain: s.Domain, tunnelName: tunnelName, address: address.PublicIP, dkimSelector: dkimSelector,
+		domain: s.Domain, address: address.PublicIP, dkimSelector: dkimSelector,
 		dkimPublicKey: dkimPublicKey, mtaSTSPolicy: policy, websiteAliasDomains: s.WebsiteAliasDomains, mailAliasDomains: s.MailAliasDomains,
 	}
 	stored := names
-	stored.mtaSTSPolicy = valueOrEmpty(existing, parameters.MTASTSPolicy)
 	stored.websiteAliasDomains = commands.SplitDomains(valueOrEmpty(existing, parameters.WebsiteAliasDomains))
 	stored.mailAliasDomains = commands.SplitDomains(valueOrEmpty(existing, parameters.MailAliasDomains))
 	tokenManagementToken, failure := prompt.ReadSecret("deSEC token-management token")
@@ -156,14 +150,15 @@ func (env environment) applySettings() string {
 	}
 	return env.withRunToken("apply-settings", tokenManagementToken, func(runToken desec.RunToken) string {
 		written, failure := putIfChanged(path, existing, []machine.KeyValue{
-			{Key: parameters.ACMEEmail, Value: s.ACMEEmail}, {Key: parameters.MTASTSPolicy, Value: policy},
+			{Key: parameters.ACMEEmail, Value: s.ACMEEmail}, {Key: parameters.GologdbAdminNetworks, Value: s.GologdbAdminNetworks},
+			{Key: parameters.MTASTSMode, Value: s.MTASTSMode}, {Key: parameters.MTASTSMaxAge, Value: strconv.Itoa(s.MTASTSMaxAge)},
 			{Key: parameters.WebsiteAliasDomains, Value: websiteAliasDomains}, {Key: parameters.MailAliasDomains, Value: mailAliasDomains},
 		})
 		if failure != "" {
 			return failure
 		}
 		if written {
-			failure = env.rebootVM(vmInstanceID)
+			failure = env.rebootVM(vmInstanceID, nil)
 			if failure != "" {
 				return failure
 			}
