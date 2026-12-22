@@ -111,12 +111,13 @@ COPY seal.sh /seal.sh
 # build-vm-resources.sh builds the vm-resources-binary stage as its own target and writes the
 # binary out of it. go.sum pins every module, and the checksum database checks each module the compile downloads.
 FROM registry.access.redhat.com/ubi10/go-toolset:latest AS vm-resources-compile
-# The tests read settings.json, infrastructure.yaml, and the WireGuard port from beside the module,
-# as in the checkout, and go.mod's replace finds commands/ beside it. The image's GOPATH lies in its
-# source directory, where ./... would read it.
+# The tests read settings.json, infrastructure.yaml, the WireGuard port, the registry policy, and the
+# Let's Encrypt roots from beside the module, as in the checkout, and go.mod's replace finds commands/
+# beside it. The image's GOPATH lies in its source directory, where ./... would read it.
 COPY --chown=1001:0 vm-resource-commands/ /opt/app-root/src/vm-resource-commands/
 COPY --chown=1001:0 commands/ /opt/app-root/src/commands/
-COPY --chown=1001:0 settings.json infrastructure.yaml /opt/app-root/src/
+COPY --chown=1001:0 settings.json infrastructure.yaml letsencrypt-roots.pem /opt/app-root/src/
+COPY --chown=1001:0 containers/policy.json /opt/app-root/src/containers/
 COPY --chown=1001:0 wireguard/wireguard-port.env /opt/app-root/src/wireguard/
 WORKDIR /opt/app-root/src/vm-resource-commands
 ENV GOPATH=/tmp/go
