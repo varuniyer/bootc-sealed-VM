@@ -9,6 +9,14 @@ Parameters:
     Type: String
   WebsiteRepository:
     Type: String
+  ConfinedRepository:
+    Type: String
+  DavidRepository:
+    Type: String
+  SolomailRepository:
+    Type: String
+  GologdbRepository:
+    Type: String
   SecurebootKey:
     Type: String
   PcrKey:
@@ -129,6 +137,10 @@ Resources:
                 Resource:
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${Repository}
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${WebsiteRepository}
+                  - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${ConfinedRepository}
+                  - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${DavidRepository}
+                  - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${SolomailRepository}
+                  - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${GologdbRepository}
               - Effect: Allow
                 Action: ecr:GetAuthorizationToken
                 Resource: '*'
@@ -312,6 +324,10 @@ Resources:
                 git config --global credential.helper '!aws codecommit credential-helper $@' && git config --global credential.UseHttpPath true &&
                 git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/bootc-sealed-vm &&
                 git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${WebsiteRepository} /root/website &&
+                git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${ConfinedRepository} /root/project-sources/confined &&
+                git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${DavidRepository} /root/project-sources/david &&
+                git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${SolomailRepository} /root/project-sources/solomail &&
+                git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${GologdbRepository} /root/project-sources/gologdb &&
                 cd /root/bootc-sealed-vm && RPM_BUCKET=${BuildRpmBucket} bash build-and-publish.sh
                 echo "The build exited with status $?."
             } > /root/build.log 2>&1
@@ -425,6 +441,10 @@ Resources:
         resources:
           - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${Repository}
           - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${WebsiteRepository}
+          - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${ConfinedRepository}
+          - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${DavidRepository}
+          - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${SolomailRepository}
+          - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${GologdbRepository}
         detail:
           event:
             - referenceCreated

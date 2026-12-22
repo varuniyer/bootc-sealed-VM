@@ -18,8 +18,8 @@ import (
 func (env environment) provision() string {
 	s := env.settings
 	path := s.VMParameterPath
-	// Each build clones main from this repository's and the website's CodeCommit repositories.
-	for _, repository := range []string{s.Repository, s.WebsiteRepository} {
+	// A build stops at its clone of a missing main, so provision checks each before it asks for a secret.
+	for _, repository := range s.CodeCommitRepositories() {
 		branchFailure := machine.GetBranch(repository, "main")
 		if branchFailure != "" {
 			return "the CodeCommit repository " + repository + " has no readable main branch. Run ./vm-resources create-codecommit-repositories and push main first (see README): " + branchFailure

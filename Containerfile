@@ -65,6 +65,24 @@ WORKDIR /commands
 RUN export PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 && ! gofmt -l . | grep . && go vet ./... && go test ./... && go build -trimpath -o /usr/local/bin/ ./script-utils ./wireguard-sync ./wireguard-peer-traffic
 
 
+# build-and-publish.sh copies the build instance's clones of the confined, david, solomail, and
+# gologdb CodeCommit repositories to project-sources/. This stage produces a test result alone, so the
+# modules that the tests download stay out of the compile. build-and-publish.sh builds it as a test.
+FROM localhost/fedora-builder AS projects-test
+COPY --from=go-release /go /go
+COPY project-sources/ /project-sources/
+COPY test-or-compile-projects.sh /
+RUN bash /test-or-compile-projects.sh test
+
+
+# This stage starts apart from projects-test, so it compiles the sources as the build context holds them.
+FROM localhost/fedora-builder AS projects-compile
+COPY --from=go-release /go /go
+COPY project-sources/ /project-sources/
+COPY test-or-compile-projects.sh /
+RUN bash /test-or-compile-projects.sh compile
+
+
 # spam-filter-build.sh generates the spam filter's rule set from its latest release tag, which it
 # accepts only under the signature of Stalwart Labs' key on the tag's commit.
 FROM localhost/fedora-builder AS spam-filter
@@ -147,6 +165,7 @@ RUN script-utils module-blocklist /usr/lib/modules/* /modules-load.d > /unused-m
 FROM localhost/fedora-base AS rootfs
 
 COPY --chown=0:0 --from=caddy-compile /build/caddy /usr/libexec/
+COPY --chown=0:0 --from=projects-compile /build/ /usr/libexec/
 COPY --chown=0:0 --from=commands-compile /usr/local/bin/script-utils /usr/local/bin/wireguard-sync /usr/local/bin/wireguard-peer-traffic /opt/scripts/
 COPY --chown=0:0 site/ /usr/share/site/
 COPY --chown=0:0 sealed/systemd-boot/signed/ /usr/lib/systemd/boot/efi/

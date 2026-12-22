@@ -24,6 +24,10 @@ type Settings struct {
 	MTASTSMode          string
 	MTASTSMaxAge        int
 	WebsiteRepository   string
+	ConfinedRepository  string
+	DavidRepository     string
+	SolomailRepository  string
+	GologdbRepository   string
 	VMAMIName           string
 	Repository          string
 	SecurebootKey       string
@@ -34,6 +38,11 @@ type Settings struct {
 	BuildLog            string
 	BuildParameterPath  string
 	VMParameterPath     string
+}
+
+// CodeCommitRepositories returns the names of the CodeCommit repositories whose main each build clones.
+func (s Settings) CodeCommitRepositories() []string {
+	return []string{s.Repository, s.WebsiteRepository, s.ConfinedRepository, s.DavidRepository, s.SolomailRepository, s.GologdbRepository}
 }
 
 // jsonType names the type of the JSON value that starts with c.
@@ -188,6 +197,14 @@ func Load(path string) (Settings, string) {
 			settings.MTASTSMaxAge, failure = readInteger(content, at, key, settings.MTASTSMaxAge)
 		case "WEBSITE_REPOSITORY":
 			settings.WebsiteRepository, failure = readText(content, at, key, settings.WebsiteRepository)
+		case "CONFINED_REPOSITORY":
+			settings.ConfinedRepository, failure = readText(content, at, key, settings.ConfinedRepository)
+		case "DAVID_REPOSITORY":
+			settings.DavidRepository, failure = readText(content, at, key, settings.DavidRepository)
+		case "SOLOMAIL_REPOSITORY":
+			settings.SolomailRepository, failure = readText(content, at, key, settings.SolomailRepository)
+		case "GOLOGDB_REPOSITORY":
+			settings.GologdbRepository, failure = readText(content, at, key, settings.GologdbRepository)
 		case "VM_AMI_NAME":
 			settings.VMAMIName, failure = readText(content, at, key, settings.VMAMIName)
 		case "REPOSITORY":
@@ -229,6 +246,10 @@ func Load(path string) (Settings, string) {
 		textFailure("MTA_STS_MODE", settings.MTASTSMode),
 		countFailure("MTA_STS_MAX_AGE", settings.MTASTSMaxAge),
 		textFailure("WEBSITE_REPOSITORY", settings.WebsiteRepository),
+		textFailure("CONFINED_REPOSITORY", settings.ConfinedRepository),
+		textFailure("DAVID_REPOSITORY", settings.DavidRepository),
+		textFailure("SOLOMAIL_REPOSITORY", settings.SolomailRepository),
+		textFailure("GOLOGDB_REPOSITORY", settings.GologdbRepository),
 		textFailure("VM_AMI_NAME", settings.VMAMIName),
 		textFailure("REPOSITORY", settings.Repository),
 		textFailure("SECUREBOOT_KEY", settings.SecurebootKey),

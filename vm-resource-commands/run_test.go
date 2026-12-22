@@ -47,16 +47,19 @@ func useRunAccount(t *testing.T, account *fakeAccount) {
 	account.environment()
 }
 
-func TestRunCreatesBothCodeCommitRepositoriesOnce(t *testing.T) {
+func TestRunCreatesEachCodeCommitRepositoryOnce(t *testing.T) {
 	account := newFakeAccount(t)
 	useRunAccount(t, account)
 	if status := Run([]string{"create-codecommit-repositories"}); status != 0 {
 		t.Fatalf("create-codecommit-repositories returned %d", status)
 	}
-	if repositories := slices.Sorted(maps.Keys(account.repositories)); !slices.Equal(repositories, []string{account.settings.Repository, account.settings.WebsiteRepository}) {
+	s := account.settings
+	want := []string{s.Repository, s.WebsiteRepository, s.ConfinedRepository, s.DavidRepository, s.SolomailRepository, s.GologdbRepository}
+	slices.Sort(want)
+	if repositories := slices.Sorted(maps.Keys(account.repositories)); !slices.Equal(repositories, want) {
 		t.Errorf("create-codecommit-repositories created %v", repositories)
 	}
-	if writes := account.writes(0); !slices.Equal(writes, []string{"CodeCommit.CreateRepository", "CodeCommit.CreateRepository"}) {
+	if writes := account.writes(0); !slices.Equal(writes, slices.Repeat([]string{"CodeCommit.CreateRepository"}, len(want))) {
 		t.Errorf("the command wrote %v", writes)
 	}
 	calls := len(account.aws.Calls)

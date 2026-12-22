@@ -36,6 +36,7 @@ Then edit these settings in `settings.json`, and the registry's region in `conta
 - `MAIL_ALIAS_DOMAINS` lists the domains, possibly none, whose mail Stalwart delivers to the same mailbox as `<DOMAIN>`'s.
 - `MTA_STS_MODE` sets the MTA-STS policy's mode, which is `enforce`, `testing`, or `none`, and `MTA_STS_MAX_AGE` sets the seconds a sender keeps the policy.
 - `WEBSITE_REPOSITORY` is the name of the website's CodeCommit repository (see [Site](architecture.md)).
+- `CONFINED_REPOSITORY`, `DAVID_REPOSITORY`, `SOLOMAIL_REPOSITORY`, and `GOLOGDB_REPOSITORY` are the names of the CodeCommit repositories of the `confined`, `david`, `solomail`, and `gologdb` projects (see [Project Sources](architecture.md)).
 - In `containers/policy.json`, the `*.dkr.ecr.<REGION>.amazonaws.com` key names the region of the registry whose images the VM accepts. The `vm-resources` commands read the region from it.
 
 Write `DOMAIN` and each alias domain as two or more labels of ASCII letters, digits, and inner hyphens, separated by dots. Write internationalized labels in their `xn--` form. Write `ACME_EMAIL` as an address at such a name whose local part holds only ASCII letters, digits, and the characters `._+-`. The VM's boot stops on any other form (see [Parameter Checks](hardening.md#secrets)).
@@ -54,7 +55,7 @@ export AWS_DEFAULT_REGION
 
 The commands hold each secret and password hash in their own memory and send it only inside a request, in its body or its Authorization header, so it stays out of argv, the environment, shell history, and local disk.
 
-Commit the edited settings, then create this repository's and the website's CodeCommit repositories and push `main` to each before you provision. `./vm-resources create-codecommit-repositories` creates the ones that are missing, outside the stack, so deleting the stack leaves them. A push before the stack exists starts no build.
+Commit the edited settings, then create this repository's, the website's, and the four projects' CodeCommit repositories and push `main` to each before you provision. `./vm-resources create-codecommit-repositories` creates the ones that are missing, outside the stack, so deleting the stack leaves them. A push before the stack exists starts no build.
 ```bash
 ./vm-resources create-codecommit-repositories
 git config credential.https://git-codecommit.<REGION>.amazonaws.com.helper '!aws codecommit credential-helper $@'
@@ -64,6 +65,14 @@ git push codecommit main
 ```
 
 In the website's checkout, run the `git` commands with `<WEBSITE_REPOSITORY>` in place of `bootc-sealed-vm`. Each push runs the credential helper through the machine's own AWS CLI.
+
+In each project's checkout, give `origin` a second push URL, so one `git push` updates GitHub and the project's CodeCommit repository. The first command keeps the GitHub URL as a push URL, because a configured push URL replaces the fetch URL for pushes. The two `git config credential` commands above apply in each checkout too.
+```bash
+origin_url=$(git remote get-url origin)
+git remote set-url --add --push origin "$origin_url"
+git remote set-url --add --push origin https://git-codecommit.<REGION>.amazonaws.com/v1/repos/<PROJECT_REPOSITORY>
+git push origin main
+```
 
 ## 2. Provision the VM
 ```bash
@@ -75,11 +84,11 @@ Each such secret enters `pending-secrets` before the parameter that records its 
 
 `provision` also deploys `infrastructure.yaml` as the `bootc` CloudFormation stack, which holds the deployment's other resources: this repository's ECR repository, the build's launch template, state machine, and daily and push rules, two buckets, the IAM roles, the `bootc-build` and `bootc-vm` security groups, a precision time placement group (see [Clock](hardening.md#host)), and a network interface. The `bootc-build-logs-<ACCOUNT_ID>` bucket holds the build log, and the `bootc-build-rpms-<ACCOUNT_ID>` bucket holds the rebuilt packages. The `bootc-build` security group admits nothing inbound to the build instances and only TCP 80 and 443 outbound. The `bootc-vm` security group admits TCP 80, 443, and 25, and UDP on the port in `wireguard/wireguard-port.env` for WireGuard. Each VM attaches the network interface, which holds the `bootc-ip` address that `./vm-resources reserve-address` allocated.
 
-Each role grants only what its holder does. The build instances' role clones both CodeCommit repositories, reads the build's parameters and the public halves of the PCR, image, and RPM cache keys, signs with the four keys, reads and adds entries in the RPM bucket, pulls the previous image, pushes the new one, removes earlier images' signatures, replaces the VM AMI, terminates older build instances, and uploads the build log. It snapshots only a build instance's volume, and it registers, deregisters, and deletes only an AMI and a snapshot that carry the VM AMI's name as their `Name` tag. The state machine's role launches a build instance only from the `bootc-build` launch template and only from an AMI of Fedora's account. The VM's instance role reads its own parameters and pulls its image.
+Each role grants only what its holder does. The build instances' role clones this repository's, the website's, and the four projects' CodeCommit repositories, reads the build's parameters and the public halves of the PCR, image, and RPM cache keys, signs with the four keys, reads and adds entries in the RPM bucket, pulls the previous image, pushes the new one, removes earlier images' signatures, replaces the VM AMI, terminates older build instances, and uploads the build log. It snapshots only a build instance's volume, and it registers, deregisters, and deletes only an AMI and a snapshot that carry the VM AMI's name as their `Name` tag. The state machine's role launches a build instance only from the `bootc-build` launch template and only from an AMI of Fedora's account. The VM's instance role reads its own parameters and pulls its image.
 
 KMS creates each of the four keys whose alias is missing: `alias/bootc-secureboot`, `alias/bootc-pcr`, `alias/bootc-image`, and `alias/bootc-rpm-cache`. The command takes a key that already carries an alias only when KMS made its key material, it is a single-Region key, and its type and usage are the ones the command would create, and it stops otherwise. When the `secureboot-certificate` parameter is missing, the command creates the Secure Boot certificate around the Secure Boot key's public half and signs it with a key it discards, because the firmware matches the certificate itself. Later runs reuse every key.
 
-`provision` stops before it asks for a secret when this repository's or the website's CodeCommit repository has no `main` branch (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)), or when the `bootc-ip` address is missing. While no VM AMI exists and no build is running, or when it made a new Secure Boot certificate, it starts a build. It waits for the VM AMI before creating the VM and stops if a build it saw ends without one. Before the build instance appears, the command uses `states:DescribeExecution` on the execution it started. If the execution fails, the command reports its ARN and status.
+`provision` stops before it asks for a secret when one of this repository's, the website's, and the four projects' CodeCommit repositories has no `main` branch (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)), or when the `bootc-ip` address is missing. While no VM AMI exists and no build is running, or when it made a new Secure Boot certificate, it starts a build. It waits for the VM AMI before creating the VM and stops if a build it saw ends without one. Before the build instance appears, the command uses `states:DescribeExecution` on the execution it started. If the execution fails, the command reports its ARN and status.
 
 Every run sets these records through deSEC's API before it creates the VM, and writes only the ones whose values differ. Each write replaces the whole record list of its name and type, so no stale value stays beside a new one. An SPF write replaces only the `v=spf1` value of its TXT set, which keeps its other values, such as site verifications.
 - The A records of `<DOMAIN>`, `mail.<DOMAIN>`, `mta-sts.<DOMAIN>`, every `WEBSITE_ALIAS_DOMAINS` domain, and `mta-sts.` under every `MAIL_ALIAS_DOMAINS` domain hold the `bootc-ip` address.

@@ -47,6 +47,10 @@ fetch_attested() {
 # The instance cloned the website's main to /root/website (see infrastructure.yaml), and its
 # Containerfile pins each base image by digest. The rootfs stage copies the built tree from site/.
 podman build --layers=false -o site /root/website
+
+# The instance cloned each project's main to /root/project-sources (see infrastructure.yaml), and the
+# projects-test and projects-compile stages take the source from project-sources/.
+cp -r /root/project-sources .
 # Stalwart's release workflows build and attest the server and CLI tarballs from each release tag,
 # and the stalwart stage unpacks them only after these checks.
 stalwart_tag=$(fetch_latest_release_tag stalwartlabs/stalwart)
@@ -161,6 +165,7 @@ if [ -n "$previous_image_digest" ]; then
     podman rmi "${IMAGE%:*}@$previous_image_digest" >/dev/null
 fi
 "${podman_build[@]}" --target stalwart-check .
+"${podman_build[@]}" --target projects-test .
 "${podman_build[@]}" --target sealing-tools -t localhost/sealing-tools .
 "${seal[@]}" localhost/sealing-tools bash /seal.sh systemd-boot-attributes
 sign_attributes systemd-boot

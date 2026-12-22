@@ -13,8 +13,8 @@ import (
 )
 
 // deprovision removes the deployment once the operator confirms the loss. It keeps the bootc-ip
-// address, this repository's and the website's CodeCommit repositories, wireguard-devices, the MX records,
-// and mail.<DOMAIN>'s A record. With nothing else of provision's left, it changes nothing.
+// address, the CodeCommit repositories that builds clone, wireguard-devices, the MX records, and
+// mail.<DOMAIN>'s A record. With nothing else of provision's left, it changes nothing.
 func (env environment) deprovision() string {
 	s := env.settings
 	vmPath := s.VMParameterPath

@@ -21,7 +21,7 @@ You need an AWS account and a domain on deSEC, and Amazon SES must send for the 
    (umask 077; wg genkey > ~/vm-wireguard.key; wg genpsk > ~/vm-wireguard.psk)
    { wg pubkey < ~/vm-wireguard.key; cat ~/vm-wireguard.psk; } | ./vm-resources add-device --operator <NAME>
    ```
-4. Create the two CodeCommit repositories and push `main` to each. The commands below push this repository, and [Deployment & Configuration](docs/deployment.md#1-prepare-the-machine-accounts-and-settings) covers the website's:
+4. Create this repository's, the website's, and the four projects' CodeCommit repositories and push `main` to each. The commands below push this repository, and [Deployment & Configuration](docs/deployment.md#1-prepare-the-machine-accounts-and-settings) covers the website's and the four projects':
    ```bash
    ./vm-resources create-codecommit-repositories
    git config credential.https://git-codecommit.<REGION>.amazonaws.com.helper '!aws codecommit credential-helper $@'
