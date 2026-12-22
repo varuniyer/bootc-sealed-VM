@@ -19,7 +19,7 @@ var mailAnswer func(host string, user string, password string) bool
 // Tailscale gives each node an address from these ranges.
 var tailnetRanges = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
 
-// MailAccepts reports whether the IMAP server at the node host of this machine's tailnet accepts
+// MailAccepts reports whether the IMAP server named host in this machine's tailnet accepts
 // user's login with password. It sends the password only to a ts.net name at a Tailscale address.
 func MailAccepts(host string, user string, password string) (bool, string) {
 	if mailAnswer != nil {
@@ -27,7 +27,7 @@ func MailAccepts(host string, user string, password string) (bool, string) {
 	}
 	ctx, cancel := context.WithTimeout(signalContext, 30*time.Second)
 	defer cancel()
-	unresolved := "the VM's name " + host + " resolves to no tailnet node, so this machine must run Tailscale with MagicDNS in the VM's tailnet"
+	unresolved := "the name " + host + " resolves to no tailnet address, so this machine must run Tailscale with MagicDNS in the VM's tailnet"
 	name, err := net.DefaultResolver.LookupCNAME(ctx, host)
 	if err != nil {
 		return false, unresolved + ": " + err.Error()

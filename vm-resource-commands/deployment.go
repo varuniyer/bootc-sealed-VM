@@ -12,7 +12,7 @@ import (
 )
 
 const (
-	// vmName names the VM in EC2, and in the tailnet as tailscale-up.sh joins it.
+	// vmName names the VM in EC2.
 	vmName       = "bootc-vm"
 	dkimSelector = "mail"
 	// addressName tags the VM's Elastic IP address, which provision and apply-settings find by it.

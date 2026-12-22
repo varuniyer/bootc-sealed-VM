@@ -150,7 +150,7 @@ func (env environment) applySettings() string {
 	}
 	return env.withRunToken("apply-settings", tokenManagementToken, func(runToken desec.RunToken) string {
 		written, failure := putIfChanged(path, existing, []machine.KeyValue{
-			{Key: parameters.ACMEEmail, Value: s.ACMEEmail}, {Key: parameters.GologdbAdminNetworks, Value: s.GologdbAdminNetworks},
+			{Key: parameters.ACMEEmail, Value: s.ACMEEmail},
 			{Key: parameters.MTASTSMode, Value: s.MTASTSMode}, {Key: parameters.MTASTSMaxAge, Value: strconv.Itoa(s.MTASTSMaxAge)},
 			{Key: parameters.WebsiteAliasDomains, Value: websiteAliasDomains}, {Key: parameters.MailAliasDomains, Value: mailAliasDomains},
 		})

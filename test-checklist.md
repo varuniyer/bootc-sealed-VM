@@ -39,14 +39,14 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - enable-phc.sh and the step that links /dev/ptp_ena give chronyd a clock. The first boot must show `chronyc sources` naming the PHC, or chronyd's log line that selects it.
 - dhcp-client configures the ENA interface and /etc/resolv.conf under the transient /etc. The first boot must pass the network service within 90 seconds.
 - `tailscale up` joins the tailnet with the one-time key under `--netfilter-mode=off`. A second boot, with the used key still in the secret store, must join again.
-- `tailscale cert` and the three `tailscale serve` commands work on the VM, with HTTPS certificates enabled in the tailnet. A client in the tailnet must reach gologdb on 7001, david on 8443, submission on 465, and IMAP on 993 under the MagicDNS name.
-- A tailnet client that resolves the MagicDNS name to both address families reaches gologdb on 7001, although nftables.conf drops IPv6.
+- The tailnet approves the tagged VM as the host of `svc:david`, `svc:solomail`, and `svc:gologdb`, the four `tailscale serve --service` commands work, and `tailscale cert` issues a certificate for gologdb's Service name, which rests on the node's `CertDomains` holding it. A client in the tailnet must reach gologdb on 7001, david on 443, submission on 465, and IMAP on 993 under each Service's MagicDNS name.
+- A tailnet client that resolves a Service's name to both address families reaches its port, although nftables.conf drops IPv6, and reaches it with nftables.conf admitting nothing from tailscale0.
 - nftables.conf redirects port 25 to solomail, keeps Caddy's user from every loopback listener but 8480 and from the tailnet, and keeps IMDS from every user but root. A connection attempt from each side must show it.
 - bootc-update.sh stages, finalizes, and reboots into an update. The second build's image must boot, and the console must show the fetch.
 - A reboot that EC2 requests reaches confined. confined handles no ACPI power event, so `aws ec2 reboot-instances` on a running VM must show how long EC2 waits before it resets the VM, and /var must mount cleanly afterwards. The vm-resources commands reboot the VM this way.
 - /dev/shm and /run refuse to execute a file that a service writes. The first boot must show both mounts' options.
 - solomail takes its certificate through deSEC with the VM's token and publishes its TLSA record. The first boot must show both.
-- vm-resources change-mail-password's IMAP login at the VM's MagicDNS name accepts the password. A run after the first boot must change nothing.
+- vm-resources change-mail-password's IMAP login at solomail's Service name accepts the password. A run after the first boot must change nothing.
 
 ## Checks against a specification or an outside service
 

@@ -25,7 +25,6 @@ const (
 	DKIMPublicKey             = "dkim-public-key"
 	DKIMSelector              = "dkim-selector"
 	Domain                    = "domain"
-	GologdbAdminNetworks      = "gologdb-admin-networks"
 	MailAliasDomains          = "mail-alias-domains"
 	MailUser                  = "mail-user"
 	MTASTSMode                = "mta-sts-mode"

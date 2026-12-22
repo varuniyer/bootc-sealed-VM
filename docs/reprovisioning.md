@@ -8,4 +8,4 @@ It names the loss and proceeds only after you type `bootc-sealed-vm`. A rerun fi
 1. Run `./vm-resources deprovision`.
 2. Delete the `bootc-vm` machine in the Tailscale admin console, so the new VM takes its name, and generate a new one-time auth key.
 3. Run `./vm-resources provision`.
-4. Finish the new machine's Tailscale setup (see [Verify the First Boot](deployment.md#3-verify-the-first-boot)) and connect as [Access](access.md) describes.
+4. Connect as [Access](access.md) describes.

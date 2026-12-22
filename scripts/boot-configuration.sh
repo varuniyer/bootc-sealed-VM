@@ -62,14 +62,6 @@ printf '%s\n' -hostname "mail.$domain" -recipients "$recipients" -user "$mail_us
 mta_sts_mode=$(fetch_word mta-sts-mode)
 mta_sts_max_age=$(fetch_word mta-sts-max-age)
 printf '%s\n' -mta-sts-mode "$mta_sts_mode" -mta-sts-max-age "$mta_sts_max_age" >> "$RUNTIME_DIRECTORY/solomail-arguments"
-# gologdb admits its administrative login from loopback, or from the networks of this parameter in
-# its place.
-: > "$RUNTIME_DIRECTORY/gologdb-arguments"
-if grep -qx gologdb-admin-networks <<< "$keys"; then
-    admin_networks=$(fetch_word gologdb-admin-networks)
-    printf '%s\n' -admin-networks "$admin_networks" > "$RUNTIME_DIRECTORY/gologdb-arguments"
-fi
-
 mkdir -p /run/david /run/solomail /run/gologdb
 # The user IDs are those of the services in /etc/confined.json.
 give_secret david-password-hash 2003 /run/david/password-hash

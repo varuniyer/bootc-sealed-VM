@@ -4,7 +4,6 @@ package settings
 
 import (
 	"commands"
-	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,33 +12,32 @@ import (
 
 // Settings takes settings.json's keys, which are also the shell variables build-and-publish.sh sets.
 type Settings struct {
-	VMInstanceType       string
-	VMBootVolumeSize     int
-	BuildInstanceType    string
-	BuildFedoraRelease   int
-	Domain               string
-	ACMEEmail            string
-	WebsiteAliasDomains  []string
-	MailUser             string
-	MailAliasDomains     []string
-	MTASTSMode           string
-	MTASTSMaxAge         int
-	GologdbAdminNetworks string
-	WebsiteRepository    string
-	ConfinedRepository   string
-	DavidRepository      string
-	SolomailRepository   string
-	GologdbRepository    string
-	VMAMIName            string
-	Repository           string
-	SecurebootKey        string
-	PCRKey               string
-	ImageKey             string
-	RPMCacheKey          string
-	BuildInstanceName    string
-	BuildLog             string
-	BuildParameterPath   string
-	VMParameterPath      string
+	VMInstanceType      string
+	VMBootVolumeSize    int
+	BuildInstanceType   string
+	BuildFedoraRelease  int
+	Domain              string
+	ACMEEmail           string
+	WebsiteAliasDomains []string
+	MailUser            string
+	MailAliasDomains    []string
+	MTASTSMode          string
+	MTASTSMaxAge        int
+	WebsiteRepository   string
+	ConfinedRepository  string
+	DavidRepository     string
+	SolomailRepository  string
+	GologdbRepository   string
+	VMAMIName           string
+	Repository          string
+	SecurebootKey       string
+	PCRKey              string
+	ImageKey            string
+	RPMCacheKey         string
+	BuildInstanceName   string
+	BuildLog            string
+	BuildParameterPath  string
+	VMParameterPath     string
 }
 
 // CodeCommitRepositories returns the names of the CodeCommit repositories whose main each build clones.
@@ -197,8 +195,6 @@ func Load(path string) (Settings, string) {
 			settings.MTASTSMode, failure = readText(content, at, key, settings.MTASTSMode)
 		case "MTA_STS_MAX_AGE":
 			settings.MTASTSMaxAge, failure = readInteger(content, at, key, settings.MTASTSMaxAge)
-		case "GOLOGDB_ADMIN_NETWORKS":
-			settings.GologdbAdminNetworks, failure = readText(content, at, key, settings.GologdbAdminNetworks)
 		case "WEBSITE_REPOSITORY":
 			settings.WebsiteRepository, failure = readText(content, at, key, settings.WebsiteRepository)
 		case "CONFINED_REPOSITORY":
@@ -249,7 +245,6 @@ func Load(path string) (Settings, string) {
 		listFailure("MAIL_ALIAS_DOMAINS", settings.MailAliasDomains, hasMailAliasDomains),
 		textFailure("MTA_STS_MODE", settings.MTASTSMode),
 		countFailure("MTA_STS_MAX_AGE", settings.MTASTSMaxAge),
-		textFailure("GOLOGDB_ADMIN_NETWORKS", settings.GologdbAdminNetworks),
 		textFailure("WEBSITE_REPOSITORY", settings.WebsiteRepository),
 		textFailure("CONFINED_REPOSITORY", settings.ConfinedRepository),
 		textFailure("DAVID_REPOSITORY", settings.DavidRepository),
@@ -285,11 +280,6 @@ func Load(path string) (Settings, string) {
 	}
 	if settings.MTASTSMaxAge > 31557600 {
 		return Settings{}, path + ": MTA_STS_MAX_AGE is over the 31557600 seconds that RFC 8461 allows"
-	}
-	for _, network := range strings.Split(settings.GologdbAdminNetworks, ",") {
-		if _, err := netip.ParsePrefix(network); err != nil {
-			return Settings{}, path + ": GOLOGDB_ADMIN_NETWORKS takes address prefixes that commas separate, and it holds " + strconv.Quote(network)
-		}
 	}
 	return settings, ""
 }

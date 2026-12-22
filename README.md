@@ -33,7 +33,7 @@ You need an AWS account, a domain on deSEC, and a Tailscale tailnet with MagicDN
    ```bash
    ./vm-resources provision
    ```
-6. Finish the VM's Tailscale setup (see [Verify the First Boot](docs/deployment.md#3-verify-the-first-boot)), and connect as [Access](docs/access.md) describes.
+6. Connect as [Access](docs/access.md) describes.
 
 ## Documentation
 

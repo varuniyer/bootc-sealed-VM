@@ -28,7 +28,7 @@ func (env environment) changeMailPassword() string {
 		_, found := valueOf(pending, key)
 		return found
 	}) {
-		accepted, failure := machine.MailAccepts(vmName, s.MailUser, password)
+		accepted, failure := machine.MailAccepts("solomail", s.MailUser, password)
 		if failure != "" || accepted {
 			return failure
 		}

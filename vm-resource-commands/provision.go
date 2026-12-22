@@ -281,7 +281,6 @@ func (env environment) provision() string {
 		policy := mtaSTSPolicy(s.Domain, s.MTASTSMode, s.MTASTSMaxAge)
 		values = append(values, machine.KeyValue{Key: parameters.MTASTSMode, Value: s.MTASTSMode},
 			machine.KeyValue{Key: parameters.MTASTSMaxAge, Value: strconv.Itoa(s.MTASTSMaxAge)},
-			machine.KeyValue{Key: parameters.GologdbAdminNetworks, Value: s.GologdbAdminNetworks},
 			machine.KeyValue{Key: parameters.DKIMSelector, Value: dkimSelector})
 		// A new VM's solomail makes a new certificate key, and it waits out a TLSA record of another
 		// key, so the run deletes the old record.

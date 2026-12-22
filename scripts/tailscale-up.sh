@@ -14,14 +14,15 @@ join_tailnet() {
     tailscale up "${options[@]}"
 }
 until join_tailnet; do sleep 5; done
-# david and solomail take plain connections on loopback, and tailscaled ends TLS for them under the
-# VM's MagicDNS name.
-tailscale serve --bg --https=8443 http://127.0.0.1:5232
-tailscale serve --bg --tls-terminated-tcp=465 tcp://127.0.0.1:4650
-tailscale serve --bg --tls-terminated-tcp=993 tcp://127.0.0.1:9930
-# gologdb's clients reach it under the same name, whose certificate comes from Let's Encrypt through
-# Tailscale. gologdb reads both files at its start and restarts until they exist.
+# Each server answers under the MagicDNS name of its own Tailscale Service, where tailscaled ends
+# TLS for david and solomail, which take plain connections on loopback.
+tailscale serve --service=svc:david --https=443 http://127.0.0.1:5232
+tailscale serve --service=svc:solomail --tls-terminated-tcp=465 tcp://127.0.0.1:4650
+tailscale serve --service=svc:solomail --tls-terminated-tcp=993 tcp://127.0.0.1:9930
+tailscale serve --service=svc:gologdb --tcp=7001 tcp://127.0.0.1:7001
+# gologdb ends its own TLS under a certificate that the node gets once the tailnet approves it as the
+# Service's host. gologdb reads both files at its start and restarts until they exist.
 status=$(tailscale status --json --peers=false)
-name=$(grep -oP '"DNSName": *"\K[^"]+(?=\.")' <<< "$status")
-until tailscale cert --cert-file=/run/gologdb/certificate.pem --key-file=/run/gologdb/key.pem "$name"; do sleep 300; done
+suffix=$(grep -m1 -oP '"MagicDNSSuffix": *"\K[^"]+' <<< "$status")
+until tailscale cert --cert-file=/run/gologdb/certificate.pem --key-file=/run/gologdb/key.pem "gologdb.$suffix"; do sleep 60; done
 chown 2004:2004 /run/gologdb/key.pem

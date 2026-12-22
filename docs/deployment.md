@@ -1,6 +1,6 @@
 # Deployment & Configuration
 
-Under `/bootc-vm/` in Parameter Store, `./vm-resources provision` records the primary domain, website and mail alias domains, ACME email address, MTA-STS mode and maximum age, gologdb's administrative networks, mail user, DKIM selector and public key, relay username and host, and deSEC token ID. It sends the secrets in the encrypted `pending-secrets` parameter: the hashes of the mail and gologdb administrative passwords, the DKIM private key, the relay password, the VM's deSEC token, the Tailscale auth key, and a boot request token. The command removes `pending-secrets` once the VM has stored it (see [Verify the First Boot](#3-verify-the-first-boot) and [Secret Handling](hardening.md#secrets)).
+Under `/bootc-vm/` in Parameter Store, `./vm-resources provision` records the primary domain, website and mail alias domains, ACME email address, MTA-STS mode and maximum age, mail user, DKIM selector and public key, relay username and host, and deSEC token ID. It sends the secrets in the encrypted `pending-secrets` parameter: the hashes of the mail and gologdb administrative passwords, the DKIM private key, the relay password, the VM's deSEC token, the Tailscale auth key, and a boot request token. The command removes `pending-secrets` once the VM has stored it (see [Verify the First Boot](#3-verify-the-first-boot) and [Secret Handling](hardening.md#secrets)).
 
 ## 1. Prepare the Machine, Accounts, and Settings
 
@@ -8,7 +8,13 @@ Install Podman, git, the AWS CLI, and Tailscale, and sign the AWS CLI in as an i
 
 `./vm-resources provision` places the VM in the account's default VPC.
 
-In your Tailscale tailnet, turn on MagicDNS and HTTPS certificates, and join this machine to it. The VM joins under the name `bootc-vm` with a one-time auth key that you generate in the admin console. (See [Access](access.md) for the tailnet's rules.)
+In your Tailscale tailnet, turn on MagicDNS and HTTPS certificates, and join this machine to it. In the admin console's Services page, define `david` with `tcp:443`, `solomail` with `tcp:465` and `tcp:993`, and `gologdb` with `tcp:7001`. In the access controls, give the VM's tag an owner, let it approve itself as each Service's host, and grant your machines the Services:
+```json
+"tagOwners": {"tag:bootc-vm": ["autogroup:admin"]},
+"autoApprovers": {"services": {"svc:david": ["tag:bootc-vm"], "svc:solomail": ["tag:bootc-vm"], "svc:gologdb": ["tag:bootc-vm"]}},
+"grants": [{"src": ["autogroup:member"], "dst": ["svc:david", "svc:solomail", "svc:gologdb"], "ip": ["*"]}]
+```
+The VM joins under the name `bootc-vm` with a one-time auth key that you generate in the admin console with the tag `tag:bootc-vm`, which a Service host must have.
 
 deSEC must serve the zones that hold `<DOMAIN>` and every `WEBSITE_ALIAS_DOMAINS` and `MAIL_ALIAS_DOMAINS` domain. The `provision`, `apply-settings`, `create-ses-identity`, and `deprovision` commands each ask for a deSEC token-management token and write DNS through a token they create for that run, named for the command, whose policies deny every record except the ones the run sets. The run deletes its token on exit and leaves the token-management token. `provision` also creates the `solomail` token, which the VM keeps (see [Provision the VM](#2-provision-the-vm)). Create the token-management token in deSEC's web interface, named `token-management`, with only the token-management switch on. Revoke it after each use, and create a new one for each later run of those commands.
 
@@ -31,7 +37,6 @@ Then edit these settings in `settings.json`, and the registry's region in `conta
 - `MAIL_USER` is the local part of the one mailbox, which also takes every other address at the mail domains. It is also david's user name.
 - `MAIL_ALIAS_DOMAINS` lists the domains, possibly none, whose mail solomail delivers to the same mailbox as `<DOMAIN>`'s.
 - `MTA_STS_MODE` sets the MTA-STS policy's mode, which is `enforce`, `testing`, or `none`, and `MTA_STS_MAX_AGE` sets the seconds a sender keeps the policy.
-- `GOLOGDB_ADMIN_NETWORKS` lists the networks, as prefixes with commas between them, from which gologdb's administrative credential logs in. The tailnet's addresses lie in `100.64.0.0/10`.
 - `WEBSITE_REPOSITORY` is the name of the website's CodeCommit repository (see [Site](architecture.md)).
 - `CONFINED_REPOSITORY`, `DAVID_REPOSITORY`, `SOLOMAIL_REPOSITORY`, and `GOLOGDB_REPOSITORY` are the names of the CodeCommit repositories of the four projects (see [Project Sources](architecture.md)).
 - In `containers/policy.json`, the `*.dkr.ecr.<REGION>.amazonaws.com` key names the region of the registry whose images the VM accepts. The `vm-resources` commands read the region from it.
@@ -108,4 +113,4 @@ The commands leave `_dmarc` and `_smtp._tls` records alone, so DMARC and TLS rep
 
 After it creates the VM, `provision` waits until the VM's console output shows `boot-configuration: stored boot request` with the token of this run, and then removes `pending-secrets`. A command that reboots the running VM to store a new secret adds a new token and waits for it the same way. `./vm-resources remove-boot-secrets` removes `pending-secrets` once the console shows the token, and names the command to run again while it does not. If a wait does not end, see [FAQ](faq.md#what-if-a-command-keeps-waiting-for-a-boot).
 
-The VM then appears as `bootc-vm` in the Tailscale admin console. Turn off key expiry for it there, because Tailscale otherwise ends the node's key after the tailnet's expiry period and no command sends the running VM a new auth key. Connect as [Access](access.md) describes.
+The VM then appears as `bootc-vm` in the Tailscale admin console, and as the host of each Service. Tailscale turns off key expiry for a tagged machine. Connect as [Access](access.md) describes.

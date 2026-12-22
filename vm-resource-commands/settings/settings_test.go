@@ -51,7 +51,6 @@ func TestLoadRefusesInvalidSettings(t *testing.T) {
 		{"empty website alias domains", "WEBSITE_ALIAS_DOMAINS", "redirect site takes at least one domain", []string{}, false},
 		{"invalid MTA-STS mode", "MTA_STS_MODE", "RFC 8461", "invalid", false},
 		{"MTA-STS max age over RFC 8461's", "MTA_STS_MAX_AGE", "RFC 8461", 31557601, false},
-		{"admin network without a length", "GOLOGDB_ADMIN_NETWORKS", "address prefixes", "100.64.0.1", false},
 		{"build path under VM path", "BUILD_PARAMETER_PATH", "BUILD_PARAMETER_PATH and VM_PARAMETER_PATH", "/bootc-vm/build/", false},
 		{"VM path under build path", "VM_PARAMETER_PATH", "BUILD_PARAMETER_PATH and VM_PARAMETER_PATH", "/bootc-build/vm/", false},
 	} {

@@ -232,7 +232,7 @@
         "-admin-password-hash",
         "/run/gologdb/admin-password-hash",
         "-listen",
-        "0.0.0.0:7001",
+        "127.0.0.1:7001",
         "-certificate",
         "/run/gologdb/certificate.pem",
         "-key",
@@ -337,8 +337,7 @@
       "bind_tcp_ports": [
         7001
       ],
-      "restart": true,
-      "arguments_file": "/run/boot-configuration/gologdb-arguments"
+      "restart": true
     },
     {
       "name": "david",
