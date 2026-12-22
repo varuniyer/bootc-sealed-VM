@@ -61,7 +61,8 @@ RUN export PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 && ! gofmt -l . | 
 # modules that the tests download stay out of the compile. build-and-publish.sh builds it as a test.
 FROM localhost/fedora-builder AS projects-test
 COPY --from=go-release /go /go
-COPY project-sources/ /project-sources/
+ARG project
+COPY project-sources/$project/ /project-sources/$project/
 COPY test-or-compile-projects.sh /
 RUN bash /test-or-compile-projects.sh test
 
@@ -69,7 +70,8 @@ RUN bash /test-or-compile-projects.sh test
 # This stage starts apart from projects-test, so it compiles the sources as the build context holds them.
 FROM localhost/fedora-builder AS projects-compile
 COPY --from=go-release /go /go
-COPY project-sources/ /project-sources/
+ARG project
+COPY project-sources/$project/ /project-sources/$project/
 COPY test-or-compile-projects.sh /
 RUN bash /test-or-compile-projects.sh compile
 
@@ -82,12 +84,12 @@ COPY fetch-url.sh tailscale/fetch-release.sh tailscale/distsign-roots.pem /
 RUN bash /fetch-release.sh
 
 
-# build.sh compiles Caddy from its latest release tag, which it accepts only under a maintainer's
+# build.sh compiles Caddy from the release tag caddy_tag, which it accepts only under a maintainer's
 # signature, and fails unless the binary it compiles equals the release binary.
 FROM localhost/fedora-builder AS caddy-compile
-COPY --from=commands-compile /usr/local/bin/script-utils /usr/local/bin/
+ARG caddy_tag
 COPY fetch-url.sh install-go.sh google-linux-signing-key.pub caddy/build.sh caddy/allowed_signers /
-RUN bash /build.sh
+RUN bash /build.sh "$caddy_tag"
 
 
 # build-and-publish.sh builds this stage as its own image and runs seal.sh in it, without a network,
@@ -136,8 +138,8 @@ RUN script-utils module-blocklist /usr/lib/modules/* /modules-load.d > /unused-m
 
 FROM localhost/fedora-base AS rootfs
 
-COPY --chown=0:0 --from=caddy-compile /build/caddy /usr/libexec/
-COPY --chown=0:0 --from=projects-compile /build/ /usr/libexec/
+COPY --chown=0:0 caddy-binary/caddy /usr/libexec/
+COPY --chown=0:0 project-binaries/ /usr/libexec/
 COPY --chown=0:0 --from=tailscale-release /tailscale/ /usr/bin/
 COPY --chown=0:0 --from=commands-compile /usr/local/bin/script-utils /opt/scripts/
 COPY --chown=0:0 site/ /usr/share/site/

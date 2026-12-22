@@ -2,6 +2,7 @@
 set -euo pipefail
 export PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0
 # A server's module stands at its project's root, and an init's in the project's init/.
+shopt -s nullglob
 servers=(/project-sources/*/go.mod)
 inits=(/project-sources/*/init/go.mod)
 if [ "$1" = test ]; then

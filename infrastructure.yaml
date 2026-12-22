@@ -67,9 +67,9 @@ Resources:
         IgnorePublicAcls: true
         RestrictPublicBuckets: true
 
-  # build-and-publish.sh keeps each rebuilt Fedora package's binary packages here, under the SHA-256 of
-  # its source RPM and a digest of the files that shape its build, with the RPM cache key's signature in
-  # the object's metadata. When an entry expires and Rawhide still carries its source, the build rebuilds it.
+  # build-and-publish.sh keeps each rebuilt Fedora package and each compiled Go program here, under a digest of
+  # what shapes its build, with the RPM cache key's signature in the object's metadata. A build remakes an
+  # expired entry that it still needs.
   BuildRpmBucket:
     Type: AWS::S3::Bucket
     Properties:

@@ -3,7 +3,7 @@ set -euo pipefail
 
 source /fetch-url.sh
 dnf install -y --setopt=install_weak_deps=False golang git-core
-tag=$(fetch_latest_release_tag caddyserver/caddy)
+tag=$1
 git clone -q --depth 1 --branch "$tag" https://github.com/caddyserver/caddy /caddy
 # allowed_signers holds the SSH keys Caddy's maintainers sign release tags with.
 git -C /caddy -c gpg.ssh.allowedSignersFile=/allowed_signers verify-tag "$tag"

@@ -104,40 +104,89 @@ copy_from_image() {
 # to the entry's key, so an archive that S3 holds under another key fails the check.
 write_cache_statement() {
     local archive_hash
-    archive_hash=$(sha256_hex rpm-cache-entry.tar)
-    echo "$1 $archive_hash" > rpm-cache-entry.statement
+    archive_hash=$(sha256_hex cache-entry.tar)
+    echo "$1 $archive_hash" > cache-entry.statement
 }
-# Each package under fedora/rebuilt is rebuilt from Rawhide's current source RPM, which the
-# fedora-source-rpms stage checks against Fedora's key. The bucket keeps each rebuild's binary
-# packages under the source RPM's SHA-256 and a hash of the files that shape the build.
+# The RPM bucket and the RPM cache key serve rebuilt packages and compiled Go programs alike, each under a key that
+# hashes what shapes its build.
+cached_keys=$(aws s3api list-objects-v2 --bucket "$RPM_BUCKET" --query 'Contents[].Key' --output text | tr '\t' '\n')
+fetch_kms_public_key "$RPM_CACHE_KEY" rpm-cache.pub.pem
+has_entry() { grep -qxF "$1" <<< "$cached_keys"; }
+# restore_entry extracts into the directory $2 what the remaining tar arguments name from the cache entry $1. An entry
+# counts only under the signature of the KMS key $RPM_CACHE_KEY, which S3 holds as the object's metadata.
+restore_entry() {
+    local cache_signature
+    cache_signature=$(aws s3api get-object --bucket "$RPM_BUCKET" --key "$1" --query Metadata.signature --output text cache-entry.tar)
+    write_cache_statement "$1"
+    verify_signature rpm-cache.pub.pem cache-entry.statement "$cache_signature"
+    tar -xf cache-entry.tar -C "$2" "${@:3}"
+}
+# store_entry writes the files of the directory $2 as the cache entry $1.
+store_entry() {
+    local cache_signature
+    tar -C "$2" -cf cache-entry.tar .
+    write_cache_statement "$1"
+    cache_signature=$(sign_with_kms "$RPM_CACHE_KEY" ECDSA_SHA_256 cache-entry.statement)
+    # The bucket refuses a write without If-None-Match, so no build replaces an entry.
+    aws s3api put-object --bucket "$RPM_BUCKET" --key "$1" --body cache-entry.tar --metadata "signature=$cache_signature" --if-none-match '*' >/dev/null
+}
+# Each package under fedora/rebuilt is rebuilt from Rawhide's current source RPM, which the fedora-source-rpms
+# stage checks against Fedora's key.
 "${podman_build[@]}" --target fedora-source-rpms -t localhost/fedora-source-rpms .
 mkdir fedora-source-rpms fedora-rpms
 copy_from_image localhost/fedora-source-rpms /source-rpms fedora-source-rpms
-cached_keys=$(aws s3api list-objects-v2 --bucket "$RPM_BUCKET" --query 'Contents[].Key' --output text | tr '\t' '\n')
-fetch_kms_public_key "$RPM_CACHE_KEY" rpm-cache.pub.pem
 for package_directory in fedora/rebuilt/*; do
     name=${package_directory##*/}
     source_rpm=$(echo "fedora-source-rpms/$name"/*.src.rpm)
     source_hash=$(sha256_hex "$source_rpm")
-    entry_key=$source_hash/$(cat "$package_directory"/* rebuild-rpm.sh fedora/rebuild-packages.sh | sha256_hex).tar
+    # Rawhide's current versions of the compiler and static libraries are part of the key, so a newer one rebuilds the package.
+    versions=$(podman run --rm -v "$PWD/fedora-source-rpms:/source-rpms:ro,z" localhost/fedora-builder bash -euo pipefail -c '
+        requirements=$(rpm -qp --requires "/source-rpms/$1")
+        names=$(sed -nE "s/^(clang|lld|llvm|rust|golang|[^ (]+-static)( .*)?$/\1/p" <<< "$requirements")
+        dnf -q repoquery --latest-limit=1 --qf "%{name}-%{evr}\n" gcc binutils annobin-plugin-gcc redhat-rpm-config $names' bash "${source_rpm#fedora-source-rpms/}")
+    echo "$name builds with ${versions//$'\n'/ }"
+    entry_key=$source_hash/$({ cat "$package_directory"/* rebuild-rpm.sh fedora/rebuild-packages.sh; echo "$versions"; } | sha256_hex).tar
     mkdir "fedora-rpms/$name"
-    # An entry counts only under the signature of the KMS key $RPM_CACHE_KEY, which S3 holds as the
-    # object's metadata, and only the RPMs at the top of its archive reach fedora-rpms/.
-    if grep -qxF "$entry_key" <<< "$cached_keys"; then
-        cache_signature=$(aws s3api get-object --bucket "$RPM_BUCKET" --key "$entry_key" --query Metadata.signature --output text rpm-cache-entry.tar)
-        write_cache_statement "$entry_key"
-        verify_signature rpm-cache.pub.pem rpm-cache-entry.statement "$cache_signature"
-        tar -xf rpm-cache-entry.tar -C "fedora-rpms/$name" --wildcards --no-wildcards-match-slash './*.rpm'
+    # Only the RPMs at the top of an entry's archive reach fedora-rpms/.
+    if has_entry "$entry_key"; then
+        restore_entry "$entry_key" "fedora-rpms/$name" --wildcards --no-wildcards-match-slash './*.rpm'
     else
         "${podman_build[@]}" --build-arg "source_rpm=${source_rpm#fedora-source-rpms/}" --target fedora-rpms -t localhost/fedora-rpms .
         copy_from_image localhost/fedora-rpms /fedora-rpms "fedora-rpms/$name"
-        tar -C "fedora-rpms/$name" -cf rpm-cache-entry.tar .
-        write_cache_statement "$entry_key"
-        cache_signature=$(sign_with_kms "$RPM_CACHE_KEY" ECDSA_SHA_256 rpm-cache-entry.statement)
-        # The bucket refuses a write without If-None-Match, so no build replaces an entry.
-        aws s3api put-object --bucket "$RPM_BUCKET" --key "$entry_key" --body rpm-cache-entry.tar --metadata "signature=$cache_signature" --if-none-match '*' >/dev/null
+        store_entry "$entry_key" "fedora-rpms/$name"
     fi
 done
+# A Go program holds its compiler and modules, and go.sum pins the modules, so each project's commit, the Go release, and
+# the compile script make its key. A build tests and compiles a project only when the bucket lacks the key.
+mkdir project-binaries caddy-binary
+for source_directory in project-sources/*; do
+    project=${source_directory##*/}
+    commit=$(git -C "$source_directory" rev-parse HEAD)
+    echo "$project is at commit $commit"
+    entry_key=go/$project/$(echo "$commit" | cat - go-version test-or-compile-projects.sh | sha256_hex).tar
+    if has_entry "$entry_key"; then
+        restore_entry "$entry_key" project-binaries "./$project"
+    else
+        "${podman_build[@]}" --build-arg "project=$project" --target projects-test .
+        "${podman_build[@]}" --build-arg "project=$project" --target projects-compile -t localhost/projects-compile .
+        mkdir -p "project-builds/$project"
+        copy_from_image localhost/projects-compile /build "project-builds/$project"
+        store_entry "$entry_key" "project-builds/$project"
+        cp -a "project-builds/$project/." project-binaries/
+    fi
+done
+# Caddy's release tag fixes its source and the Go release that build.sh takes, so the tag and the compile's files make its key.
+caddy_tag=$(fetch_latest_release_tag caddyserver/caddy)
+caddy_tag_object=$(git ls-remote https://github.com/caddyserver/caddy "refs/tags/$caddy_tag")
+echo "Caddy $caddy_tag_object"
+entry_key=go/caddy/$(echo "$caddy_tag_object" | cat - caddy/build.sh caddy/allowed_signers install-go.sh google-linux-signing-key.pub | sha256_hex).tar
+if has_entry "$entry_key"; then
+    restore_entry "$entry_key" caddy-binary ./caddy
+else
+    "${podman_build[@]}" --build-arg "caddy_tag=$caddy_tag" --target caddy-compile -t localhost/caddy-compile .
+    copy_from_image localhost/caddy-compile /build caddy-binary
+    store_entry "$entry_key" caddy-binary
+fi
 # rpm-ostree's sandbox in the fedora-compose stage needs the capabilities and the FUSE device.
 "${podman_build[@]}" --cap-add=all --security-opt label=disable --device /dev/fuse --target fedora-base -t localhost/fedora-base .
 
@@ -146,7 +195,6 @@ done
 install -D -m 0644 image.pub /etc/pki/containers/image.pub
 cp containers/sigstore-attachments.yaml /etc/containers/registries.d/
 
-"${podman_build[@]}" --target projects-test .
 "${podman_build[@]}" --target sealing-tools -t localhost/sealing-tools .
 "${seal[@]}" localhost/sealing-tools bash /seal.sh systemd-boot-attributes
 sign_attributes systemd-boot

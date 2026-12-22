@@ -6,9 +6,10 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 
 - bootc's composefs install records the signature policy. After the first sealed boot, the origin must name `ostree-image-signed:docker://<ECR>:latest`, and an update must pass with `policy.json` as the VM holds it.
 - The bootc-rpm and fedora-rpms stages finish under the build instance's rootful podman. The first build must finish them.
-- The RPM cache reads and writes through S3 and KMS. The second build's log must show `Verified OK` once for each package and no fedora-rpms stage.
+- The RPM cache reads and writes through S3 and KMS. A second build with unchanged sources and versions must restore every package, project, and Caddy from the bucket and run no fedora-rpms, projects-test, projects-compile, or caddy-compile stage.
 - A compose of every rebuilt package passes both of compose.sh's checks. The first build's compose must pass them.
 - The RPM bucket's second policy statement denies `s3:PutObject` and `s3:DeleteObject` to every principal other than the `bootc-build` role. A write from another principal must fail on the RPM bucket. The IAM policy simulator accepted the statement.
+- A commit to one project must test and compile that project alone, and a new Go release must recompile all four.
 - The test of Caddy's Go version accepts the latest Caddy release. The first build's caddy-compile stage must pass it. It must run on a build instance.
 - The publish sequence works against ECR. After the first build, `aws ecr describe-images` must list `latest` and `candidate` for one image. The tag `sha256-<digest>.sig` must name the same attachment before and after skopeo copies the image to `latest`.
 - The build removes old signature tags from ECR. After the second build, the ECR repository's tags must be `latest`, `candidate`, and one signature tag.
