@@ -51,12 +51,6 @@ podman build --layers=false -o site /root/website
 # The instance cloned each project's main to /root/project-sources (see infrastructure.yaml), and the
 # projects-test and projects-compile stages take the source from project-sources/.
 cp -r /root/project-sources .
-# Stalwart's release workflows build and attest the server and CLI tarballs from each release tag,
-# and the stalwart stage unpacks them only after these checks.
-stalwart_tag=$(fetch_latest_release_tag stalwartlabs/stalwart)
-fetch_attested stalwartlabs/stalwart "$stalwart_tag" stalwart-aarch64-unknown-linux-gnu.tar.gz ci.yml --source-ref "refs/tags/$stalwart_tag"
-cli_tag=$(fetch_latest_release_tag stalwartlabs/cli)
-fetch_attested stalwartlabs/cli "$cli_tag" stalwart-cli-aarch64-unknown-linux-gnu.tar.xz release.yml --source-ref "refs/tags/$cli_tag"
 # bootc's release workflow attests both archives, built from the commit the release tag names, and the
 # bootc-rpm stage builds the image's bootc from them.
 bootc_tag=$(fetch_latest_release_tag bootc-dev/bootc)
@@ -99,7 +93,6 @@ podman_build=(podman build --layers=false --pull=never -f Containerfile)
 seal=(podman run --rm --network=none -v "$PWD/sealed:/sealed:Z")
 flattened_mount=(--mount type=image,source=localhost/flattened,destination=/target)
 "${podman_build[@]}" --target bootc-rpm -t localhost/bootc-rpm .
-"${podman_build[@]}" --target postgresql-rpm -t localhost/postgresql-rpm .
 # copy_from_image copies the directory $2 of the image $1 into the directory $3.
 copy_from_image() {
     local container
@@ -153,25 +146,12 @@ done
 install -D -m 0644 image.pub /etc/pki/containers/image.pub
 cp containers/sigstore-attachments.yaml /etc/containers/registries.d/
 
-# The previous image is the one ECR holds as latest, which the VM runs. The stalwart-check stage also
-# upgrades a store that its Stalwart, CLI, and plan made, and uses them as test input alone.
-mkdir previous-stalwart
-previous_image_digest=$(aws ecr list-images --repository-name "$REPOSITORY" --filter tagStatus=TAGGED --query "imageIds[?imageTag=='latest'].imageDigest" --output text)
-if [ -n "$previous_image_digest" ]; then
-    podman pull -q --signature-policy containers/policy.json "${IMAGE%:*}@$previous_image_digest" >/dev/null
-    previous_container=$(podman create -q "${IMAGE%:*}@$previous_image_digest")
-    for path in /usr/bin/stalwart /usr/bin/stalwart-cli /opt/scripts/script-utils; do podman cp "$previous_container:$path" previous-stalwart/; done
-    podman rm "$previous_container" >/dev/null
-    podman rmi "${IMAGE%:*}@$previous_image_digest" >/dev/null
-fi
-"${podman_build[@]}" --target stalwart-check .
 "${podman_build[@]}" --target projects-test .
 "${podman_build[@]}" --target sealing-tools -t localhost/sealing-tools .
 "${seal[@]}" localhost/sealing-tools bash /seal.sh systemd-boot-attributes
 sign_attributes systemd-boot
 "${seal[@]}" localhost/sealing-tools bash /seal.sh attach systemd-boot .signed
 
-"${podman_build[@]}" --target unit-reachability .
 "${podman_build[@]}" --target flattened -t localhost/flattened .
 "${seal[@]}" "${flattened_mount[@]}" localhost/sealing-tools bash /seal.sh uki-policy
 script-utils pcr-policy-digest < sealed/pcr-policy.json | basenc -d --base16 > sealed/pcr-policy-digest

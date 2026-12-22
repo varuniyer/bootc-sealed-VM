@@ -42,17 +42,16 @@ packages:
   # The firmware trusts only the Secure Boot key, so the rootfs stage puts the systemd-boot binary
   # that key signed beside the unsigned one from systemd-boot-unsigned.
   - kernel systemd-boot-unsigned
-  - systemd systemd-udev systemd-pam dbus-broker
+  - systemd systemd-udev
   - nss-altfiles selinux-policy-targeted policycoreutils container-selinux
   # bootc install formats the ESP and the root partition, and systemd-repart and systemd-cryptsetup
   # make and unlock /var.
   - util-linux e2fsprogs dosfstools cryptsetup tpm2-tss tpm2-tools
-  - NetworkManager iproute nftables chrony wireguard-tools
+  - iproute nftables chrony
   # rpm-ostree runs rpm inside the tree to write its package database.
   - rpm
   - bash coreutils findutils grep sed gawk diffutils tar gzip procps-ng kmod shadow-utils
   - curl openssl ca-certificates
-  - postgresql19 postgresql19-server
 exclude-packages:
   - kernel-debug
   - kernel-debug-core

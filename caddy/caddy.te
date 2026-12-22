@@ -3,7 +3,7 @@ policy_module(caddy, 1.0.0)
 type caddy_t;
 type caddy_exec_t;
 init_daemon_domain(caddy_t, caddy_exec_t)
-# service-isolation.conf sets NoNewPrivileges, under which systemd enters a domain only with
+# The init sets no-new-privileges on Caddy, under which it enters a domain only with
 # nnp_transition.
 init_nnp_daemon_domain(caddy_t)
 
@@ -14,15 +14,18 @@ files_config_file(caddy_etc_t)
 type caddy_var_lib_t;
 files_type(caddy_var_lib_t)
 
-# boot-configuration.sh writes caddy.service's environment and the MTA-STS policy under /run/caddy.
+# boot-configuration.sh writes Caddy's environment file under /run/caddy.
 type caddy_runtime_t;
 files_pid_file(caddy_runtime_t)
 
+# The init binds ports 80 and 443 and passes the sockets to Caddy, and it reads Caddy's output
+# through a pipe.
+gen_require(`
+	type init_t;
+')
+allow caddy_t init_t:tcp_socket { accept listen read write getattr getopt setopt shutdown };
+allow caddy_t init_t:fifo_file { getattr write append ioctl };
 allow caddy_t self:tcp_socket create_stream_socket_perms;
-# Type=notify's readiness message goes over a datagram socket to systemd's notify socket, which
-# has the label kernel_t.
-allow caddy_t self:unix_dgram_socket create_socket_perms;
-kernel_dgram_send(caddy_t)
 
 list_dirs_pattern(caddy_t, caddy_etc_t, caddy_etc_t)
 read_files_pattern(caddy_t, caddy_etc_t, caddy_etc_t)
@@ -36,13 +39,11 @@ read_files_pattern(caddy_t, caddy_runtime_t, caddy_runtime_t)
 files_read_usr_files(caddy_t)
 miscfiles_read_generic_certs(caddy_t)
 
-# systemd creates caddy.socket's sockets under caddy_t's label, so the kernel checks its binds to
-# ports 80 and 443 against caddy_t.
-corenet_tcp_bind_generic_node(caddy_t)
-corenet_tcp_bind_http_port(caddy_t)
-# ACME reaches Let's Encrypt on 443. Caddy requests OCSP only when the leaf certificate names
-# a responder, which can use port 80. nftables.conf blocks Caddy's outbound port 80.
+# ACME reaches Let's Encrypt on 443, and the MTA-STS site proxies to solomail on 8480. Caddy
+# requests OCSP only when the leaf certificate names a responder, which can use port 80.
+# nftables.conf blocks Caddy's outbound port 80.
 corenet_tcp_connect_http_port(caddy_t)
+corenet_tcp_connect_all_unreserved_ports(caddy_t)
 sysnet_dns_name_resolve(caddy_t)
 
 kernel_read_net_sysctls(caddy_t)

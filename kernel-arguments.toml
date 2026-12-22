@@ -7,7 +7,7 @@ kargs = [
     # Fedora's kernel builds debugfs in and mounts it on request. Nothing on the VM reads it.
     "debugfs=off",
     # systemd-gpt-auto-generator uses the partitions it finds by type on the disk that holds the root
-    # partition. The VM takes only the root partition and the ESP that way, and fstab mounts /var, so the
+    # partition. The VM takes only the root partition and the ESP that way, and /etc/confined.json mounts /var, so the
     # policy has the generator ignore every other partition, and systemd.swap=0 keeps it from adding swap.
     "systemd.swap=0",
     "systemd.image_policy=root=unprotected+absent:esp=unprotected+absent:=unused+absent",
@@ -17,6 +17,9 @@ kargs = [
     # stale data out of reused memory.
     "init_on_alloc=1",
     "init_on_free=1",
+    # The initramfs's systemd switches to confined as the init of the real root, which reads
+    # /etc/confined.json and restarts the machine when a step fails.
+    "init=/usr/libexec/confined/init",
     # systemd imports system credentials from systemd-stub's ESP files, SMBIOS, fw_cfg, and the command
     # line, and a systemd.extra-unit.* credential becomes a unit. The VM reads its settings from Parameter
     # Store, so it imports none.

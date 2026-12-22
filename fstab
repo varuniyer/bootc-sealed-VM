@@ -1,4 +1,0 @@
-# SELinux denies writes to the unlabeled root directory mkfs leaves on a new filesystem, so
-# rootcontext labels it at mount, before any process can see it. Every program runs from the
-# read-only root, so nothing on /var executes.
-/dev/mapper/var /var ext4 defaults,nodev,nosuid,noexec,rootcontext=system_u:object_r:var_t:s0 0 2

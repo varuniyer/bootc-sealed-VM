@@ -1,0 +1,643 @@
+{
+  "steps": [
+    {
+      "run": [
+        "/usr/sbin/load_policy",
+        "-i"
+      ]
+    },
+    {
+      "reexec": true
+    },
+    {
+      "mount": {
+        "source": "tmpfs",
+        "target": "/tmp",
+        "type": "tmpfs",
+        "flags": [
+          "nosuid",
+          "nodev",
+          "noexec"
+        ],
+        "options": "mode=1777"
+      }
+    },
+    {
+      "mount": {
+        "source": "tmpfs",
+        "target": "/run",
+        "type": "tmpfs",
+        "flags": [
+          "remount",
+          "nosuid",
+          "nodev",
+          "noexec"
+        ],
+        "options": ""
+      }
+    },
+    {
+      "mount": {
+        "source": "tmpfs",
+        "target": "/dev/shm",
+        "type": "tmpfs",
+        "flags": [
+          "remount",
+          "nosuid",
+          "nodev",
+          "noexec"
+        ],
+        "options": ""
+      }
+    },
+    {
+      "run": [
+        "/usr/lib/systemd/systemd-sysctl"
+      ]
+    },
+    {
+      "run": [
+        "/usr/lib/systemd/systemd-modules-load"
+      ]
+    },
+    {
+      "run": [
+        "/usr/sbin/ip",
+        "link",
+        "set",
+        "lo",
+        "up"
+      ]
+    },
+    {
+      "run": [
+        "/opt/scripts/enable-phc.sh"
+      ],
+      "seconds": 30
+    },
+    {
+      "run": [
+        "/usr/bin/bash",
+        "-euc",
+        "until clock=$(grep -l '^ena-ptp-' /sys/class/ptp/*/clock_name); do sleep 0.1; done; clock=${clock%/clock_name}; ln -s ${clock##*/} /dev/ptp_ena"
+      ],
+      "seconds": 30
+    },
+    {
+      "run": [
+        "/opt/scripts/repart-var.sh"
+      ],
+      "seconds": 600
+    },
+    {
+      "run": [
+        "/opt/scripts/unlock-var.sh"
+      ],
+      "seconds": 120
+    },
+    {
+      "run": [
+        "/usr/lib/systemd/systemd-pcrextend",
+        "sysinit"
+      ]
+    },
+    {
+      "mount": {
+        "source": "/dev/mapper/var",
+        "target": "/var",
+        "type": "ext4",
+        "flags": [
+          "nosuid",
+          "nodev",
+          "noexec"
+        ],
+        "options": "rootcontext=system_u:object_r:var_t:s0"
+      }
+    },
+    {
+      "run": [
+        "/usr/bin/systemd-tmpfiles",
+        "--create"
+      ]
+    },
+    {
+      "run": [
+        "/usr/sbin/nft",
+        "-f",
+        "/etc/sysconfig/nftables.conf"
+      ]
+    },
+    {
+      "run": [
+        "/usr/bin/bash",
+        "-euc",
+        "install -d -m 0700 /var/lib/boot-configuration /run/boot-configuration"
+      ]
+    },
+    {
+      "run": [
+        "/usr/bin/install",
+        "-d",
+        "-m",
+        "0700",
+        "/var/lib/tailscale",
+        "/run/tailscale"
+      ]
+    }
+  ],
+  "services": [
+    {
+      "name": "dhcp-client",
+      "command": [
+        "/usr/libexec/confined/dhcp-client",
+        "auto"
+      ],
+      "restart": true,
+      "capabilities": [
+        "CAP_NET_ADMIN",
+        "CAP_NET_RAW",
+        "CAP_NET_BIND_SERVICE"
+      ]
+    },
+    {
+      "name": "network",
+      "wait": true,
+      "command": [
+        "/usr/bin/timeout",
+        "90",
+        "/usr/bin/bash",
+        "-c",
+        "until grep -q $'^[^\\t]*\\t00000000\\t' /proc/net/route; do sleep 1; done"
+      ],
+      "capabilities": []
+    },
+    {
+      "name": "boot-configuration",
+      "wait": true,
+      "command": [
+        "/opt/scripts/boot-configuration.sh"
+      ],
+      "environment": [
+        "STATE_DIRECTORY=/var/lib/boot-configuration",
+        "RUNTIME_DIRECTORY=/run/boot-configuration"
+      ],
+      "capabilities": [
+        "CAP_CHOWN",
+        "CAP_FOWNER"
+      ]
+    },
+    {
+      "name": "chronyd",
+      "command": [
+        "/usr/sbin/chronyd",
+        "-n",
+        "-u",
+        "chrony"
+      ],
+      "restart": true,
+      "selinux_context": "system_u:system_r:chronyd_t:s0"
+    },
+    {
+      "name": "tailscaled",
+      "environment": [
+        "TS_NO_LOGS_NO_SUPPORT=true"
+      ],
+      "restart": true,
+      "command": [
+        "/usr/bin/tailscaled",
+        "--statedir=/var/lib/tailscale",
+        "--socket=/run/tailscale/tailscaled.sock",
+        "--port=41641"
+      ],
+      "capabilities": [
+        "CAP_NET_ADMIN",
+        "CAP_NET_RAW"
+      ]
+    },
+    {
+      "name": "tailscale-up",
+      "command": [
+        "/opt/scripts/tailscale-up.sh"
+      ],
+      "capabilities": [
+        "CAP_CHOWN"
+      ]
+    },
+    {
+      "name": "gologdb",
+      "command": [
+        "/usr/libexec/gologdb",
+        "-data",
+        "/var/lib/gologdb",
+        "-admin-password-hash",
+        "/run/gologdb/admin-password-hash",
+        "-listen",
+        "0.0.0.0:7001",
+        "-certificate",
+        "/run/gologdb/certificate.pem",
+        "-key",
+        "/run/gologdb/key.pem"
+      ],
+      "user_id": 2004,
+      "group_id": 2004,
+      "owned_directories": [
+        "/var/lib/gologdb"
+      ],
+      "allowed_syscalls": [
+        17,
+        19,
+        20,
+        21,
+        22,
+        23,
+        25,
+        32,
+        35,
+        38,
+        46,
+        48,
+        50,
+        52,
+        53,
+        55,
+        56,
+        57,
+        59,
+        61,
+        62,
+        63,
+        64,
+        66,
+        67,
+        68,
+        71,
+        76,
+        78,
+        79,
+        80,
+        82,
+        90,
+        93,
+        94,
+        95,
+        98,
+        101,
+        103,
+        107,
+        110,
+        111,
+        113,
+        123,
+        124,
+        129,
+        131,
+        132,
+        134,
+        135,
+        139,
+        158,
+        160,
+        167,
+        172,
+        174,
+        175,
+        176,
+        177,
+        178,
+        198,
+        200,
+        201,
+        203,
+        204,
+        205,
+        206,
+        207,
+        208,
+        209,
+        210,
+        211,
+        212,
+        214,
+        215,
+        220,
+        222,
+        226,
+        232,
+        233,
+        242,
+        261,
+        278,
+        285,
+        424,
+        434,
+        439,
+        452
+      ],
+      "connect_tcp_ports": [],
+      "bind_tcp_ports": [
+        7001
+      ],
+      "restart": true,
+      "arguments_file": "/run/boot-configuration/gologdb-arguments"
+    },
+    {
+      "name": "david",
+      "command": [
+        "/usr/libexec/david",
+        "-data",
+        "/var/lib/david",
+        "-password-hash",
+        "/run/david/password-hash",
+        "-listen",
+        "127.0.0.1:5232"
+      ],
+      "user_id": 2003,
+      "group_id": 2003,
+      "owned_directories": [
+        "/var/lib/david"
+      ],
+      "allowed_syscalls": [
+        17,
+        19,
+        20,
+        21,
+        22,
+        23,
+        25,
+        34,
+        35,
+        38,
+        46,
+        48,
+        50,
+        52,
+        53,
+        55,
+        56,
+        57,
+        59,
+        61,
+        62,
+        63,
+        64,
+        66,
+        67,
+        68,
+        71,
+        76,
+        78,
+        79,
+        80,
+        82,
+        90,
+        93,
+        94,
+        95,
+        98,
+        101,
+        103,
+        107,
+        110,
+        111,
+        113,
+        123,
+        124,
+        129,
+        131,
+        132,
+        134,
+        135,
+        139,
+        158,
+        160,
+        167,
+        172,
+        174,
+        175,
+        176,
+        177,
+        178,
+        198,
+        200,
+        201,
+        203,
+        204,
+        205,
+        206,
+        207,
+        208,
+        209,
+        210,
+        211,
+        212,
+        214,
+        215,
+        220,
+        222,
+        226,
+        232,
+        233,
+        242,
+        261,
+        278,
+        285,
+        424,
+        434,
+        439,
+        452
+      ],
+      "connect_tcp_ports": [],
+      "bind_tcp_ports": [
+        5232
+      ],
+      "restart": true,
+      "arguments_file": "/run/boot-configuration/david-arguments"
+    },
+    {
+      "name": "solomail",
+      "command": [
+        "/usr/libexec/solomail",
+        "-data",
+        "/var/lib/solomail",
+        "-password-hash",
+        "/run/solomail/password-hash",
+        "-listen",
+        "0.0.0.0:2525",
+        "-submission-listen",
+        "127.0.0.1:4650",
+        "-imap-listen",
+        "127.0.0.1:9930",
+        "-relay-password",
+        "/run/solomail/relay-password",
+        "-dkim-key",
+        "/run/solomail/dkim-key.pem",
+        "-desec-token",
+        "/run/solomail/desec-token",
+        "-mta-sts-listen",
+        "127.0.0.1:8480",
+        "-behind-tls-proxy"
+      ],
+      "user_id": 2002,
+      "group_id": 2002,
+      "owned_directories": [
+        "/var/lib/solomail"
+      ],
+      "allowed_syscalls": [
+        17,
+        19,
+        20,
+        21,
+        22,
+        23,
+        25,
+        34,
+        35,
+        37,
+        38,
+        46,
+        48,
+        50,
+        52,
+        53,
+        55,
+        56,
+        57,
+        59,
+        61,
+        62,
+        63,
+        64,
+        66,
+        67,
+        68,
+        71,
+        76,
+        78,
+        79,
+        80,
+        82,
+        90,
+        93,
+        94,
+        95,
+        98,
+        101,
+        103,
+        107,
+        110,
+        111,
+        113,
+        123,
+        124,
+        129,
+        131,
+        132,
+        134,
+        135,
+        139,
+        158,
+        160,
+        167,
+        172,
+        174,
+        175,
+        176,
+        177,
+        178,
+        198,
+        200,
+        201,
+        203,
+        204,
+        205,
+        206,
+        207,
+        208,
+        209,
+        210,
+        211,
+        212,
+        214,
+        215,
+        220,
+        222,
+        226,
+        232,
+        233,
+        242,
+        261,
+        278,
+        285,
+        424,
+        434,
+        439,
+        452
+      ],
+      "connect_tcp_ports": [
+        53,
+        443,
+        465
+      ],
+      "bind_tcp_ports": [
+        2525,
+        4650,
+        8480,
+        9930
+      ],
+      "restart": true,
+      "arguments_file": "/run/boot-configuration/solomail-arguments"
+    },
+    {
+      "name": "caddy",
+      "user_id": 2001,
+      "group_id": 2001,
+      "owned_directories": [
+        "/var/lib/caddy"
+      ],
+      "listen": [
+        "tcp:80",
+        "tcp:443"
+      ],
+      "environment": [
+        "XDG_DATA_HOME=/var/lib"
+      ],
+      "restart": true,
+      "command": [
+        "/usr/libexec/caddy",
+        "run",
+        "--envfile",
+        "/run/caddy/environment",
+        "--config",
+        "/etc/caddy/Caddyfile"
+      ],
+      "connect_tcp_ports": [
+        53,
+        443,
+        8480
+      ],
+      "bind_tcp_ports": []
+    },
+    {
+      "name": "bootc-update",
+      "command": [
+        "/opt/scripts/bootc-update.sh"
+      ],
+      "every_seconds": 3600,
+      "environment": [
+        "HOME=/nonexistent",
+        "XDG_CONFIG_HOME=/nonexistent"
+      ]
+    },
+    {
+      "name": "fstrim",
+      "command": [
+        "/usr/sbin/fstrim",
+        "--all"
+      ],
+      "every_seconds": 604800,
+      "capabilities": [
+        "CAP_SYS_ADMIN"
+      ]
+    }
+  ]
+}

@@ -1,9 +1,0 @@
-[pgdg19-source]
-name=PostgreSQL 19 source RPMs for Fedora $releasever
-baseurl=https://download.postgresql.org/pub/repos/yum/srpms/19/fedora/fedora-$releasever-x86_64
-enabled=0
-type=rpm
-repo_gpgcheck=1
-gpgcheck=1
-# gpgkey names the key installed in the image, so PGDG's server cannot substitute its own.
-gpgkey=file:///etc/pki/rpm-gpg/PGDG-RPM-GPG-KEY-Fedora

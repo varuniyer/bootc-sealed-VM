@@ -9,8 +9,8 @@ find /usr/share/pki/rpm-gpg -mindepth 1 ! -name "RPM-GPG-KEY-fedora-$VERSION_ID-
 createrepo_c -q /rebuilt-rpms
 rpm-ostree compose rootfs --source-root=/ /fedora/manifest.yaml /target-rootfs
 # Only the rebuilt repository's packages carry no signature, so a signed package built from a source
-# under /fedora/rebuilt came from Rawhide. The build rebuilds only those sources, PGDG's, and
-# bootc's, so an unsigned package built from any other source came from no rebuild.
+# under /fedora/rebuilt came from Rawhide. The build rebuilds only those sources and bootc's, so an
+# unsigned package built from any other source came from no rebuild.
 installed=$(rpm --root=/target-rootfs -qa --qf '%{SOURCERPM} %{NAME} %{OPENPGP:pgpsig}\n')
 while read -r source_rpm package signature; do
     source_name=${source_rpm%-*-*.src.rpm}
@@ -19,7 +19,7 @@ while read -r source_rpm package signature; do
             echo "$package, built from $source_rpm, came from Rawhide and not from the rebuilt repository." >&2
             exit 1
         fi
-    elif [ "$signature" = '(none)' ] && [ "$source_name" != postgresql19 ] && [ "$source_name" != bootc ]; then
+    elif [ "$signature" = '(none)' ] && [ "$source_name" != bootc ]; then
         echo "$package, built from $source_rpm, carries no signature, and the build rebuilds no such source." >&2
         exit 1
     fi

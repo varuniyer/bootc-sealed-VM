@@ -1,0 +1,2 @@
+# The policy moves PID 1 from kernel_t to init_t when it executes an init_exec_t file.
+/usr/libexec/confined/init	--	gen_context(system_u:object_r:init_exec_t,s0)

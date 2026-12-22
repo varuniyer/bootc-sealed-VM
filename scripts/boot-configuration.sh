@@ -6,21 +6,36 @@ script_utils=/opt/scripts/script-utils
 keys=$($script_utils fetch-parameter '')
 # The vm-resources commands remove pending-secrets from Parameter Store once a boot has stored it, so
 # each boot stores the pending secrets and reads them from the secret store. A key that
-# pending-secrets lacks keeps its stored value, and the sync keeps the stored values after a reboot.
+# pending-secrets lacks keeps its stored value.
 if grep -qx pending-secrets <<< "$keys"; then
     $script_utils fetch-parameter pending-secrets | $script_utils store-pending-secrets "$STATE_DIRECTORY"
     sync -f "$STATE_DIRECTORY"
 fi
+# The command that rebooted the VM waits on the console for its token, and then removes the pending
+# secrets from Parameter Store.
+if [ -e "$STATE_DIRECTORY/boot-request" ]; then
+    echo "stored boot request $(<"$STATE_DIRECTORY/boot-request")"
+fi
 
 # fetch_matching_parameter prints the Parameter Store value of $1 and stops the boot unless the value
-# matches the whole pattern that the pattern name $2 names. systemd, Caddy, openssl, and mail senders parse the files these
-# values reach.
+# matches the whole pattern that the pattern name $2 names. Caddy and mail senders parse the files
+# these values reach.
 fetch_matching_parameter() {
     $script_utils fetch-parameter "$1" | $script_utils matching-value "$2" "$1"
 }
+# fetch_word prints the Parameter Store value of $1 and stops the boot unless it is one run of
+# printable characters, so it stays one line of an arguments file.
+fetch_word() {
+    local value
+    value=$($script_utils fetch-parameter "$1")
+    [[ $value =~ ^[[:graph:]]+$ ]] || { echo "The parameter $1 is not one word." >&2; return 1; }
+    printf '%s\n' "$value"
+}
+# give_secret copies the secret $1 of the secret store to the file $3, which only the user $2 reads.
+give_secret() {
+    install -m 0400 -o "$2" -g "$2" "$STATE_DIRECTORY/$1" "$3"
+}
 
-# caddy.service loads this file with EnvironmentFile=, and Caddy fills the Caddyfile's {$VAR}
-# placeholders from that environment. Caddy separates site addresses with spaces.
 domain=$(fetch_matching_parameter domain hostname)
 acme_email=$(fetch_matching_parameter acme-email email-address)
 website_alias_domains=$(fetch_matching_parameter website-alias-domains hostname-list)
@@ -28,36 +43,42 @@ website_alias_domains=$(fetch_matching_parameter website-alias-domains hostname-
 # mta-sts.<alias> for each mail alias domain.
 mail_alias_domains=$(fetch_matching_parameter mail-alias-domains mail-alias-domains)
 mta_sts_alias_names=
-if [ "$mail_alias_domains" != , ]; then mta_sts_alias_names=mta-sts.${mail_alias_domains//, / mta-sts.}; fi
+recipients=$domain
+if [ "$mail_alias_domains" != , ]; then
+    mta_sts_alias_names=mta-sts.${mail_alias_domains//, / mta-sts.}
+    recipients+=", $mail_alias_domains"
+fi
+# Caddy reads this file with --envfile and fills the Caddyfile's {$VAR} placeholders from it.
 printf 'DOMAIN=%s\nACME_EMAIL=%s\nWEBSITE_ALIAS_DOMAINS=%s\nMTA_STS_ALIAS_NAMES=%s\n' "$domain" "$acme_email" "${website_alias_domains//,/ }" "$mta_sts_alias_names" > /run/caddy/environment
 
-mkdir -p /run/caddy/mta-sts/.well-known
-mta_sts_policy=$(fetch_matching_parameter mta-sts-policy mta-sts-policy)
-printf '%s\n' "$mta_sts_policy" > /run/caddy/mta-sts/.well-known/mta-sts.txt
-
-# stalwart-apply.sh applies the plan rendered here, and Stalwart reads its DKIM and Web Push keys,
-# its relay password, and its deSEC token from the files the plan names.
-mail_user=$($script_utils fetch-parameter mail-user)
-dkim_selector=$($script_utils fetch-parameter dkim-selector)
-tunnel_name=$(fetch_matching_parameter tunnel-name hostname)
+# confined appends each line of a service's arguments file to its command as one argument.
+mail_user=$(fetch_word mail-user)
+dkim_selector=$(fetch_word dkim-selector)
 relay_host=$(fetch_matching_parameter relay-host hostname)
 relay_username=$(fetch_matching_parameter relay-username access-key-id)
-$script_utils stalwart-plan "$domain" "$mail_alias_domains" "$acme_email" "$dkim_selector" "$mail_user" "$tunnel_name" "$relay_host" "$relay_username" < "$STATE_DIRECTORY/mail-password-hash" > /run/stalwart/plan.ndjson
-cp "$STATE_DIRECTORY/dkim-key" "$STATE_DIRECTORY/web-push-key" "$STATE_DIRECTORY/relay-password" "$STATE_DIRECTORY/desec-token" /run/stalwart/
-# wireguard-sync gives wg0 the VM's key, whose public half vm-resources provision recorded.
-cp "$STATE_DIRECTORY/wireguard-key" /run/wireguard/private-key
-# device-preshared-keys gathers the stored keys into a JSON object of device name to key, which wireguard-sync
-# reads. vm-resources remove-device removes a device from wireguard-devices alone, so device-preshared-keys
-# also drops an unlisted device's key from the secret store.
-$script_utils fetch-parameter wireguard-devices | $script_utils device-preshared-keys "$STATE_DIRECTORY" > /run/wireguard/device-preshared-keys
-# PostgreSQL clients reach it over WireGuard under the tunnel name and trust only the tunnel CA,
-# which vm-resources provision makes. Each boot issues PostgreSQL a certificate for a key made for that boot,
-# so the CA key stays in the secret store.
-tunnel_ca_certificate=$($script_utils fetch-parameter tunnel-ca-certificate)
-# PostgreSQL reads the key through its group, which the directory's setgid bit gives the files, and
-# openssl writes a key with mode 0600. The certificate lasts under Apple's 825-day limit.
-openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /run/postgresql-tls/tunnel-key
-chmod 0640 /run/postgresql-tls/tunnel-key
-openssl x509 -new -force_pubkey /run/postgresql-tls/tunnel-key -subj "/CN=$tunnel_name" -CA <(printf '%s' "$tunnel_ca_certificate") -CAkey "$STATE_DIRECTORY/tunnel-ca-key" -days 397 \
-    -extfile <(printf 'subjectAltName=DNS:%s\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n' "$tunnel_name") -out /run/postgresql-tls/tunnel-certificate
-printf 'STALWART_PUBLIC_URL=https://%s\n' "$tunnel_name" > /run/stalwart/environment
+printf '%s\n' -user "$mail_user" > "$RUNTIME_DIRECTORY/david-arguments"
+printf '%s\n' -hostname "mail.$domain" -recipients "$recipients" -user "$mail_user" -relay "$relay_host:465" \
+    -relay-user "$relay_username" -dkim-domain "$domain" -dkim-selector "$dkim_selector" > "$RUNTIME_DIRECTORY/solomail-arguments"
+mta_sts_mode=$(fetch_word mta-sts-mode)
+mta_sts_max_age=$(fetch_word mta-sts-max-age)
+printf '%s\n' -mta-sts-mode "$mta_sts_mode" -mta-sts-max-age "$mta_sts_max_age" >> "$RUNTIME_DIRECTORY/solomail-arguments"
+# gologdb admits its administrative login from loopback, or from the networks of this parameter in
+# its place.
+: > "$RUNTIME_DIRECTORY/gologdb-arguments"
+if grep -qx gologdb-admin-networks <<< "$keys"; then
+    admin_networks=$(fetch_word gologdb-admin-networks)
+    printf '%s\n' -admin-networks "$admin_networks" > "$RUNTIME_DIRECTORY/gologdb-arguments"
+fi
+
+mkdir -p /run/david /run/solomail /run/gologdb
+# The user IDs are those of the services in /etc/confined.json.
+give_secret david-password-hash 2003 /run/david/password-hash
+give_secret mail-password-hash 2002 /run/solomail/password-hash
+give_secret relay-password 2002 /run/solomail/relay-password
+give_secret dkim-key 2002 /run/solomail/dkim-key.pem
+give_secret desec-token 2002 /run/solomail/desec-token
+give_secret gologdb-admin-password-hash 2004 /run/gologdb/admin-password-hash
+# tailscale-up.sh needs the key only until the VM has joined, so a boot without one goes on.
+if [ -e "$STATE_DIRECTORY/tailscale-auth-key" ]; then
+    give_secret tailscale-auth-key 0 "$RUNTIME_DIRECTORY/tailscale-auth-key"
+fi

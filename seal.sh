@@ -39,8 +39,8 @@ case $1 in
         export_attributes $systemd_boot
         ;;
     # Fedora's crypto policy rejects SHA-1 signatures, so the PCR 11 policy covers the SHA-256 bank
-    # alone. The signature covers PCR 11 only through leave-initrd. fstab's /var mount orders the
-    # unlock before sysinit.target, after which systemd-pcrphase-sysinit extends PCR 11.
+    # alone. The signature covers PCR 11 only through leave-initrd. After unlock-var.sh, a step of
+    # confined.json extends PCR 11 with sysinit, which ends the unlock for every later process.
     uki-policy)
         openssl genrsa -out /tmp/policy.key 2048
         build_uki /tmp --pcr-banks sha256 --pcr-private-key /tmp/policy.key --pcr-public-key $sealed/pcr.pub.pem --phases=enter-initrd:leave-initrd

@@ -2,7 +2,7 @@
 	email {$ACME_EMAIL}
 	admin off
 	persist_config off
-	# caddy.socket passes Caddy the port 80 socket as fd/3 and the port 443 socket as fd/4, and every site
+	# The init passes Caddy the port 80 socket as fd/3 and the port 443 socket as fd/4, and every site
 	# binds one of them. The last site below issues the redirects to HTTPS, on fd/3.
 	auto_https disable_redirects
 	servers {
@@ -54,8 +54,7 @@
 mta-sts.{$DOMAIN} {$MTA_STS_ALIAS_NAMES} {
 	bind fd/4
 	import security_headers
-	root * /run/caddy/mta-sts
-	file_server
+	reverse_proxy 127.0.0.1:8480
 }
 
 http:// {
