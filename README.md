@@ -2,10 +2,6 @@
 
 This repository builds a sealed bootc image of Fedora that runs personal web and mail services on one AWS Graviton VM. Every boot renders its configuration from AWS Parameter Store and the VM's secret store (see [Secret Handling](docs/hardening.md#secrets)). `./vm-resources provision` puts every deployment-specific setting and secret the VM needs into Parameter Store. Caddy serves the public static site, and the MTA-STS policy at `mta-sts.<DOMAIN>` and at the same name under each mail alias domain, on port 443. Stalwart receives mail for `<DOMAIN>` on port 25 and sends the mailbox's outbound mail, signed with its own DKIM key, through Amazon SES's SMTP interface. PostgreSQL and Stalwart's IMAP, submission, JMAP, CalDAV, CardDAV, and WebDAV answer only WireGuard peers: my devices, and the jobs that a project's PostgreSQL schema admits.
 
-![You push to CodeCommit. A build instance signs an image with KMS and pushes it to ECR. The VM pulls the image hourly and takes its settings from Parameter Store. Caddy, Stalwart, PostgreSQL, and WireGuard run on the VM. The internet and WireGuard peers reach the VM, and the VM sends outbound mail to Amazon SES.](docs/overview.svg)
-
-The logos belong to their projects.
-
 ## Why
 
 Nothing logs into the VM. The OS is a container image that each build signs. The VM boots only the signed OS, and `/var` unlocks only for a boot that satisfies its TPM policy (see [Boot Chain and Disk](docs/hardening.md#boot-chain-and-disk)). Only a signed image update changes the OS. The build checks a signature on each package, archive, and release the image takes from elsewhere, with the exceptions that [Design Choices](docs/design.md) names. That page also compares the design with Fedora CoreOS, NixOS, Guix, and Ansible.

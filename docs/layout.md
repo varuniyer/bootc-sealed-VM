@@ -14,7 +14,7 @@
 - `infrastructure.yaml` is the CloudFormation template for the deployment's resources outside the VM (see [Provision the VM](deployment.md#2-provision-the-vm)).
 - `build-and-publish.sh` is the build that each build instance runs (see [Builds](architecture.md)).
 - `seal.sh` prepares and attaches the Secure Boot and PCR signatures inside the sealing-tools image (see [Signing Keys](hardening.md#boot-chain-and-disk)).
-- `docs/` holds the documentation pages that `README.md` indexes, and `overview.svg`, the diagram that `README.md` embeds.
+- `docs/` holds the documentation pages that `README.md` indexes.
 - `AGENTS.md` holds the rules for work on this repository, and `test-checklist.md` lists the untested claims of `AGENTS.md`.
 - `fedora/` holds the base's recipe (see [Base Image](architecture.md)). `install-builder.sh` and `builder.rpmmacros` install the builder, and `fedora.repo` is the one package repository that the builder installs from and holds, with its source packages. `download-source-rpms.sh` is the `fedora-source-rpms` stage's script. `rebuild-packages.sh` is the `fedora-rpms` stage's script, and `rebuilt/` holds one directory for each package it rebuilds (see [Rebuilt Fedora Packages](architecture.md)). `rebuilt.repo`, `manifest.yaml`, `dracut.conf`, `postprocess.sh`, and `compose.sh` serve the `fedora-compose` stage.
 
