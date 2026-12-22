@@ -159,6 +159,23 @@ type Address struct {
 	PublicIP     string
 }
 
+// EmailIdentity holds what SES records for a domain identity that its DNS records derive from: the
+// tokens of its Easy DKIM CNAME records, the DNS zone those records point into, which is nil without
+// Easy DKIM, and its custom MAIL FROM domain, which is nil while it has none. Verified is set once SES has verified the identity.
+type EmailIdentity struct {
+	DKIMTokens     []string
+	DKIMZone       *string
+	MailFromDomain *string
+	Verified       bool
+}
+
+// EmailAccount holds what SES records for the account in one Region: whether it lifts the sandbox's
+// limits, and the status of AWS's review of a request to lift them, which is nil while no request exists.
+type EmailAccount struct {
+	ProductionAccess bool
+	ReviewStatus     *string
+}
+
 // Subnet is one default subnet and its availability zone.
 type Subnet struct {
 	ID   string

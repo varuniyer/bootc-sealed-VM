@@ -26,6 +26,8 @@ import (
 	kmstypes "github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/aws-sdk-go-v2/service/sesv2"
+	sesv2types "github.com/aws/aws-sdk-go-v2/service/sesv2/types"
 	"github.com/aws/aws-sdk-go-v2/service/sfn"
 	sfntypes "github.com/aws/aws-sdk-go-v2/service/sfn/types"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
@@ -95,6 +97,8 @@ type fakeAccount struct {
 	changeSets      map[string]*fakeChangeSet
 	objectPaths     map[string]bool
 	rpmBucketPolicy bool
+	emailIdentity   *sesv2.GetEmailIdentityOutput
+	sesAccount      sesv2.GetAccountOutput
 	rebootState     int
 	boots           int
 	storedSecrets   map[string]string
@@ -511,6 +515,26 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 			delete(account.objectPaths, aws.ToString(request.Bucket)+"/"+aws.ToString(object.Key))
 		}
 		return response, nil
+
+	case *sesv2.GetAccountInput:
+		return &account.sesAccount, nil
+	case *sesv2.PutAccountDetailsInput:
+		if !aws.ToBool(request.ProductionAccessEnabled) || request.MailType != sesv2types.MailTypeTransactional || aws.ToString(request.WebsiteURL) != "https://"+account.settings.Domain || request.ContactLanguage != sesv2types.ContactLanguageEn {
+			return nil, errors.New("the fake account was asked for something else than production access for the domain's website")
+		}
+		account.sesAccount.Details = &sesv2types.AccountDetails{ReviewDetails: &sesv2types.ReviewDetails{Status: sesv2types.ReviewStatusPending}}
+		return &sesv2.PutAccountDetailsOutput{}, nil
+	case *sesv2.CreateEmailIdentityInput:
+		account.emailIdentity = easyDKIMIdentity("")
+		return &sesv2.CreateEmailIdentityOutput{}, nil
+	case *sesv2.PutEmailIdentityMailFromAttributesInput:
+		account.emailIdentity.MailFromAttributes = &sesv2types.MailFromAttributes{MailFromDomain: request.MailFromDomain}
+		return &sesv2.PutEmailIdentityMailFromAttributesOutput{}, nil
+	case *sesv2.GetEmailIdentityInput:
+		if account.emailIdentity == nil || aws.ToString(request.EmailIdentity) != account.settings.Domain {
+			return nil, &sesv2types.NotFoundException{}
+		}
+		return account.emailIdentity, nil
 	}
 	account.t.Fatalf("the fake account does not answer %s.%s", call.Service, call.Operation)
 	return nil, nil

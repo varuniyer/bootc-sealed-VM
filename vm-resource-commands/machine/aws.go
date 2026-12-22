@@ -16,6 +16,8 @@ import (
 	kmstypes "github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	s3types "github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/aws-sdk-go-v2/service/sesv2"
+	sesv2types "github.com/aws/aws-sdk-go-v2/service/sesv2/types"
 	"github.com/aws/aws-sdk-go-v2/service/sfn"
 	sfntypes "github.com/aws/aws-sdk-go-v2/service/sfn/types"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
@@ -55,6 +57,73 @@ func AccountID() (string, string) {
 
 func cloudFormation() *cloudformation.Client {
 	return cloudformation.NewFromConfig(*awsConfig)
+}
+
+// GetEmailIdentity returns the SES identity of the name, and false while SES holds none.
+func GetEmailIdentity(name string) (EmailIdentity, bool, string) {
+	fetched, err := sesv2.NewFromConfig(*awsConfig).GetEmailIdentity(signalContext, &sesv2.GetEmailIdentityInput{EmailIdentity: aws.String(name)})
+	var notFound *sesv2types.NotFoundException
+	if errors.As(err, &notFound) {
+		return EmailIdentity{}, false, ""
+	}
+	if err != nil {
+		return EmailIdentity{}, false, err.Error()
+	}
+	identity := EmailIdentity{Verified: fetched.VerifiedForSendingStatus}
+	if fetched.DkimAttributes != nil {
+		identity.DKIMTokens = fetched.DkimAttributes.Tokens
+		identity.DKIMZone = fetched.DkimAttributes.SigningHostedZone
+	}
+	if fetched.MailFromAttributes != nil {
+		identity.MailFromDomain = fetched.MailFromAttributes.MailFromDomain
+	}
+	return identity, true, ""
+}
+
+// CreateEmailIdentity creates the SES domain identity of the name, which signs with Easy DKIM.
+func CreateEmailIdentity(name string) string {
+	_, err := sesv2.NewFromConfig(*awsConfig).CreateEmailIdentity(signalContext, &sesv2.CreateEmailIdentityInput{EmailIdentity: aws.String(name)})
+	if err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// PutEmailIdentityMailFromDomain sets the custom MAIL FROM domain of the SES identity of the name.
+// SES then sends with amazonses.com as the MAIL FROM domain while the domain's MX record is missing.
+func PutEmailIdentityMailFromDomain(name string, mailFromDomain string) string {
+	_, err := sesv2.NewFromConfig(*awsConfig).PutEmailIdentityMailFromAttributes(signalContext, &sesv2.PutEmailIdentityMailFromAttributesInput{
+		EmailIdentity: aws.String(name), MailFromDomain: aws.String(mailFromDomain), BehaviorOnMxFailure: sesv2types.BehaviorOnMxFailureUseDefaultValue,
+	})
+	if err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// GetEmailAccount returns the SES account's access to sending in this machine's Region.
+func GetEmailAccount() (EmailAccount, string) {
+	fetched, err := sesv2.NewFromConfig(*awsConfig).GetAccount(signalContext, &sesv2.GetAccountInput{})
+	if err != nil {
+		return EmailAccount{}, err.Error()
+	}
+	account := EmailAccount{ProductionAccess: fetched.ProductionAccessEnabled}
+	if fetched.Details != nil && fetched.Details.ReviewDetails != nil {
+		account.ReviewStatus = aws.String(string(fetched.Details.ReviewDetails.Status))
+	}
+	return account, ""
+}
+
+// RequestProductionAccess asks AWS to lift the SES sandbox's limits for transactional mail whose
+// sender's website is websiteURL, which AWS reviews before it answers.
+func RequestProductionAccess(websiteURL string) string {
+	_, err := sesv2.NewFromConfig(*awsConfig).PutAccountDetails(signalContext, &sesv2.PutAccountDetailsInput{
+		ProductionAccessEnabled: aws.Bool(true), MailType: sesv2types.MailTypeTransactional, WebsiteURL: aws.String(websiteURL), ContactLanguage: sesv2types.ContactLanguageEn,
+	})
+	if err != nil {
+		return err.Error()
+	}
+	return ""
 }
 
 // DescribeStack returns the stack of the name, and false while CloudFormation holds no stack of

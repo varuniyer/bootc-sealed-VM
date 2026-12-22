@@ -101,6 +101,72 @@ var commandTable = []command{
 		}
 		return ""
 	}},
+	{name: "create-ses-identity", summary: "Create the SES identity of <DOMAIN> and publish the DNS records that it needs", run: func(arguments []string) string {
+		// SES holds the identity's DKIM tokens, so no typed value reaches a command line. Easy DKIM's
+		// CNAME records point into the zone that SES names, and the MAIL FROM domain's MX and SPF records
+		// let SPF align with <DOMAIN> for DMARC.
+		if len(arguments) > 0 {
+			return noArgumentsFailure
+		}
+		env, failure := loadEnvironment()
+		if failure != "" {
+			return failure
+		}
+		region, failure := awsconfig.Configure()
+		if failure != "" {
+			return failure
+		}
+		domain := env.settings.Domain
+		mailFromDomain := "bounce." + domain
+		identity, found, failure := machine.GetEmailIdentity(domain)
+		if failure != "" {
+			return failure
+		}
+		if !found {
+			failure = machine.CreateEmailIdentity(domain)
+			if failure != "" {
+				return failure
+			}
+			machine.Log("create-ses-identity created the SES identity " + domain + " in " + region + ".")
+			identity, _, failure = machine.GetEmailIdentity(domain)
+			if failure != "" {
+				return failure
+			}
+		}
+		if len(identity.DKIMTokens) == 0 || identity.DKIMZone == nil {
+			return "the SES identity of " + domain + " holds no Easy DKIM tokens, so it signs with a key that only SES holds, which this command cannot publish"
+		}
+		if identity.MailFromDomain == nil || *identity.MailFromDomain != mailFromDomain {
+			failure = machine.PutEmailIdentityMailFromDomain(domain, mailFromDomain)
+			if failure != "" {
+				return failure
+			}
+			machine.Log("create-ses-identity set the MAIL FROM domain of " + domain + " to " + mailFromDomain + ".")
+		}
+		tokenManagementToken, failure := prompt.ReadSecret("deSEC token-management token")
+		if failure != "" {
+			return failure
+		}
+		return env.withRunToken("create-ses-identity", tokenManagementToken, func(runToken desec.RunToken) string {
+			var rrsets []plannedRRset
+			for _, token := range identity.DKIMTokens {
+				rrsets = appendRRset(rrsets, token+"._domainkey."+domain, "CNAME", token+"."+*identity.DKIMZone+".")
+			}
+			// SES accepts exactly one MX record at the MAIL FROM domain.
+			rrsets = appendRRset(rrsets, mailFromDomain, "MX", "10 feedback-smtp."+region+".amazonses.com.")
+			rrsets = appendSPF(rrsets, mailFromDomain, "v=spf1 include:amazonses.com ~all")
+			_, written, failure := writeRRsets(runToken, rrsets)
+			if failure != "" {
+				return failure
+			}
+			if written {
+				machine.Log("create-ses-identity wrote the SES records of " + domain + ".")
+			} else {
+				machine.Log("The SES records of " + domain + " are unchanged.")
+			}
+			return ""
+		})
+	}},
 	{name: "deprovision", summary: "Remove everything provision made, the VM and its data included, once the operator confirms", run: noArguments(environment.deprovision)},
 	{name: "provision", summary: "Create the deployment and its VM while no VM exists", run: noArguments(environment.provision)},
 	{name: "publish-tlsa", summary: "Pin the key of Stalwart's certificate in the TLSA record of mail.<DOMAIN>", run: func(arguments []string) string {
@@ -212,6 +278,45 @@ var commandTable = []command{
 		}
 		return putDevices(path, kept)
 	}},
+	{name: "request-ses-production-access", summary: "Ask AWS to lift the SES sandbox's limits once SES has verified the identity of <DOMAIN>", run: noArguments(func(env environment) string {
+		// AWS leaves a request unchanged while it reviews it, and it names a verified identity as the
+		// way to get a request approved faster, so the command asks once SES has verified the identity.
+		region, failure := awsconfig.Configure()
+		if failure != "" {
+			return failure
+		}
+		account, failure := machine.GetEmailAccount()
+		if failure != "" {
+			return failure
+		}
+		if account.ProductionAccess {
+			machine.Log("SES in " + region + " already lifts the sandbox's limits.")
+			return ""
+		}
+		if account.ReviewStatus != nil {
+			switch *account.ReviewStatus {
+			case "PENDING":
+				machine.Log("AWS is reviewing the request for SES in " + region + ".")
+				return ""
+			case "DENIED", "FAILED":
+				return "AWS ended its review of the request for SES in " + region + " as " + *account.ReviewStatus + ", so this command stops without sending a second request"
+			}
+		}
+		domain := env.settings.Domain
+		identity, found, failure := machine.GetEmailIdentity(domain)
+		if failure != "" {
+			return failure
+		}
+		if !found || !identity.Verified {
+			return "SES has not verified an identity for " + domain + " in " + region + ". Run create-ses-identity, and run this command again once SES verifies the identity"
+		}
+		failure = machine.RequestProductionAccess("https://" + domain)
+		if failure != "" {
+			return failure
+		}
+		machine.Log("request-ses-production-access asked AWS to lift the sandbox's limits for SES in " + region + ". AWS answers within 96 hours.")
+		return ""
+	})},
 	{name: "reserve-address", summary: "Allocate the VM's Elastic IP address", run: func(arguments []string) string {
 		// The address stays this account's across reprovisioning, so DNS never names an address that
 		// AWS can give another account.
