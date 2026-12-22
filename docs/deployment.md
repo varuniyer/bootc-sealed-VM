@@ -60,23 +60,8 @@ export AWS_DEFAULT_REGION
 Each password holds printable ASCII alone. The command hashes each with PBKDF2-HMAC-SHA-256 at 600,000 iterations, so only the hashes reach Parameter Store. The commands hold each secret and password hash in their own memory and send it only inside a request, in its body or its Authorization header, so it stays out of argv, the environment, shell history, and local disk.
 
 Commit the edited settings, then create this repository's, the website's, and the four projects' CodeCommit repositories and push `main` to each before you provision. `./vm-resources create-codecommit-repositories` creates the ones that are missing, outside the stack, so deleting the stack leaves them. A push before the stack exists starts no build.
-```bash
-./vm-resources create-codecommit-repositories
-git config credential.https://git-codecommit.<REGION>.amazonaws.com.helper '!aws codecommit credential-helper $@'
-git config credential.https://git-codecommit.<REGION>.amazonaws.com.UseHttpPath true
-git remote add codecommit https://git-codecommit.<REGION>.amazonaws.com/v1/repos/bootc-sealed-vm
-git push codecommit main
-```
 
-In the website's checkout, run the `git` commands with `<WEBSITE_REPOSITORY>` in place of `bootc-sealed-vm`. Each push runs the credential helper through the machine's own AWS CLI.
-
-In each project's checkout, give `origin` a second push URL, so one `git push` updates GitHub and the project's CodeCommit repository. The first command keeps the GitHub URL as a push URL, because a configured push URL replaces the fetch URL for pushes. The two `git config credential` commands above apply in each checkout too.
-```bash
-origin_url=$(git remote get-url origin)
-git remote set-url --add --push origin "$origin_url"
-git remote set-url --add --push origin https://git-codecommit.<REGION>.amazonaws.com/v1/repos/<PROJECT_REPOSITORY>
-git push origin main
-```
+`./vm-resources create-codecommit-repositories` and the `git` commands that push this repository are in the [Quickstart](../README.md#quickstart). In the website's and each project's checkout, run its `git` commands with that repository's CodeCommit name in place of `bootc-sealed-vm`. They give `origin` two push URLs, so one `git push` updates GitHub and CodeCommit. The first `set-url` keeps the GitHub URL as a push URL, because a configured push URL replaces the fetch URL for pushes. Each push to CodeCommit runs the credential helper through the machine's own AWS CLI.
 
 ## 2. Provision the VM
 

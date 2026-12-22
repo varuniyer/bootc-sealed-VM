@@ -26,8 +26,10 @@ You need an AWS account, a domain on deSEC, and a Tailscale tailnet with MagicDN
    ./vm-resources create-codecommit-repositories
    git config credential.https://git-codecommit.<REGION>.amazonaws.com.helper '!aws codecommit credential-helper $@'
    git config credential.https://git-codecommit.<REGION>.amazonaws.com.UseHttpPath true
-   git remote add codecommit https://git-codecommit.<REGION>.amazonaws.com/v1/repos/bootc-sealed-vm
-   git push codecommit main
+   origin_url=$(git remote get-url origin)
+   git remote set-url --add --push origin "$origin_url"
+   git remote set-url --add --push origin https://git-codecommit.<REGION>.amazonaws.com/v1/repos/bootc-sealed-vm
+   git push origin main
    ```
 5. Create a deSEC token-management token named `token-management` and a one-time Tailscale auth key, then provision the VM. The command prompts for its secrets, starts the first build, and waits until the VM's first boot has stored them:
    ```bash
