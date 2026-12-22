@@ -66,23 +66,9 @@ func TestReadersAgreeOnOneDocument(t *testing.T) {
 	if len(first) != 2 || text[first[1]] != '{' {
 		t.Errorf("ItemStarts = %v", first)
 	}
-	members, ok := readRecord(text, start)
-	if !ok || len(members) != 3 || members[0].Value.Kind != '[' || members[2].Value.Kind != '{' {
-		t.Errorf("readRecord = %v, %v", members, ok)
-	}
-	if members, ok := readRecord("null", 0); !ok || len(members) != 0 {
-		t.Errorf("readRecord(null) = %v, %v", members, ok)
-	}
-	if _, ok := readRecord("[]", 0); ok {
-		t.Error("readRecord accepted an array")
-	}
 	out, ok := appendCompact(nil, ` { "k" : [ 1.0e0 , "a\/b" ] , "k":true } `, 1)
 	if !ok || string(out) != `{"k":[1,"a/b"],"k":true}` {
 		t.Errorf("appendCompact = %q, %v", out, ok)
-	}
-	starts, ok := valueStarts("{\"a\":1}{\"b\":2}\n 3 ")
-	if !ok || len(starts) != 3 || starts[1] != 7 || starts[2] != 16 {
-		t.Errorf("valueStarts = %v, %v", starts, ok)
 	}
 }
 

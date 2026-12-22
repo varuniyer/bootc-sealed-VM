@@ -1,5 +1,4 @@
-// Package commands holds the JSON reader and writer and the command code that script-utils,
-// wireguard-sync, and wireguard-peer-traffic run.
+// Package commands holds the JSON reader and writer and the command code that script-utils runs.
 package commands
 
 import (
@@ -19,28 +18,12 @@ type Value struct {
 	Text string
 }
 
-type Member struct {
-	Key   string
-	Value Value
-}
-
 // byteAt returns s[i], and 0, which no JSON text holds outside a string, when s ends before i.
 func byteAt(s string, i int) byte {
 	if i < len(s) {
 		return s[i]
 	}
 	return 0
-}
-
-// field returns the value of key's last member, so an object that repeats a key gives its last
-// value, and null without one.
-func field(members []Member, key string) Value {
-	for _, member := range slices.Backward(members) {
-		if member.Key == key {
-			return member.Value
-		}
-	}
-	return Value{Kind: 'n'}
 }
 
 // AppendQuoted appends text as a JSON string, with an escape for the quotation mark, the
@@ -188,47 +171,6 @@ func ReadScalar(s string, i int) (Value, bool) {
 	return scalarValue(token), true
 }
 
-// readRecord returns the members of the object at s[i], or none for a null, so every field of a
-// null reads as null. Any other value fails. A member's value is read one level deep: an array or
-// an object keeps its kind alone.
-func readRecord(s string, i int) ([]Member, bool) {
-	decoder := newDecoder(s, i)
-	token, err := decoder.ReadToken()
-	if err != nil {
-		return nil, false
-	}
-	if token.Kind() == 'n' {
-		return nil, true
-	}
-	if token.Kind() != '{' {
-		return nil, false
-	}
-	var members []Member
-	for decoder.PeekKind() != '}' {
-		keyToken, err := decoder.ReadToken()
-		if err != nil {
-			return nil, false
-		}
-		// A token's String is void after the next read, so the key is copied first.
-		key := keyToken.String()
-		var value Value
-		if kind := decoder.PeekKind(); kind == '{' || kind == '[' {
-			if decoder.SkipValue() != nil {
-				return nil, false
-			}
-			value = Value{Kind: byte(kind)}
-		} else {
-			token, err := decoder.ReadToken()
-			if err != nil {
-				return nil, false
-			}
-			value = scalarValue(token)
-		}
-		members = append(members, Member{Key: key, Value: value})
-	}
-	return members, true
-}
-
 // DocumentStart returns the index of the value that s holds whole, with space around it.
 func DocumentStart(s string) (int, bool) {
 	start := len(s) - len(strings.TrimLeft(s, " \t\n\r"))
@@ -339,4 +281,74 @@ func appendCompact(out []byte, s string, i int) ([]byte, bool) {
 			return append(out, bytes.TrimSuffix(written.Bytes(), []byte{'\n'})...), true
 		}
 	}
+}
+
+// ParseInteger returns the value of the number literal that ReadScalar accepted, when that value
+// is an integer from 0 whose digits integerText matches. The value is the number's, as RFC 8259 reads it, so
+// 5, 5.0, 5e0, and 50e-1 each write 5.
+func ParseInteger(literal string) (int, bool) {
+	// appendNumber spells an integer of that range with its digits alone, and any other value with a
+	// sign, a point, or an exponent.
+	spelling := string(appendNumber(nil, literal))
+	if !integerText.MatchString(spelling) {
+		return 0, false
+	}
+	n, _ := strconv.Atoi(spelling)
+	return n, true
+}
+
+// sameValue reports whether the value at a[i] equals the value at b[k], as values and not as
+// texts: two numbers are equal when appendNumber writes them the same, and two objects when they
+// have the same keys and each key's last values are equal.
+func sameValue(a string, i int, b string, k int) bool {
+	if byteAt(a, i) == '[' {
+		aItems, ok1 := ItemStarts(a, i)
+		bItems, ok2 := ItemStarts(b, k)
+		if !ok1 || !ok2 || len(aItems) != len(bItems) {
+			return false
+		}
+		for n := range aItems {
+			if !sameValue(a, aItems[n], b, bItems[n]) {
+				return false
+			}
+		}
+		return true
+	}
+	if byteAt(a, i) == '{' {
+		aEntries, ok1 := ReadEntries(a, i)
+		bEntries, ok2 := ReadEntries(b, k)
+		if !ok1 || !ok2 {
+			return false
+		}
+		for _, entry := range bEntries {
+			if _, found := EntryStart(aEntries, entry.Key); !found {
+				return false
+			}
+		}
+		for _, entry := range aEntries {
+			aStart, _ := EntryStart(aEntries, entry.Key)
+			bStart, found := EntryStart(bEntries, entry.Key)
+			if !found || !sameValue(a, aStart, b, bStart) {
+				return false
+			}
+		}
+		return true
+	}
+	aValue, ok1 := ReadScalar(a, i)
+	bValue, ok2 := ReadScalar(b, k)
+	if !ok1 || !ok2 || aValue.Kind != bValue.Kind {
+		return false
+	}
+	if aValue.Kind == '0' {
+		return string(appendNumber(nil, aValue.Text)) == string(appendNumber(nil, bValue.Text))
+	}
+	return aValue.Text == bValue.Text
+}
+
+// SameDocument reports whether a and b each hold one JSON value whole and the two values are equal
+// as sameValue compares them. A text that holds no such value equals nothing.
+func SameDocument(a string, b string) bool {
+	aStart, ok1 := DocumentStart(a)
+	bStart, ok2 := DocumentStart(b)
+	return ok1 && ok2 && sameValue(a, aStart, b, bStart)
 }

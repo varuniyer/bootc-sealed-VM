@@ -10,11 +10,8 @@ import (
 // settingName is an uppercase shell variable name.
 var settingName = regexp.MustCompile(`\A[A-Z][A-Z0-9_]*\z`)
 
-// integerDigits matches at most as many digits as maxCount has, so strconv.Atoi returns the exact
-// value of each match of integerText.
-var integerDigits = `[0-9]{1,` + strconv.Itoa(len(strconv.Itoa(maxCount))) + `}`
-
-var integerText = regexp.MustCompile(`\A` + integerDigits + `\z`)
+// integerText matches at most 18 digits, so strconv.Atoi returns the exact value of each match.
+var integerText = regexp.MustCompile(`\A[0-9]{1,18}\z`)
 
 // SettingAssignments returns a bash assignment of each member of settings, the JSON object of
 // settings.json, on a line of its own, like REPOSITORY='bootc-sealed-vm'.

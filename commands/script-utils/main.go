@@ -37,26 +37,6 @@ func main() {
 		"pcr-signature": func() {
 			stdio.Filter(arguments, 1, "script-utils pcr-signature <signature> < pcr-policy.json", func(sourceText string) (string, bool) { return commands.PcrSignature(sourceText, arguments[0]) }, "pcr-signature: standard input is no JSON object whose sha256 member's first item is an object, or the signature is not printable ASCII.")
 		},
-		"plan-differences": func() {
-			if len(arguments) != 2 {
-				stdio.ExitUsage("script-utils plan-differences <plan> <snapshot>")
-			}
-			plan, err1 := os.ReadFile(arguments[0])
-			snapshot, err2 := os.ReadFile(arguments[1])
-			if err1 != nil || err2 != nil {
-				os.Stderr.WriteString("plan-differences: the plan or the snapshot cannot be read.\n")
-				os.Exit(1)
-			}
-			differences, ok := commands.PlanDifferences(string(plan), string(snapshot))
-			if !ok {
-				os.Stderr.WriteString("plan-differences: the plan or the snapshot is no sequence of Stalwart operations.\n")
-				os.Exit(1)
-			}
-			os.Stdout.WriteString(differences)
-		},
-		"planned-objects": func() {
-			stdio.Filter(arguments, 0, "script-utils planned-objects < <plan>", commands.PlannedObjects, "planned-objects: standard input is no sequence of JSON objects with an @type and an object.")
-		},
 		"rawhide-release": func() {
 			stdio.Filter(arguments, 0, "script-utils rawhide-release < <Bodhi releases>", commands.RawhideRelease, "rawhide-release: standard input holds no FEDORA release of the rawhide branch whose version is an integer.")
 		},
@@ -65,11 +45,6 @@ func main() {
 		},
 		"aws-credentials": func() {
 			stdio.Filter(arguments, 0, "script-utils aws-credentials < <IMDS credentials>", commands.AwsCredentials, "aws-credentials: standard input is no JSON object whose AccessKeyId, SecretAccessKey, and Token are printable ASCII without a quotation mark or a backslash.")
-		},
-		"device-preshared-keys": func() {
-			stdio.FilterLogged(arguments, 1, "script-utils device-preshared-keys <directory> < <wireguard-devices>", func(devices string) (string, bool) {
-				return commands.DevicePresharedKeys(arguments[0], devices)
-			})
 		},
 		"ecr-auth": func() {
 			stdio.Filter(arguments, 0, "script-utils ecr-auth < <GetAuthorizationToken answer>", commands.EcrAuth, "ecr-auth: standard input is no JSON object whose first authorizationData item holds a proxyEndpoint and an authorizationToken.")
@@ -99,15 +74,6 @@ func main() {
 			stdio.Filter(arguments, argumentCount, usage, func(sourceText string) (string, bool) {
 				return commands.MatchingValue(pattern, sourceText)
 			}, failure)
-		},
-		"stalwart-plan": func() {
-			acme := len(arguments) == 0 || arguments[0] != "--without-acme"
-			if !acme {
-				arguments = arguments[1:]
-			}
-			stdio.Filter(arguments, 8, "script-utils stalwart-plan [--without-acme] <domain> <mail alias domains> <ACME email> <DKIM selector> <mail user> <tunnel name> <relay host> <relay username> < <mail password hash>", func(hash string) (string, bool) {
-				return commands.StalwartPlan(acme, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6], arguments[7], hash)
-			}, "stalwart-plan: each argument and the hash must be printable ASCII.")
 		},
 		"store-pending-secrets": func() {
 			stdio.FilterLogged(arguments, 1, "script-utils store-pending-secrets <directory> < <pending secrets>", func(pending string) (string, bool) {

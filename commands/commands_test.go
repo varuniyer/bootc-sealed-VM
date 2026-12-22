@@ -3,15 +3,17 @@ package commands
 import (
 	"math/big"
 	"math/rand"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
 )
 
+// largestInteger is the largest value of 18 digits.
+const largestInteger = 999999999999999999
+
 func TestParseIntegerAgreesWithExactArithmetic(t *testing.T) {
 	random := rand.New(rand.NewSource(4))
-	limit := new(big.Rat).SetInt64(maxCount)
+	limit := new(big.Rat).SetInt64(largestInteger)
 	accepted := 0
 	for n := 0; n < 100000; n++ {
 		whole := "0"
@@ -50,7 +52,7 @@ func TestParseIntegerAgreesWithExactArithmetic(t *testing.T) {
 	if accepted < 5000 {
 		t.Errorf("only %d generated numbers were accepted", accepted)
 	}
-	for literal, want := range map[string]int{"5": 5, "5.0": 5, "5e0": 5, "50e-1": 5, "-0": 0, "0e5": 0, "999999999999999999": maxCount, "0.5e1": 5} {
+	for literal, want := range map[string]int{"5": 5, "5.0": 5, "5e0": 5, "50e-1": 5, "-0": 0, "0e5": 0, "999999999999999999": largestInteger, "0.5e1": 5} {
 		if got, ok := ParseInteger(literal); !ok || got != want {
 			t.Errorf("ParseInteger(%q) = %d, %v, want %d", literal, got, ok, want)
 		}
@@ -63,7 +65,6 @@ func TestParseIntegerAgreesWithExactArithmetic(t *testing.T) {
 }
 
 func TestMatchingValue(t *testing.T) {
-	policy := "version: STSv1\nmode: enforce\nmx: mail.example.org\nmax_age: 86400"
 	cases := []struct {
 		patternName string
 		text        string
@@ -96,13 +97,6 @@ func TestMatchingValue(t *testing.T) {
 		{"mail-alias-domains", "a.org, b.org", "a.org, b.org", true},
 		{"mail-alias-domains", ",,", ",,", false},
 		{"mail-alias-domains", "", "", false},
-		{"mta-sts-policy", policy + "\n", policy, true},
-		{"mta-sts-policy", strings.Replace(policy, "enforce", "testing", 1), strings.Replace(policy, "enforce", "testing", 1), true},
-		{"mta-sts-policy", strings.Replace(policy, "enforce", "none", 1), strings.Replace(policy, "enforce", "none", 1), true},
-		{"mta-sts-policy", strings.Replace(policy, "enforce", "maybe", 1), strings.Replace(policy, "enforce", "maybe", 1), false},
-		{"mta-sts-policy", strings.Replace(policy, "86400", "", 1), strings.Replace(policy, "86400", "", 1), false},
-		{"mta-sts-policy", policy + "\nextra: 1", policy + "\nextra: 1", false},
-		{"mta-sts-policy", "version: STSv1\nmode: enforce\nmx: mail.example.org\nmax_age: 1\n\nmx: evil.org", "version: STSv1\nmode: enforce\nmx: mail.example.org\nmax_age: 1\n\nmx: evil.org", false},
 	}
 	for _, c := range cases {
 		pattern, known := ValuePattern(c.patternName)
@@ -120,7 +114,7 @@ func TestMatchingValue(t *testing.T) {
 }
 
 func TestIsSecretStoreKey(t *testing.T) {
-	for key, want := range map[string]bool{"a": true, "A9": true, "mail-password-hash": true, "wireguard-preshared-key-laptop.1_x": true, "": false, ".hidden": false, "-a": false,
+	for key, want := range map[string]bool{"a": true, "A9": true, "mail-password-hash": true, "key-laptop.1_x": true, "": false, ".hidden": false, "-a": false,
 		"_a": false, "a/b": false, "../a": false, "a b": false, "a\n": false, "ü": false, "a\x00": false} {
 		if IsSecretStoreKey(key) != want {
 			t.Errorf("IsSecretStoreKey(%q) = %v, want %v", key, !want, want)
@@ -404,206 +398,6 @@ func TestStorePendingSecrets(t *testing.T) {
 					t.Errorf("the message quotes %q from %q: %q", text, c.pending, line)
 				}
 			}
-		}
-	}
-}
-
-func TestDevicePresharedKeys(t *testing.T) {
-	m := installFakeMachine(t)
-	m.files["/store/wireguard-preshared-key-alice"] = testKey(20)
-	m.files["/store/wireguard-preshared-key-bob"] = testKey(21)
-	m.files["/store/wireguard-preshared-key-gone"] = testKey(22)
-	m.files["/store/mail-password-hash"] = "keep"
-	got, ok := DevicePresharedKeys("/store", `{"bob":{},"alice":{},"nokey":{}}`)
-	want := `{"alice":"` + testKey(20) + `","bob":"` + testKey(21) + `"}` + "\n"
-	if !ok || got != want {
-		t.Errorf("DevicePresharedKeys = %q, %v, want %q", got, ok, want)
-	}
-	if _, exists := m.files["/store/wireguard-preshared-key-gone"]; exists {
-		t.Error("the key of an unlisted device stayed")
-	}
-	if m.files["/store/mail-password-hash"] != "keep" || len(m.files) != 3 {
-		t.Errorf("other files changed: %v", m.files)
-	}
-	if got, ok := DevicePresharedKeys("/store", `{}`); !ok || got != "{}\n" || len(m.files) != 1 {
-		t.Errorf("no devices gives %q, %v, files %v", got, ok, m.files)
-	}
-	for _, devices := range []string{`[]`, `null`, `{`, ``} {
-		m := installFakeMachine(t)
-		m.files["/store/wireguard-preshared-key-alice"] = testKey(20)
-		if _, ok := DevicePresharedKeys("/store", devices); ok {
-			t.Errorf("DevicePresharedKeys accepted %q", devices)
-		}
-		if len(m.files) != 1 {
-			t.Errorf("%q removed a key before it refused", devices)
-		}
-	}
-	m = installFakeMachine(t)
-	m.files["/store/wireguard-preshared-key-alice"] = "k\ney"
-	if _, ok := DevicePresharedKeys("/store", `{"alice":{}}`); ok {
-		t.Error("a preshared key that is no printable ASCII was accepted")
-	}
-}
-
-func TestStalwartPlanIsOneValidOperationOnEachLine(t *testing.T) {
-	plan, ok := StalwartPlan(true, "example.org", "a.org, b.org", "me@example.org", "sel", "user", "vm.example.org", "email-smtp.us-east-2.amazonaws.com", "AKIAIOSFODNN7EXAMPLE", "$2a$12$hash")
-	if !ok {
-		t.Fatal("StalwartPlan failed")
-	}
-	lines := strings.Split(strings.TrimSuffix(plan, "\n"), "\n")
-	for i, line := range lines {
-		if operation, ok := MemberText(line, "@type"); !ok || !slices.Contains([]string{"upsert", "update", "reconcile", "create"}, strings.TrimSuffix(operation, "\n")) {
-			t.Errorf("line %d is no operation: %q", i, line)
-		}
-		if _, ok := MemberText(line, "object"); !ok {
-			t.Errorf("line %d names no object: %q", i, line)
-		}
-	}
-	for _, want := range []string{`"object":"AcmeProvider"`, `"contact":{"me@example.org":true}`, `"vm.example.org":true`, `"a.org":true,"b.org":true`, `"catchAllAddress":"user@example.org"`,
-		`"secret":"$2a$12$hash"`, `"selector":"sel"`, `"username":"AKIAIOSFODNN7EXAMPLE"`, `"host":"email-smtp.us-east-2.amazonaws.com"`, `"mail.example.org"`, `"authBanPeriod":3600000`, `"maxDiskQuota":42949672960`, `"size":5368709120`} {
-		if !strings.Contains(plan, want) {
-			t.Errorf("the plan lacks %s", want)
-		}
-	}
-	// Without acme the plan makes no AcmeProvider and sets the certificate management to Manual.
-	manual, _ := StalwartPlan(false, "example.org", "a.org, b.org", "me@example.org", "sel", "user", "vm.example.org", "email-smtp.us-east-2.amazonaws.com", "AKIAIOSFODNN7EXAMPLE", "$2a$12$hash")
-	if strings.Contains(manual, "AcmeProvider") || !strings.Contains(manual, `"certificateManagement":{"@type":"Manual"}`) || strings.Contains(manual, "Automatic\",\"acmeProviderId") {
-		t.Error("the plan without acme still names an AcmeProvider")
-	}
-	// An empty alias list and the "," that stands for it add no alias.
-	for _, aliases := range []string{",", "", " , "} {
-		plan, _ := StalwartPlan(false, "example.org", aliases, "me@example.org", "sel", "user", "vm.example.org", "email-smtp.us-east-2.amazonaws.com", "AKIAIOSFODNN7EXAMPLE", "h")
-		if !strings.Contains(plan, `"aliases":{}`) {
-			t.Errorf("aliases %q give a plan with aliases", aliases)
-		}
-	}
-	for _, text := range []string{"a\nb", "é", "a\x00"} {
-		for position := 0; position < 9; position++ {
-			arguments := []string{"example.org", "a.org", "me@example.org", "sel", "user", "vm.example.org", "email-smtp.us-east-2.amazonaws.com", "AKIAIOSFODNN7EXAMPLE", "h"}
-			arguments[position] = text
-			if _, ok := StalwartPlan(false, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6], arguments[7], arguments[8]); ok {
-				t.Errorf("StalwartPlan accepted %q as argument %d", text, position)
-			}
-		}
-	}
-	// A value with a quote reaches the plan as one JSON string, so it opens no member.
-	quoted, ok := StalwartPlan(false, "example.org", "a.org", "me@example.org", `s"el`, "user", "vm.example.org", "email-smtp.us-east-2.amazonaws.com", "AKIAIOSFODNN7EXAMPLE", `ha"sh`)
-	if !ok || !strings.Contains(quoted, `"selector":"s\"el"`) || !strings.Contains(quoted, `"secret":"ha\"sh"`) {
-		t.Errorf("quotes are not escaped: %v", ok)
-	}
-	for _, line := range strings.Split(strings.TrimSuffix(quoted, "\n"), "\n") {
-		if _, ok := DocumentStart(line); !ok {
-			t.Errorf("a line is no JSON value: %q", line)
-		}
-	}
-}
-
-func TestPlannedObjectsSkipsCreate(t *testing.T) {
-	plan := `{"@type":"update","object":"A","value":{}}` + "\n" + `{"@type":"create","object":"B","value":{}}` + "\n" + `{"@type":"reconcile","object":"C","value":{}}`
-	if got, ok := PlannedObjects(plan); !ok || got != "A\nC\n" {
-		t.Errorf("PlannedObjects = %q, %v", got, ok)
-	}
-	for _, bad := range []string{`{"object":"A"}`, `{"@type":"update"}`, `{"@type":1,"object":"A"}`, `{`, `[]`} {
-		if _, ok := PlannedObjects(bad); ok {
-			t.Errorf("PlannedObjects accepted %q", bad)
-		}
-	}
-	if got, ok := PlannedObjects(""); !ok || got != "" {
-		t.Errorf("an empty plan gives %q, %v", got, ok)
-	}
-}
-
-func TestPlanDifferences(t *testing.T) {
-	plan := `{"@type":"update","object":"X","value":{"a":1,"b":{"c":"x"},"l":{"0":{"k":"p"},"1":{"k":"q"}}}}` + "\n" +
-		`{"@type":"reconcile","object":"Y","matchOn":["name"],"value":{"n1":{"name":"one","v":5},"n2":{"name":"two","v":6}}}` + "\n" +
-		`{"@type":"create","object":"Z","value":{"z":{"q":1}}}` + "\n"
-	cases := []struct {
-		name     string
-		snapshot string
-		want     []string
-	}{
-		{"every value stored, with another spelling of a number and the list reordered",
-			`{"@type":"update","object":"X","value":{"a":1.0,"b":{"c":"x"},"l":{"7":{"k":"q"},"8":{"k":"p"}}}}` + "\n" +
-				`{"@type":"reconcile","object":"Y","value":{"i1":{"name":"one","v":5},"i2":{"name":"two","v":6}}}`, nil},
-		{"an extra stored member the plan does not set",
-			`{"@type":"update","object":"X","value":{"a":1,"b":{"c":"x","d":1},"l":{"0":{"k":"p"},"1":{"k":"q"}}}}` + "\n" +
-				`{"@type":"reconcile","object":"Y","value":{"i1":{"name":"one","v":5},"i2":{"name":"two","v":6}}}`, nil},
-		{"values that differ",
-			`{"@type":"update","object":"X","value":{"a":2,"b":{"c":"y"},"l":{"0":{"k":"p"},"1":{"k":"q"}}}}` + "\n" +
-				`{"@type":"reconcile","object":"Y","value":{"i1":{"name":"one","v":9},"i2":{"name":"two","v":6}}}`,
-			[]string{"X.a: plan 1, stored 2", "X.b.c: plan \"x\", stored \"y\"", "Y n1.v: plan 5, stored 9"}},
-		{"a planned item that is not stored and a stored item that the reconcile lacks",
-			`{"@type":"update","object":"X","value":{"a":1,"b":{"c":"x"},"l":{"0":{"k":"p"},"1":{"k":"q"}}}}` + "\n" +
-				`{"@type":"reconcile","object":"Y","value":{"i1":{"name":"one","v":5},"i3":{"name":"other","v":1}}}`,
-			[]string{"Y n2: not stored", "Y other: stored, and the plan's reconcile lacks it"}},
-		{"nothing stored", `{"@type":"update","object":"X","value":{}}`, []string{"X.a: not stored", "X.b: not stored", "X.l: not stored", "Y n1: not stored", "Y n2: not stored"}},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got, ok := PlanDifferences(plan, c.snapshot)
-			if !ok {
-				t.Fatal("PlanDifferences failed")
-			}
-			var lines []string
-			if got != "" {
-				lines = strings.Split(strings.TrimSuffix(got, "\n"), "\n")
-			}
-			if len(lines) != len(c.want) {
-				t.Fatalf("got %q, want %q", lines, c.want)
-			}
-			for i := range lines {
-				if lines[i] != c.want[i] {
-					t.Errorf("line %d is %q, want %q", i, lines[i], c.want[i])
-				}
-			}
-		})
-	}
-	for _, bad := range []string{`{"@type":"update"}`, `{`, `[]`} {
-		if _, ok := PlanDifferences(plan, bad); ok {
-			t.Errorf("PlanDifferences accepted the snapshot %q", bad)
-		}
-		if _, ok := PlanDifferences(bad, "{}"); ok {
-			t.Errorf("PlanDifferences accepted the plan %q", bad)
-		}
-	}
-}
-
-func TestPlanDifferencesOfTheRealPlanAgainstItself(t *testing.T) {
-	plan, _ := StalwartPlan(false, "example.org", "a.org", "me@example.org", "sel", "user", "vm.example.org", "email-smtp.us-east-2.amazonaws.com", "AKIAIOSFODNN7EXAMPLE", "$2a$12$hash")
-	if got, ok := PlanDifferences(plan, plan); !ok || got != "" {
-		t.Errorf("the plan differs from itself: %q, %v", got, ok)
-	}
-	// A weakened stored value shows up as a difference.
-	weaker := strings.Replace(plan, `"authBanPeriod":3600000`, `"authBanPeriod":0`, 1)
-	if got, ok := PlanDifferences(plan, weaker); !ok || !strings.Contains(got, "Security.authBanPeriod: plan 3600000, stored 0") {
-		t.Errorf("got %q, %v", got, ok)
-	}
-	// A stored listener that the plan lacks is a difference, because the plan reconciles NetworkListener.
-	extra := strings.Replace(plan, `"https":{"name":"https"`, `"extra":{"name":"extra","protocol":"smtp"},"https":{"name":"https"`, 1)
-	if got, ok := PlanDifferences(plan, extra); !ok || !strings.Contains(got, "NetworkListener extra: stored, and the plan's reconcile lacks it") {
-		t.Errorf("got %q, %v", got, ok)
-	}
-}
-
-func TestPlanDifferencesMatchOnTreatsAMissingMemberAsNull(t *testing.T) {
-	reconcile := func(item string) string {
-		return `{"@type":"reconcile","object":"Y","matchOn":["k"],"value":{"a":` + item + `}}`
-	}
-	cases := []struct {
-		name, plan, snapshot, want string
-	}{
-		{"planned member missing, stored null", reconcile(`{"v":1}`), reconcile(`{"k":null,"v":1}`), ""},
-		{"planned null, stored member missing", reconcile(`{"k":null,"v":1}`), reconcile(`{"v":1}`), "Y a.k: not stored\n"},
-		{"both missing", reconcile(`{"v":1}`), reconcile(`{"v":1}`), ""},
-		{"planned member missing, stored a string", reconcile(`{"v":1}`), reconcile(`{"k":"x","v":1}`),
-			"Y a: not stored\nY x: stored, and the plan's reconcile lacks it\n"},
-		{"planned a string, stored member missing", reconcile(`{"k":"x","v":1}`), reconcile(`{"v":1}`),
-			"Y a: not stored\nY : stored, and the plan's reconcile lacks it\n"},
-	}
-	for _, c := range cases {
-		got, ok := PlanDifferences(c.plan, c.snapshot)
-		if !ok || got != c.want {
-			t.Errorf("%s: got %q, %v, want %q", c.name, got, ok, c.want)
 		}
 	}
 }

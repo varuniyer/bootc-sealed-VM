@@ -21,8 +21,6 @@ func ValuePattern(patternName string) (string, bool) {
 		return ",|" + hostnames, true
 	case "access-key-id":
 		return "[A-Z0-9]{16,128}", true
-	case "mta-sts-policy":
-		return "version: STSv1\nmode: (enforce|testing|none)\nmx: " + hostname + "\nmax_age: [0-9]+", true
 	}
 	return "", false
 }
@@ -33,4 +31,17 @@ func MatchingValue(pattern string, sourceText string) (string, bool) {
 	// Bash's command substitution drops NUL bytes and the newlines that end the text.
 	value := strings.TrimRight(strings.ReplaceAll(sourceText, "\x00", ""), "\n")
 	return value, regexp.MustCompile(`\A(?:` + pattern + `)\z`).MatchString(value)
+}
+
+// SplitDomains returns the domains of an alias-domains parameter, none for the "," that stands for
+// an empty list.
+func SplitDomains(value string) []string {
+	var domains []string
+	for _, part := range strings.Split(value, ",") {
+		domain := strings.Trim(part, " \t\n\v\f\r")
+		if domain != "" {
+			domains = append(domains, domain)
+		}
+	}
+	return domains
 }

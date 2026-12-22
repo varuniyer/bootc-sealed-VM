@@ -172,53 +172,8 @@ func StorePendingSecrets(directory string, pending string) bool {
 	return true
 }
 
-// PresharedKeyPrefix begins the name of each file in the secret store that holds a device's
-// preshared key.
-const PresharedKeyPrefix = "wireguard-preshared-key-"
-
-// DevicePresharedKeys returns a JSON object of each device's name to its preshared key, which the
-// secret store's directory holds, for each device that devices, the wireguard-devices parameter,
-// lists. It removes the preshared key of every device that devices does not list.
-func DevicePresharedKeys(directory string, devices string) (string, bool) {
-	start, ok := DocumentStart(devices)
-	var entries []Entry
-	if ok {
-		entries, ok = ReadEntries(devices, start)
-	}
-	if !ok {
-		logLine("The wireguard-devices parameter is no JSON object.")
-		return "", false
-	}
-	names, ok := listDirectory(directory)
-	if !ok {
-		return "", false
-	}
-	keys := []byte("{")
-	for _, name := range names {
-		device, found := strings.CutPrefix(name, PresharedKeyPrefix)
-		if !found {
-			continue
-		}
-		path := directory + "/" + name
-		_, listed := EntryStart(entries, device)
-		if !listed {
-			if !removeFile(path) {
-				return "", false
-			}
-			continue
-		}
-		key, ok := readFile(path)
-		if !ok {
-			return "", false
-		}
-		if !isPrintable(key) {
-			logLine("The preshared key of " + quote(device) + " is not printable ASCII.")
-			return "", false
-		}
-		if len(keys) > 1 {
-			keys = append(keys, ',')
-		}
-		keys = append(keys, quote(device)+":"+quote(key)...)
-	}
-	return string(append(keys, "}\n"...)), true
+// replaceFile writes text to path through a new file beside it, so a reader sees the old file or
+// the new one.
+func replaceFile(path string, text string) bool {
+	return writeFile(path+".new", text) && rename(path+".new", path)
 }
