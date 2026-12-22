@@ -74,7 +74,7 @@ var commandTable = []command{
 	}},
 	{name: "apply-settings", summary: "Make the running deployment match settings.json and infrastructure.yaml, and reboot the VM when it writes a parameter that differed", run: noArguments(environment.applySettings)},
 	{name: "change-mail-password", summary: "Send the VM a new mail password, and reboot it", run: noArguments(environment.changeMailPassword)},
-	{name: "change-relay-password", summary: "Send the VM a new Forward Email relay password, and reboot it", run: noArguments(environment.changeRelayPassword)},
+	{name: "change-relay-password", summary: "Give the VM a new SES login, and reboot it", run: noArguments(environment.changeRelayPassword)},
 	{name: "create-codecommit-repositories", summary: "Create this repository's and the website's CodeCommit repositories", run: func(arguments []string) string {
 		// This repository's and the website's CodeCommit repositories stay outside the stack, so
 		// the operator can push before the first provision.

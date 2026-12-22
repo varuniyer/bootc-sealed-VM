@@ -77,7 +77,7 @@ func (env environment) provision() string {
 	}{
 		{parameters.DesecTokenID, parameters.DesecTokenSecret, "", nil},
 		{parameters.DKIMPublicKey, parameters.DKIMKeySecret, "DKIM key", certificates.CreateDKIMKey},
-		{parameters.RelayPasswordSHA256, parameters.RelayPasswordSecret, "", nil},
+		{parameters.RelayUsername, parameters.RelayPasswordSecret, "", nil},
 		{parameters.TunnelCACertificate, parameters.TunnelCAKeySecret, "tunnel CA", func() (string, string, bool) { return certificates.CreateTunnelCA(s.Repository, tunnelName) }},
 		{parameters.WebPushPublicKey, parameters.WebPushKeySecret, "Web Push key", certificates.CreateWebPushKey},
 		{parameters.WireguardPublicKey, parameters.WireguardKeySecret, "WireGuard key", certificates.CreateWireguardKey},
@@ -99,10 +99,6 @@ func (env environment) provision() string {
 		return failure
 	}
 	mailPassword, failure := prompt.ReadBcryptPassword("Mail password for " + s.MailUser + "@" + s.Domain)
-	if failure != "" {
-		return failure
-	}
-	relayPassword, failure := env.promptRelayPassword()
 	if failure != "" {
 		return failure
 	}
@@ -259,13 +255,19 @@ func (env environment) provision() string {
 			seen = seen || buildVisible()
 		}
 
-		// Stalwart logs in to Forward Email's relay with this password. The VM cannot show which
-		// password it holds, so Parameter Store records the SHA-256 of the one it was sent.
-		relayPasswordSHA256 := relayPasswordSHA256Hex(relayPassword)
-		values = append(values, machine.KeyValue{Key: parameters.RelayPasswordSHA256, Value: relayPasswordSHA256})
-		if valueOrEmpty(existing, parameters.RelayPasswordSHA256) != relayPasswordSHA256 {
+		// Stalwart logs in to SES's SMTP interface with an access key's ID and the password derived from
+		// its secret. Parameter Store records the ID, and a run keeps the key while it does.
+		relayUsername, relayRecorded := valueOf(existing, parameters.RelayUsername)
+		if !relayRecorded {
+			var relayPassword string
+			relayUsername, relayPassword, failure = env.newRelayLogin()
+			if failure != "" {
+				return failure
+			}
 			secrets = append(secrets, machine.KeyValue{Key: parameters.RelayPasswordSecret, Value: relayPassword})
 		}
+		values = append(values, machine.KeyValue{Key: parameters.RelayUsername, Value: relayUsername},
+			machine.KeyValue{Key: parameters.RelayHost, Value: "email-smtp." + machine.Region() + ".amazonaws.com"})
 		// Parameter Store retains the public halves used by DNS, PostgreSQL clients, push
 		// subscriptions, and WireGuard peers, so provision reuses the corresponding keys.
 		dkimPublicKey := ""

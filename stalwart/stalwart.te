@@ -50,7 +50,7 @@ corenet_tcp_bind_generic_node(stalwart_t)
 corenet_tcp_bind_smtp_port(stalwart_t)
 corenet_tcp_bind_pop_port(stalwart_t)
 corenet_tcp_bind_http_port(stalwart_t)
-# Forward Email's relay listens on 465, an SMTP port. ACME, deSEC's API, the spam filter's lookup
+# SES's SMTP interface listens on 465, an SMTP port. ACME, deSEC's API, the spam filter's lookup
 # lists, the IP-to-ASN data, and Web Push deliveries reach HTTPS servers.
 corenet_tcp_connect_smtp_port(stalwart_t)
 corenet_tcp_connect_http_port(stalwart_t)

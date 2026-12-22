@@ -2,14 +2,13 @@ package resources
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
+	"vm-resources/certificates"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ssm"
@@ -52,27 +51,22 @@ func provisioned(t *testing.T) *fakeAccount {
 	return account
 }
 
-func TestChangeRelayPassword(t *testing.T) {
+func TestChangeRelayPasswordRotatesTheSESAccessKey(t *testing.T) {
 	account := provisioned(t)
-	account.answers["Relay password of the Forward Email alias mailbox@example.org"] = "the second relay password"
 	calls := len(account.aws.Calls)
 	if failure := account.environment().changeRelayPassword(); failure != "" {
 		t.Fatal(failure)
 	}
 	order, values := putValues(account, calls)
-	digest := sha256.Sum256([]byte(account.answers["Relay password of the Forward Email alias mailbox@example.org"]))
-	if !slices.Equal(order, []string{"pending-secrets", "relay-password-sha256"}) || values["relay-password-sha256"] != hex.EncodeToString(digest[:]) || !strings.Contains(values["pending-secrets"], "the second relay password") {
+	password := certificates.SESSMTPPassword("secret-of-AKIAFAKEKEY000000002", "us-east-2")
+	if !slices.Equal(order, []string{"relay-username", "pending-secrets"}) || values["relay-username"] != "AKIAFAKEKEY000000002" || !strings.Contains(values["pending-secrets"], password) {
 		t.Errorf("writes %v of %v", order, values)
 	}
-	if writes := account.writes(calls); !slices.Contains(writes, "EC2.RebootInstances") || account.parameter("pending-secrets") != "" || account.storedSecrets["relay-password"] != "the second relay password" {
+	if writes := account.writes(calls); !slices.Contains(writes, "EC2.RebootInstances") || account.parameter("pending-secrets") != "" || account.storedSecrets["relay-password"] != password {
 		t.Errorf("writes %v, pending secrets left %q, the VM stored %q", writes, account.parameter("pending-secrets"), account.storedSecrets["relay-password"])
 	}
-	calls = len(account.aws.Calls)
-	if failure := account.environment().changeRelayPassword(); failure != "" {
-		t.Fatal(failure)
-	}
-	if writes := account.writes(calls); len(writes) != 0 {
-		t.Errorf("the rerun wrote %v", writes)
+	if !slices.Equal(account.smtpKeyIDs, []string{"AKIAFAKEKEY000000002"}) || !strings.Contains(account.smtpPolicy, "arn:aws:ses:us-east-2:") || !strings.Contains(account.smtpPolicy, "*@example.org") {
+		t.Errorf("the IAM user holds keys %v under the policy %s", account.smtpKeyIDs, account.smtpPolicy)
 	}
 }
 

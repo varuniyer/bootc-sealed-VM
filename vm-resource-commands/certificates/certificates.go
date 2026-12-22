@@ -85,3 +85,14 @@ func CreateWireguardKey() (string, string, bool) {
 	}
 	return base64.StdEncoding.EncodeToString(private), base64.StdEncoding.EncodeToString(public), true
 }
+
+// SESSMTPPassword returns the relay password that SES derives from the secret access key of an IAM user
+// in region, by AWS's documented chain of HMAC-SHA-256 calls over the date 11111111, the region, ses,
+// aws4_request, and SendRawEmail, with version byte 4 before the last digest.
+func SESSMTPPassword(secretAccessKey string, region string) string {
+	key := []byte("AWS4" + secretAccessKey)
+	for _, message := range []string{"11111111", region, "ses", "aws4_request", "SendRawEmail"} {
+		key = machine.HMACSHA256(key, []byte(message))
+	}
+	return base64.StdEncoding.EncodeToString(append([]byte{4}, key...))
+}

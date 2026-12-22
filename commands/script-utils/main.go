@@ -105,8 +105,8 @@ func main() {
 			if !acme {
 				arguments = arguments[1:]
 			}
-			stdio.Filter(arguments, 6, "script-utils stalwart-plan [--without-acme] <domain> <mail alias domains> <ACME email> <DKIM selector> <mail user> <tunnel name> < <mail password hash>", func(hash string) (string, bool) {
-				return commands.StalwartPlan(acme, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], hash)
+			stdio.Filter(arguments, 8, "script-utils stalwart-plan [--without-acme] <domain> <mail alias domains> <ACME email> <DKIM selector> <mail user> <tunnel name> <relay host> <relay username> < <mail password hash>", func(hash string) (string, bool) {
+				return commands.StalwartPlan(acme, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6], arguments[7], hash)
 			}, "stalwart-plan: each argument and the hash must be printable ASCII.")
 		},
 		"store-pending-secrets": func() {

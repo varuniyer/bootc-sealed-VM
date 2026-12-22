@@ -22,6 +22,8 @@ import (
 	codecommittypes "github.com/aws/aws-sdk-go-v2/service/codecommit/types"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	"github.com/aws/aws-sdk-go-v2/service/iam"
+	iamtypes "github.com/aws/aws-sdk-go-v2/service/iam/types"
 	awskms "github.com/aws/aws-sdk-go-v2/service/kms"
 	kmstypes "github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -98,6 +100,10 @@ type fakeAccount struct {
 	objectPaths     map[string]bool
 	rpmBucketPolicy bool
 	emailIdentity   *sesv2.GetEmailIdentityOutput
+	smtpUserExists  bool
+	smtpPolicy      string
+	smtpKeyIDs      []string
+	smtpKeysMade    int
 	sesAccount      sesv2.GetAccountOutput
 	rebootState     int
 	boots           int
@@ -127,11 +133,10 @@ func newFakeAccount(t *testing.T) *fakeAccount {
 		keys:         map[string]*fakeKey{}, aliases: map[string]string{}, changeSets: map[string]*fakeChangeSet{},
 		objectPaths: map[string]bool{"bootc-build-logs-" + fakeAccountID + "/" + deploymentSettings.BuildLog: true, "bootc-build-rpms-" + fakeAccountID + "/openssl-4.0.3-1.fc46/0123.tar": true},
 		answers: map[string]string{
-			"PostgreSQL experiments password":                               "postgresql password",
-			"Mail password for mailbox@example.org":                         "mail password",
-			"Relay password of the Forward Email alias mailbox@example.org": "the first relay password",
-			"deSEC token-management token":                                  desecfake.TokenManagementToken,
-			"Type bootc-sealed-vm to delete all of it":                      "bootc-sealed-vm",
+			"PostgreSQL experiments password":          "postgresql password",
+			"Mail password for mailbox@example.org":    "mail password",
+			"deSEC token-management token":             desecfake.TokenManagementToken,
+			"Type bootc-sealed-vm to delete all of it": "bootc-sealed-vm",
 		},
 	}
 	account.aws = &awsfake.Fake{Handle: account.handle}
@@ -516,6 +521,38 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 		}
 		return response, nil
 
+	case *iam.CreateUserInput:
+		if account.smtpUserExists {
+			return nil, &iamtypes.EntityAlreadyExistsException{}
+		}
+		account.smtpUserExists = true
+		return &iam.CreateUserOutput{}, nil
+	case *iam.PutUserPolicyInput:
+		account.smtpPolicy = aws.ToString(request.PolicyDocument)
+		return &iam.PutUserPolicyOutput{}, nil
+	case *iam.ListAccessKeysInput:
+		if !account.smtpUserExists {
+			return nil, &iamtypes.NoSuchEntityException{}
+		}
+		var listed []iamtypes.AccessKeyMetadata
+		for _, id := range account.smtpKeyIDs {
+			listed = append(listed, iamtypes.AccessKeyMetadata{AccessKeyId: aws.String(id)})
+		}
+		return &iam.ListAccessKeysOutput{AccessKeyMetadata: listed}, nil
+	case *iam.DeleteAccessKeyInput:
+		account.smtpKeyIDs = slices.DeleteFunc(account.smtpKeyIDs, func(id string) bool { return id == aws.ToString(request.AccessKeyId) })
+		return &iam.DeleteAccessKeyOutput{}, nil
+	case *iam.CreateAccessKeyInput:
+		account.smtpKeysMade++
+		id := fmt.Sprintf("AKIAFAKEKEY%09d", account.smtpKeysMade)
+		account.smtpKeyIDs = append(account.smtpKeyIDs, id)
+		return &iam.CreateAccessKeyOutput{AccessKey: &iamtypes.AccessKey{AccessKeyId: aws.String(id), SecretAccessKey: aws.String("secret-of-" + id)}}, nil
+	case *iam.DeleteUserPolicyInput:
+		account.smtpPolicy = ""
+		return &iam.DeleteUserPolicyOutput{}, nil
+	case *iam.DeleteUserInput:
+		account.smtpUserExists = false
+		return &iam.DeleteUserOutput{}, nil
 	case *sesv2.GetAccountInput:
 		return &account.sesAccount, nil
 	case *sesv2.PutAccountDetailsInput:

@@ -446,7 +446,7 @@ func TestDevicePresharedKeys(t *testing.T) {
 }
 
 func TestStalwartPlanIsOneValidOperationOnEachLine(t *testing.T) {
-	plan, ok := StalwartPlan(true, "example.org", "a.org, b.org", "me@example.org", "sel", "user", "vm.example.org", "$2a$12$hash")
+	plan, ok := StalwartPlan(true, "example.org", "a.org, b.org", "me@example.org", "sel", "user", "vm.example.org", "email-smtp.us-east-2.amazonaws.com", "AKIAIOSFODNN7EXAMPLE", "$2a$12$hash")
 	if !ok {
 		t.Fatal("StalwartPlan failed")
 	}
@@ -460,34 +460,34 @@ func TestStalwartPlanIsOneValidOperationOnEachLine(t *testing.T) {
 		}
 	}
 	for _, want := range []string{`"object":"AcmeProvider"`, `"contact":{"me@example.org":true}`, `"vm.example.org":true`, `"a.org":true,"b.org":true`, `"catchAllAddress":"user@example.org"`,
-		`"secret":"$2a$12$hash"`, `"selector":"sel"`, `"username":"user@example.org"`, `"mail.example.org"`, `"authBanPeriod":3600000`, `"maxDiskQuota":42949672960`, `"size":5368709120`} {
+		`"secret":"$2a$12$hash"`, `"selector":"sel"`, `"username":"AKIAIOSFODNN7EXAMPLE"`, `"host":"email-smtp.us-east-2.amazonaws.com"`, `"mail.example.org"`, `"authBanPeriod":3600000`, `"maxDiskQuota":42949672960`, `"size":5368709120`} {
 		if !strings.Contains(plan, want) {
 			t.Errorf("the plan lacks %s", want)
 		}
 	}
 	// Without acme the plan makes no AcmeProvider and sets the certificate management to Manual.
-	manual, _ := StalwartPlan(false, "example.org", "a.org, b.org", "me@example.org", "sel", "user", "vm.example.org", "$2a$12$hash")
+	manual, _ := StalwartPlan(false, "example.org", "a.org, b.org", "me@example.org", "sel", "user", "vm.example.org", "email-smtp.us-east-2.amazonaws.com", "AKIAIOSFODNN7EXAMPLE", "$2a$12$hash")
 	if strings.Contains(manual, "AcmeProvider") || !strings.Contains(manual, `"certificateManagement":{"@type":"Manual"}`) || strings.Contains(manual, "Automatic\",\"acmeProviderId") {
 		t.Error("the plan without acme still names an AcmeProvider")
 	}
 	// An empty alias list and the "," that stands for it add no alias.
 	for _, aliases := range []string{",", "", " , "} {
-		plan, _ := StalwartPlan(false, "example.org", aliases, "me@example.org", "sel", "user", "vm.example.org", "h")
+		plan, _ := StalwartPlan(false, "example.org", aliases, "me@example.org", "sel", "user", "vm.example.org", "email-smtp.us-east-2.amazonaws.com", "AKIAIOSFODNN7EXAMPLE", "h")
 		if !strings.Contains(plan, `"aliases":{}`) {
 			t.Errorf("aliases %q give a plan with aliases", aliases)
 		}
 	}
 	for _, text := range []string{"a\nb", "é", "a\x00"} {
-		for position := 0; position < 7; position++ {
-			arguments := []string{"example.org", "a.org", "me@example.org", "sel", "user", "vm.example.org", "h"}
+		for position := 0; position < 9; position++ {
+			arguments := []string{"example.org", "a.org", "me@example.org", "sel", "user", "vm.example.org", "email-smtp.us-east-2.amazonaws.com", "AKIAIOSFODNN7EXAMPLE", "h"}
 			arguments[position] = text
-			if _, ok := StalwartPlan(false, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6]); ok {
+			if _, ok := StalwartPlan(false, arguments[0], arguments[1], arguments[2], arguments[3], arguments[4], arguments[5], arguments[6], arguments[7], arguments[8]); ok {
 				t.Errorf("StalwartPlan accepted %q as argument %d", text, position)
 			}
 		}
 	}
 	// A value with a quote reaches the plan as one JSON string, so it opens no member.
-	quoted, ok := StalwartPlan(false, "example.org", "a.org", "me@example.org", `s"el`, "user", "vm.example.org", `ha"sh`)
+	quoted, ok := StalwartPlan(false, "example.org", "a.org", "me@example.org", `s"el`, "user", "vm.example.org", "email-smtp.us-east-2.amazonaws.com", "AKIAIOSFODNN7EXAMPLE", `ha"sh`)
 	if !ok || !strings.Contains(quoted, `"selector":"s\"el"`) || !strings.Contains(quoted, `"secret":"ha\"sh"`) {
 		t.Errorf("quotes are not escaped: %v", ok)
 	}
@@ -569,7 +569,7 @@ func TestPlanDifferences(t *testing.T) {
 }
 
 func TestPlanDifferencesOfTheRealPlanAgainstItself(t *testing.T) {
-	plan, _ := StalwartPlan(false, "example.org", "a.org", "me@example.org", "sel", "user", "vm.example.org", "$2a$12$hash")
+	plan, _ := StalwartPlan(false, "example.org", "a.org", "me@example.org", "sel", "user", "vm.example.org", "email-smtp.us-east-2.amazonaws.com", "AKIAIOSFODNN7EXAMPLE", "$2a$12$hash")
 	if got, ok := PlanDifferences(plan, plan); !ok || got != "" {
 		t.Errorf("the plan differs from itself: %q, %v", got, ok)
 	}

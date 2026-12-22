@@ -50,7 +50,7 @@
 <rect class="box" x="755" y="440" width="120" height="56" rx="6"/>
 <text class="t" font-size="12" x="765" y="465.0">WireGuard peers</text><text class="sub" x="765" y="481.0">devices, jobs</text>
 <rect class="box" x="885" y="440" width="95" height="56" rx="6"/>
-<text class="t" font-size="12" x="895" y="465.0">Forward Email</text><text class="sub" x="895" y="481.0">port 465</text>
+<text class="t" font-size="12" x="895" y="465.0">Amazon SES</text><text class="sub" x="895" y="481.0">port 465</text>
 <path class="ln" d="M140 98H190"/>
 <text class="sub" x="144" y="90" text-anchor="start">git push</text>
 <path class="ln" d="M260 136V170"/>

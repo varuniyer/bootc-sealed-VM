@@ -17,7 +17,7 @@ printf 'desec-token' > desec-token
 # check-password.
 render_plan() {
     # shellcheck disable=SC2016
-    printf '%s' '$2a$12$/PvNqAg4.UpUacGcHBdDr.AKG6WZib8hNpFRzc9KhkN.pm1XaeDdO' | "$1" stalwart-plan --without-acme example.org example.net postmaster@example.org check mailbox vm.example.org
+    printf '%s' '$2a$12$/PvNqAg4.UpUacGcHBdDr.AKG6WZib8hNpFRzc9KhkN.pm1XaeDdO' | "$1" stalwart-plan --without-acme example.org example.net postmaster@example.org check mailbox vm.example.org email-smtp.us-east-2.amazonaws.com AKIAIOSFODNN7EXAMPLE
 }
 # apply_plan starts the server $1 in recovery mode and applies the rendered plan $3 with the CLI $2.
 apply_plan() {

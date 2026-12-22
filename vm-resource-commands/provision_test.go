@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"vm-resources/certificates"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
@@ -51,9 +52,9 @@ func TestProvisionCreatesTheDeployment(t *testing.T) {
 	if !postgresql.SCRAMVerifies("postgresql password", values["postgresql-experiments-password-hash"]) {
 		t.Error("the PostgreSQL hash does not match the password")
 	}
-	relayDigest := sha256.Sum256([]byte(account.answers["Relay password of the Forward Email alias mailbox@example.org"]))
-	if secrets["relay-password"] != "the first relay password" || values["relay-password-sha256"] != hex.EncodeToString(relayDigest[:]) {
-		t.Error("the relay password or its digest differs")
+	if secrets["relay-password"] != certificates.SESSMTPPassword("secret-of-AKIAFAKEKEY000000001", "us-east-2") || values["relay-username"] != "AKIAFAKEKEY000000001" ||
+		values["relay-host"] != "email-smtp.us-east-2.amazonaws.com" || !slices.Equal(account.smtpKeyIDs, []string{"AKIAFAKEKEY000000001"}) {
+		t.Errorf("the relay login differs: username %q, host %q, keys %v", values["relay-username"], values["relay-host"], account.smtpKeyIDs)
 	}
 	caKey, err := x509.ParsePKCS8PrivateKey(decodePEM(t, secrets["tunnel-ca-key"]))
 	if err != nil {
@@ -76,7 +77,7 @@ func TestProvisionCreatesTheDeployment(t *testing.T) {
 	if values["dkim-public-key"] != base64.StdEncoding.EncodeToString(dkimPublic) {
 		t.Error("the DKIM public key is not the pending key's")
 	}
-	if want := []string{"acme-email", "desec-token-id", "dkim-public-key", "dkim-selector", "domain", "mail-alias-domains", "mail-user", "mta-sts-policy", "pending-secrets", "postgresql-experiments-password-hash", "relay-password-sha256", "tunnel-ca-certificate", "tunnel-name", "web-push-public-key", "website-alias-domains", "wireguard-public-key"}; !slices.Equal(slices.Sorted(maps.Keys(values)), want) {
+	if want := []string{"acme-email", "desec-token-id", "dkim-public-key", "dkim-selector", "domain", "mail-alias-domains", "mail-user", "mta-sts-policy", "pending-secrets", "postgresql-experiments-password-hash", "relay-host", "relay-username", "tunnel-ca-certificate", "tunnel-name", "web-push-public-key", "website-alias-domains", "wireguard-public-key"}; !slices.Equal(slices.Sorted(maps.Keys(values)), want) {
 		t.Errorf("provision wrote VM parameters %v, want %v", slices.Sorted(maps.Keys(values)), want)
 	}
 	for key, want := range map[string]string{
@@ -136,7 +137,7 @@ func TestProvisionCreatesTheDeployment(t *testing.T) {
 	records := account.desec.Records
 	for key, want := range map[string][]string{
 		"mail.example.org A": {"192.0.2.7"}, "vm.example.org A": {"10.0.0.1"}, ".example.net MX": {"10 mail.example.org."},
-		".example.org TXT": {`"google-site-verification=x"`, `"v=spf1 include:spf.forwardemail.net -all"`}, "www.example.org MX": {"0 ."},
+		".example.org TXT": {`"google-site-verification=x"`, `"v=spf1 include:amazonses.com -all"`}, "www.example.org MX": {"0 ."},
 		"mta-sts.example.net A": {"192.0.2.7"}, "mta-sts.example.net CAA": records["mta-sts.example.org CAA"], "_mta-sts.example.net TXT": records["_mta-sts.example.org TXT"],
 	} {
 		if !slices.Equal(records[key], want) {

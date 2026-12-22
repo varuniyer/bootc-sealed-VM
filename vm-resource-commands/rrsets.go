@@ -61,8 +61,8 @@ func rrsetsOf(names deploymentNames) []plannedRRset {
 	}
 	// DKIM verifiers look up <selector>._domainkey.<DOMAIN> for the public key.
 	rrsets = appendRRset(rrsets, names.dkimSelector+"._domainkey."+names.domain, "TXT", strings.Join(dkimStrings, " "))
-	// Forward Email's servers send the domain's mail, and its alias domains send none.
-	rrsets = appendSPF(rrsets, names.domain, "v=spf1 include:spf.forwardemail.net -all")
+	// SES's servers send the domain's mail, and its alias domains send none.
+	rrsets = appendSPF(rrsets, names.domain, "v=spf1 include:amazonses.com -all")
 	mailDomains := append([]string{names.domain}, names.mailAliasDomains...)
 	for i := 0; i < len(mailDomains); i++ {
 		rrsets = appendRRset(rrsets, mailDomains[i], "MX", "10 "+mailNameOf(names.domain)+".")

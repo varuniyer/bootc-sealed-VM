@@ -12,6 +12,8 @@ import (
 	codecommittypes "github.com/aws/aws-sdk-go-v2/service/codecommit/types"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
+	"github.com/aws/aws-sdk-go-v2/service/iam"
+	iamtypes "github.com/aws/aws-sdk-go-v2/service/iam/types"
 	"github.com/aws/aws-sdk-go-v2/service/kms"
 	kmstypes "github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -99,6 +101,66 @@ func PutEmailIdentityMailFromDomain(name string, mailFromDomain string) string {
 		return err.Error()
 	}
 	return ""
+}
+
+// CreateSMTPAccessKey gives the IAM user userName the inline policy policy and one new access key,
+// and deletes the keys the user held, creating the user first when it does not exist.
+func CreateSMTPAccessKey(userName string, policy string) (SMTPAccessKey, string) {
+	client := iam.NewFromConfig(*awsConfig)
+	_, err := client.CreateUser(signalContext, &iam.CreateUserInput{UserName: aws.String(userName)})
+	var exists *iamtypes.EntityAlreadyExistsException
+	if err != nil && !errors.As(err, &exists) {
+		return SMTPAccessKey{}, err.Error()
+	}
+	_, err = client.PutUserPolicy(signalContext, &iam.PutUserPolicyInput{UserName: aws.String(userName), PolicyName: aws.String("send"), PolicyDocument: aws.String(policy)})
+	if err != nil {
+		return SMTPAccessKey{}, err.Error()
+	}
+	if err = deleteAccessKeys(client, userName); err != nil {
+		return SMTPAccessKey{}, err.Error()
+	}
+	created, err := client.CreateAccessKey(signalContext, &iam.CreateAccessKeyInput{UserName: aws.String(userName)})
+	if err != nil {
+		return SMTPAccessKey{}, err.Error()
+	}
+	return SMTPAccessKey{ID: aws.ToString(created.AccessKey.AccessKeyId), Secret: aws.ToString(created.AccessKey.SecretAccessKey)}, ""
+}
+
+// DeleteSMTPUser deletes the IAM user userName with its access keys and inline policy, and succeeds
+// when the user does not exist.
+func DeleteSMTPUser(userName string) string {
+	client := iam.NewFromConfig(*awsConfig)
+	var missing *iamtypes.NoSuchEntityException
+	err := deleteAccessKeys(client, userName)
+	if err == nil {
+		_, err = client.DeleteUserPolicy(signalContext, &iam.DeleteUserPolicyInput{UserName: aws.String(userName), PolicyName: aws.String("send")})
+	}
+	if err == nil {
+		_, err = client.DeleteUser(signalContext, &iam.DeleteUserInput{UserName: aws.String(userName)})
+	}
+	if err != nil && !errors.As(err, &missing) {
+		return err.Error()
+	}
+	return ""
+}
+
+func deleteAccessKeys(client *iam.Client, userName string) error {
+	listed, err := client.ListAccessKeys(signalContext, &iam.ListAccessKeysInput{UserName: aws.String(userName)})
+	if err != nil {
+		return err
+	}
+	for _, key := range listed.AccessKeyMetadata {
+		_, err = client.DeleteAccessKey(signalContext, &iam.DeleteAccessKeyInput{UserName: aws.String(userName), AccessKeyId: key.AccessKeyId})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Region returns the Region of this machine's AWS configuration.
+func Region() string {
+	return awsConfig.Region
 }
 
 // GetEmailAccount returns the SES account's access to sending in this machine's Region.

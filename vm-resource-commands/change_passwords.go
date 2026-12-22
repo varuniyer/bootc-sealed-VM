@@ -1,8 +1,7 @@
 package resources
 
 import (
-	"encoding/hex"
-	"unicode/utf8"
+	"vm-resources/certificates"
 	"vm-resources/machine"
 	"vm-resources/parameters"
 	"vm-resources/prompt"
@@ -59,44 +58,36 @@ func hashMailPasswordUnlessPending(pendingHash string, hashPending bool, passwor
 	return hash, true, ""
 }
 
-// promptRelayPassword returns the Forward Email relay password, and refuses one under 20 characters.
-// relay-password-sha256 records the password's unsalted SHA-256, from which a reader of the
-// parameter could find a shorter password by guessing.
-func (env environment) promptRelayPassword() (string, string) {
-	password, failure := prompt.ReadSecret("Relay password of the Forward Email alias " + env.settings.MailUser + "@" + env.settings.Domain)
+// smtpUserName names the IAM user whose access key logs Stalwart in to SES's SMTP interface.
+const smtpUserName = "bootc-ses-smtp"
+
+// newRelayLogin gives smtpUserName one new access key, which replaces the user's earlier keys, and
+// returns the key's ID with the relay password that SES derives from its secret. The user may send
+// only as an address at the domain, through the domain's SES identity.
+func (env environment) newRelayLogin() (string, string, string) {
+	accountID, failure := machine.AccountID()
 	if failure != "" {
-		return "", failure
+		return "", "", failure
 	}
-	if utf8.RuneCountInString(password) < 20 {
-		return "", "the relay password holds fewer than 20 characters, and Parameter Store records its SHA-256. Generate a longer password for the alias in Forward Email (see README)"
+	region := machine.Region()
+	key, failure := machine.CreateSMTPAccessKey(smtpUserName, `{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"ses:SendRawEmail","Resource":"arn:aws:ses:`+region+`:`+accountID+
+		`:identity/`+env.settings.Domain+`","Condition":{"StringLike":{"ses:FromAddress":"*@`+env.settings.Domain+`"}}}]}`)
+	if failure != "" {
+		return "", "", failure
 	}
-	return password, ""
+	return key.ID, certificates.SESSMTPPassword(key.Secret, region), ""
 }
 
-func relayPasswordSHA256Hex(password string) string {
-	return hex.EncodeToString(machine.SHA256([]byte(password)))
-}
-
-// changeRelayPassword sends the VM the Forward Email relay password and reboots it, unless
-// relay-password-sha256 records the password's SHA-256 and no relay password is pending. The VM
-// cannot show which password it holds, so the digest follows the pending secret.
+// changeRelayPassword gives the VM a new SES login and reboots it. While a relay password is
+// pending, a stopped run's login is the one it sends, so a rerun makes no second key.
 func (env environment) changeRelayPassword() string {
 	path := env.settings.VMParameterPath
 	vmInstanceID, failure := env.requireVM()
 	if failure != "" {
 		return failure
 	}
-	// The reboot connects to the tunnel name, so the check precedes the prompt and every write.
+	// The reboot connects to the tunnel name, so the check precedes every write.
 	_, failure = env.fetchTunnelName()
-	if failure != "" {
-		return failure
-	}
-	password, failure := env.promptRelayPassword()
-	if failure != "" {
-		return failure
-	}
-	digest := relayPasswordSHA256Hex(password)
-	stored, _, failure := parameters.Fetch(path, parameters.RelayPasswordSHA256)
 	if failure != "" {
 		return failure
 	}
@@ -105,17 +96,26 @@ func (env environment) changeRelayPassword() string {
 		return failure
 	}
 	_, relayPending := valueOf(pending, parameters.RelayPasswordSecret)
-	if stored == digest && !relayPending {
-		return ""
-	}
-	_, failure = parameters.AddPendingSecrets(path, []machine.KeyValue{{Key: parameters.RelayPasswordSecret, Value: password}})
-	if failure != "" {
-		return failure
-	}
-	_, failure = putIfChanged(path, []machine.KeyValue{{Key: parameters.RelayPasswordSHA256, Value: stored}},
-		[]machine.KeyValue{{Key: parameters.RelayPasswordSHA256, Value: digest}})
-	if failure != "" {
-		return failure
+	if !relayPending {
+		username, password, failure := env.newRelayLogin()
+		if failure != "" {
+			return failure
+		}
+		// The username comes first, so a run that stops before the pending secret leaves no pending
+		// password that pairs with the old username.
+		stored, _, failure := parameters.Fetch(path, parameters.RelayUsername)
+		if failure != "" {
+			return failure
+		}
+		_, failure = putIfChanged(path, []machine.KeyValue{{Key: parameters.RelayUsername, Value: stored}},
+			[]machine.KeyValue{{Key: parameters.RelayUsername, Value: username}})
+		if failure != "" {
+			return failure
+		}
+		_, failure = parameters.AddPendingSecrets(path, []machine.KeyValue{{Key: parameters.RelayPasswordSecret, Value: password}})
+		if failure != "" {
+			return failure
+		}
 	}
 	return env.rebootVM(vmInstanceID)
 }

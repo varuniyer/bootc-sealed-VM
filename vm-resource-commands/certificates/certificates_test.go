@@ -196,3 +196,14 @@ func TestWireguardKey(t *testing.T) {
 		t.Error("the public key is not the private key's")
 	}
 }
+
+func TestSESSMTPPasswordMatchesAnIndependentDerivation(t *testing.T) {
+	// The expected value comes from a Python hmac implementation of AWS's documented algorithm.
+	const want = "BMPPgbAHoFVbze1Ud0oA5uNdXRwUXUZ+qOwphGJbl/cS"
+	if got := SESSMTPPassword("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "us-east-2"); got != want {
+		t.Errorf("SESSMTPPassword = %q, want %q", got, want)
+	}
+	if SESSMTPPassword("wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "us-east-1") == want {
+		t.Error("the password does not depend on the region")
+	}
+}

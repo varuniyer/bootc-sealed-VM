@@ -39,7 +39,7 @@ On every boot, `stalwart-apply.sh` sets the mail password from the hash that `bo
 
 ## How do I change the relay password?
 
-Generate a new password for the alias `<MAIL_USER>@<DOMAIN>` in Forward Email, then run `./vm-resources change-relay-password`, which takes a password as `provision` does (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)). It sends the VM the password through `pending-secrets`, records its SHA-256, and reboots the VM. It changes nothing while Parameter Store records the typed password's SHA-256 and no relay password from a stopped run is pending.
+Run `./vm-resources change-relay-password`. It gives the IAM user `bootc-ses-smtp` a new access key and deletes the old one. It sends the VM the relay password, which SES derives from the new key's secret, through `pending-secrets`. It records the key's ID and reboots the VM. Each run while no relay password is pending makes another key, and a run that stopped sends the pending one.
 
 ## How do I rotate the signing keys?
 

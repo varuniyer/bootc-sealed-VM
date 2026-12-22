@@ -169,6 +169,13 @@ type EmailIdentity struct {
 	Verified       bool
 }
 
+// SMTPAccessKey is an IAM access key whose secret SES turns into an SMTP password. The secret is
+// known only when the key is created.
+type SMTPAccessKey struct {
+	ID     string
+	Secret string
+}
+
 // EmailAccount holds what SES records for the account in one Region: whether it lifts the sandbox's
 // limits, and the status of AWS's review of a request to lift them, which is nil while no request exists.
 type EmailAccount struct {

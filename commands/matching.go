@@ -19,6 +19,8 @@ func ValuePattern(patternName string) (string, bool) {
 		return hostnames, true
 	case "mail-alias-domains":
 		return ",|" + hostnames, true
+	case "access-key-id":
+		return "[A-Z0-9]{16,128}", true
 	case "mta-sts-policy":
 		return "version: STSv1\nmode: (enforce|testing|none)\nmx: " + hostname + "\nmax_age: [0-9]+", true
 	}

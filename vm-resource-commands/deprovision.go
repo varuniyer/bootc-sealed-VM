@@ -249,6 +249,10 @@ func (env environment) deprovision() string {
 		if failure != "" {
 			return failure
 		}
+		failure = machine.DeleteSMTPUser(smtpUserName)
+		if failure != "" {
+			return failure
+		}
 		if devicesChanged {
 			failure = parameters.Put(vmPath, parameters.WireguardDevices, keptDevices, false, false)
 			if failure != "" {

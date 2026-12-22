@@ -27,3 +27,16 @@ func TestDeprovisionNamesAnObjectThatABucketKeeps(t *testing.T) {
 		t.Errorf("deprovision gave %q and left the stack %v, want a failure naming the kept object and its code before the stack's deletion", failure, account.stack)
 	}
 }
+
+func TestDeprovisionDeletesTheSESSMTPUserWithItsKeysAndPolicy(t *testing.T) {
+	account := provisioned(t)
+	if !account.smtpUserExists || len(account.smtpKeyIDs) != 1 || account.smtpPolicy == "" {
+		t.Fatalf("provision left the IAM user %t with keys %v and policy %q", account.smtpUserExists, account.smtpKeyIDs, account.smtpPolicy)
+	}
+	if failure := account.environment().deprovision(); failure != "" {
+		t.Fatal(failure)
+	}
+	if account.smtpUserExists || len(account.smtpKeyIDs) != 0 || account.smtpPolicy != "" {
+		t.Errorf("deprovision left the IAM user %t with keys %v and policy %q", account.smtpUserExists, account.smtpKeyIDs, account.smtpPolicy)
+	}
+}

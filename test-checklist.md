@@ -46,5 +46,4 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 
 - The NV index `0x1800000` lies in a range of TPM handles that the TCG's Registry of Reserved TPM 2.0 Handles and Localities leaves to the owner. repart-var.sh creates the index in the owner hierarchy to pin /var's volume key. Compare the index with the registry.
 - deSEC accepts the run tokens, Stalwart writes the DNS-01 challenge through deSEC, and Let's Encrypt issues the certificate. The first provision against the real deSEC must pass, and Stalwart must receive the certificate.
-- Forward Email's generated passwords meet the 20-character minimum. Measure the passwords that Forward Email generates.
 - Apple's verifier accepts the tunnel CA and a leaf for the tunnel name. Run the verifier against the CA.

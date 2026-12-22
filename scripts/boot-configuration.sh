@@ -40,7 +40,9 @@ printf '%s\n' "$mta_sts_policy" > /run/caddy/mta-sts/.well-known/mta-sts.txt
 mail_user=$($script_utils fetch-parameter mail-user)
 dkim_selector=$($script_utils fetch-parameter dkim-selector)
 tunnel_name=$(fetch_matching_parameter tunnel-name hostname)
-$script_utils stalwart-plan "$domain" "$mail_alias_domains" "$acme_email" "$dkim_selector" "$mail_user" "$tunnel_name" < "$STATE_DIRECTORY/mail-password-hash" > /run/stalwart/plan.ndjson
+relay_host=$(fetch_matching_parameter relay-host hostname)
+relay_username=$(fetch_matching_parameter relay-username access-key-id)
+$script_utils stalwart-plan "$domain" "$mail_alias_domains" "$acme_email" "$dkim_selector" "$mail_user" "$tunnel_name" "$relay_host" "$relay_username" < "$STATE_DIRECTORY/mail-password-hash" > /run/stalwart/plan.ndjson
 cp "$STATE_DIRECTORY/dkim-key" "$STATE_DIRECTORY/web-push-key" "$STATE_DIRECTORY/relay-password" "$STATE_DIRECTORY/desec-token" /run/stalwart/
 # wireguard-sync gives wg0 the VM's key, whose public half vm-resources provision recorded.
 cp "$STATE_DIRECTORY/wireguard-key" /run/wireguard/private-key

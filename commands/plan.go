@@ -11,9 +11,9 @@ const maxMessageSize = "50000000"
 // StalwartPlan returns Stalwart's settings as one stalwart-cli apply operation on each line, parents
 // first, which stalwart-apply.sh applies. Each text is printable ASCII, and without acme, as
 // check-plan.sh applies it, the plan creates no AcmeProvider.
-func StalwartPlan(acme bool, domain string, mailAliasDomains string, acmeEmail string, dkimSelector string, mailUser string, tunnelName string, mailPasswordHash string) (string, bool) {
+func StalwartPlan(acme bool, domain string, mailAliasDomains string, acmeEmail string, dkimSelector string, mailUser string, tunnelName string, relayHost string, relayUsername string, mailPasswordHash string) (string, bool) {
 	if !isPrintable(domain) || !isPrintable(mailAliasDomains) || !isPrintable(acmeEmail) || !isPrintable(dkimSelector) ||
-		!isPrintable(mailUser) || !isPrintable(tunnelName) || !isPrintable(mailPasswordHash) {
+		!isPrintable(mailUser) || !isPrintable(tunnelName) || !isPrintable(relayHost) || !isPrintable(relayUsername) || !isPrintable(mailPasswordHash) {
 		return "", false
 	}
 	mailboxAddress := quote(mailUser + "@" + domain)
@@ -95,10 +95,10 @@ func StalwartPlan(acme bool, domain string, mailAliasDomains string, acmeEmail s
 		// The WebUI bundle carries no signature, so the server neither downloads nor serves it.
 		"{\"@type\":\"reconcile\",\"object\":\"Application\",\"matchOn\":[\"description\"],\"value\":{\"webui\":{\"description\":\"Stalwart Web Interface\",\"enable\":false," +
 		"\"resourceUrl\":\"file:///nonexistent\",\"urlPrefix\":{\"/admin\":true}}}}\n" +
-		// EC2 blocks outbound port 25, so every message for another domain goes out through Forward
-		// Email's relay, which accepts the mailbox's address as the login and as the From address.
-		"{\"@type\":\"upsert\",\"object\":\"MtaRoute\",\"matchOn\":[\"name\"],\"value\":{\"relay\":{\"@type\":\"Relay\",\"name\":\"relay\",\"host\":\"smtp.forwardemail.net\"," +
-		"\"port\":465,\"implicitTls\":true,\"allowInvalidCerts\":false,\"auth\":{\"@type\":\"Basic\",\"username\":" + mailboxAddress + "," +
+		// EC2 blocks outbound port 25, so every message for another domain goes out through SES's SMTP
+		// interface, which logs in with an IAM user's access key ID and the password derived from its secret.
+		"{\"@type\":\"upsert\",\"object\":\"MtaRoute\",\"matchOn\":[\"name\"],\"value\":{\"relay\":{\"@type\":\"Relay\",\"name\":\"relay\",\"host\":" + quote(relayHost) + "," +
+		"\"port\":465,\"implicitTls\":true,\"allowInvalidCerts\":false,\"auth\":{\"@type\":\"Basic\",\"username\":" + quote(relayUsername) + "," +
 		"\"secret\":{\"@type\":\"File\",\"filePath\":\"/run/stalwart/relay-password\"}}}}}\n" +
 		// Stalwart's default retries a failed TLS handshake without certificate checks, which would send
 		// the relay password to whatever server answers. An update merges into the stored expression, so
