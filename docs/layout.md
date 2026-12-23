@@ -22,20 +22,20 @@
 - `confined.json` holds the init's steps and services (see [Init](architecture.md)), and `confined.te` and `confined.fc` hold the init's SELinux module.
 - `scripts/boot-configuration.sh` runs as root on each boot and renders configuration files from Parameter Store and the secret store (see [Secret Handling](hardening.md#secrets)).
 - `scripts/aws-api.sh` calls AWS as the VM's instance role for `scripts/ecr-login.sh` and the `fetch-parameter` command.
-- `scripts/bootc-update.sh` and `scripts/ecr-login.sh` check for updates and obtain the registry password (see [Automatic Updates](architecture.md)).
+- `scripts/bootc-update.sh` and `scripts/ecr-login.sh` check for updates and obtain the registry password, and `scripts/lsblk-by-blkid.sh` is the `lsblk` that the update runs (see [Automatic Updates](architecture.md)).
 - `scripts/tailscale-up.sh` joins the tailnet and publishes david and solomail's ports (see [Access](access.md)).
 - `scripts/repart-var.sh`, `scripts/unlock-var.sh`, and `scripts/var-volume.sh` create and unlock `/var`, with `var/50-var.conf`, its `systemd-repart` definition (see [Disk Encryption](hardening.md#boot-chain-and-disk)).
 - `scripts/enable-phc.sh` and `phc/chrony.conf` configure the clock (see [Clock](hardening.md#host)).
 
+- `scripts/var-directories.sh` makes the directories and links under `/var` and the services' directories at each boot (see [Init](architecture.md)).
 ## Service Directories
-- `caddy/` holds `Caddyfile` (static, with `{$VAR}` placeholders filled from Parameter Store), the `caddy.te` and `caddy.fc` policy module (see [Hardening](hardening.md#services)), `caddy-dirs.conf`, and `build.sh` with `allowed_signers`, the keys it checks Caddy's release tag against (see [Caddy](architecture.md)).
+- `caddy/` holds `Caddyfile` (static, with `{$VAR}` placeholders filled from Parameter Store), and `build.sh` with `allowed_signers`, the keys it checks Caddy's release tag against (see [Caddy](architecture.md)).
 - `tailscale/` holds `fetch-release.sh`, which downloads and checks Tailscale's release, and `distsign-roots.pem`, the two root keys of Tailscale's release signatures (see [Tailscale](architecture.md)).
 - `bootc/build.sh` builds bootc's package from its attested release archives (see [Rebuilt Packages](architecture.md)).
 
 ## Configuration
 - `setup-root-conf.toml` configures the initramfs's `/etc` and `/var` mounts (see [Stateless Configuration](architecture.md)).
 - `kernel-arguments.toml` holds the kernel arguments that the build puts on the UKI's command line.
-- `sysctl.d/kernel-restrictions.conf` and `modules-load.d/` hold the kernel settings and the one list of the modules loaded at boot, from which the build generates the blocklist of every other module (see [Kernel](hardening.md#kernel)).
+- `modules-load.d/` holds the one list of the modules loaded at boot, from which the build generates the blocklist of every other module (see [Kernel](hardening.md#kernel)).
 - `nftables.conf` holds the firewall ruleset (see [Network](hardening.md#network)).
-- `tmpfiles.d/root.conf` masks systemd's `root.conf` tmpfiles entry, and `tmpfiles.d/provision.conf` overrides systemd's `provision.conf`, because root's home is `/var/roothome`.
 - `containers/` holds the signature policy for image updates (see [Signed Images](architecture.md)). `policy.json` accepts local `containers-storage` images, so the build can install the image it just built. `sigstore-attachments.yaml` turns on sigstore attachments, so the VM reads image signatures from the registry. `sigpolicy.toml` asks `bootc install` to record the image as signed, which bootc's composefs backend honors from bootc 1.17.7 on (bootc#2734), and `policy.json` checks each update's signature as bootc fetches it. `base-image-policy.json` and `SIGSTORE-redhat-release3` are the signature policy and key for Red Hat's Go image (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)).

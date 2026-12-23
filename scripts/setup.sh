@@ -3,7 +3,9 @@ set -euo pipefail
 
 semodule -n -i /usr/share/selinux/packages/bootc-sealed-vm/*.pp
 # COPY'd binaries and the paths the modules label need SELinux labels.
-restorecon -R /usr/bin /usr/libexec /etc/caddy
+restorecon -R /usr/bin /usr/libexec
+# Without this label the init stays in the kernel's domain, and its first step that executes it again fails.
+matchpathcon -n /usr/libexec/confined/init | grep -q ':init_exec_t:'
 
 # The IDs are caddy's in /etc/confined.json and nftables.conf.
 groupadd -r -g 2001 caddy

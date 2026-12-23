@@ -1,67 +1,80 @@
 {
   "steps": [
     {
-      "run": [
+      "run_command": [
         "/usr/sbin/load_policy",
         "-i"
       ]
     },
     {
-      "reexec": true
+      "execute_again": true
+    },
+    {
+      "run_command": [
+        "/usr/sbin/restorecon",
+        "-R",
+        "/dev"
+      ]
     },
     {
       "mount": {
         "source": "tmpfs",
         "target": "/tmp",
-        "type": "tmpfs",
-        "flags": [
+        "filesystem": "tmpfs",
+        "mount_flags": [
           "nosuid",
           "nodev",
           "noexec"
         ],
-        "options": "mode=1777"
+        "mount_options": "mode=1777"
       }
     },
     {
       "mount": {
         "source": "tmpfs",
         "target": "/run",
-        "type": "tmpfs",
-        "flags": [
+        "filesystem": "tmpfs",
+        "mount_flags": [
           "remount",
           "nosuid",
           "nodev",
           "noexec"
         ],
-        "options": ""
+        "mount_options": ""
       }
     },
     {
       "mount": {
         "source": "tmpfs",
         "target": "/dev/shm",
-        "type": "tmpfs",
-        "flags": [
+        "filesystem": "tmpfs",
+        "mount_flags": [
           "remount",
           "nosuid",
           "nodev",
           "noexec"
         ],
-        "options": ""
+        "mount_options": ""
       }
     },
     {
-      "run": [
-        "/usr/lib/systemd/systemd-sysctl"
+      "run_command": [
+        "/usr/sbin/sysctl",
+        "-qw",
+        "net.ipv4.conf.all.rp_filter=2"
       ]
     },
     {
-      "run": [
-        "/usr/lib/systemd/systemd-modules-load"
+      "run_command": [
+        "/usr/bin/bash",
+        "-euo",
+        "pipefail",
+        "-c",
+        "grep -hv '^#' /usr/lib/modules-load.d/*.conf | xargs modprobe -a"
       ]
     },
     {
-      "run": [
+      "run_command": [
         "/usr/sbin/ip",
         "link",
         "set",
@@ -70,78 +83,63 @@
       ]
     },
     {
-      "run": [
+      "run_command": [
         "/opt/scripts/enable-phc.sh"
       ],
-      "seconds": 30
+      "timeout_seconds": 30
     },
     {
-      "run": [
+      "run_command": [
         "/usr/bin/bash",
         "-euc",
         "until clock=$(grep -l '^ena-ptp-' /sys/class/ptp/*/clock_name); do sleep 0.1; done; clock=${clock%/clock_name}; ln -s ${clock##*/} /dev/ptp_ena"
       ],
-      "seconds": 30
+      "timeout_seconds": 30
     },
     {
-      "run": [
+      "run_command": [
         "/opt/scripts/repart-var.sh"
       ],
-      "seconds": 600
+      "timeout_seconds": 600
     },
     {
-      "run": [
+      "run_command": [
         "/opt/scripts/unlock-var.sh"
       ],
-      "seconds": 120
+      "timeout_seconds": 120
     },
     {
-      "run": [
-        "/usr/lib/systemd/systemd-pcrextend",
-        "sysinit"
+      "run_command": [
+        "/usr/bin/bash",
+        "-euo",
+        "pipefail",
+        "-c",
+        "digest=$(printf sysinit | sha256sum)\ntpm2_pcrextend \"11:sha256=${digest%% *}\""
       ]
     },
     {
       "mount": {
         "source": "/dev/mapper/var",
         "target": "/var",
-        "type": "ext4",
-        "flags": [
+        "filesystem": "ext4",
+        "mount_flags": [
           "nosuid",
           "nodev",
           "noexec"
         ],
-        "options": "rootcontext=system_u:object_r:var_t:s0"
+        "mount_options": "rootcontext=system_u:object_r:var_t:s0"
       }
     },
     {
-      "run": [
-        "/usr/bin/systemd-tmpfiles",
-        "--create"
+      "run_command": [
+        "/opt/scripts/var-directories.sh"
       ]
     },
     {
-      "run": [
+      "run_command": [
         "/usr/sbin/nft",
         "-f",
         "/etc/sysconfig/nftables.conf"
-      ]
-    },
-    {
-      "run": [
-        "/usr/bin/bash",
-        "-euc",
-        "install -d -m 0700 /var/lib/boot-configuration /run/boot-configuration"
-      ]
-    },
-    {
-      "run": [
-        "/usr/bin/install",
-        "-d",
-        "-m",
-        "0700",
-        "/var/lib/tailscale",
-        "/run/tailscale"
       ]
     }
   ],
@@ -227,7 +225,7 @@
       "name": "gologdb",
       "command": [
         "/usr/libexec/gologdb",
-        "-data",
+        "-data-directory",
         "/var/lib/gologdb",
         "-admin-password-hash",
         "/run/gologdb/admin-password-hash",
@@ -238,12 +236,12 @@
         "-key",
         "/run/gologdb/key.pem"
       ],
-      "user_id": 2004,
-      "group_id": 2004,
+      "user_number": 2004,
+      "group_number": 2004,
       "owned_directories": [
         "/var/lib/gologdb"
       ],
-      "allowed_syscalls": [
+      "allowed_system_calls": [
         17,
         19,
         20,
@@ -343,19 +341,19 @@
       "name": "david",
       "command": [
         "/usr/libexec/david",
-        "-data",
+        "-data-directory",
         "/var/lib/david",
         "-password-hash",
         "/run/david/password-hash",
         "-listen",
         "127.0.0.1:5232"
       ],
-      "user_id": 2003,
-      "group_id": 2003,
+      "user_number": 2003,
+      "group_number": 2003,
       "owned_directories": [
         "/var/lib/david"
       ],
-      "allowed_syscalls": [
+      "allowed_system_calls": [
         17,
         19,
         20,
@@ -456,7 +454,7 @@
       "name": "solomail",
       "command": [
         "/usr/libexec/solomail",
-        "-data",
+        "-data-directory",
         "/var/lib/solomail",
         "-password-hash",
         "/run/solomail/password-hash",
@@ -474,14 +472,14 @@
         "/run/solomail/desec-token",
         "-mta-sts-listen",
         "127.0.0.1:8480",
-        "-behind-tls-proxy"
+        "-tls-ended-by-proxy"
       ],
-      "user_id": 2002,
-      "group_id": 2002,
+      "user_number": 2002,
+      "group_number": 2002,
       "owned_directories": [
         "/var/lib/solomail"
       ],
-      "allowed_syscalls": [
+      "allowed_system_calls": [
         17,
         19,
         20,
@@ -588,8 +586,8 @@
     },
     {
       "name": "caddy",
-      "user_id": 2001,
-      "group_id": 2001,
+      "user_number": 2001,
+      "group_number": 2001,
       "owned_directories": [
         "/var/lib/caddy"
       ],
@@ -614,7 +612,15 @@
         443,
         8480
       ],
-      "bind_tcp_ports": []
+      "bind_tcp_ports": [],
+      "read_paths": [
+        "/etc",
+        "/usr/share",
+        "/run/caddy"
+      ],
+      "write_paths": [
+        "/var/lib/caddy"
+      ]
     },
     {
       "name": "bootc-update",
@@ -625,7 +631,8 @@
       "environment": [
         "HOME=/nonexistent",
         "XDG_CONFIG_HOME=/nonexistent"
-      ]
+      ],
+      "outside_domains": true
     },
     {
       "name": "fstrim",

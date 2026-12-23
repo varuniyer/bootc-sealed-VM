@@ -36,7 +36,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - The step after the unlock extends PCR 11. On the first boot, `systemd-cryptsetup` must refuse to unlock /var again from a root shell of a test image.
 - The update's copy of bootc runs from its tmpfs. The second build must reach the VM through `bootc-update.sh`.
 - repart-var.sh creates /var where no udev runs, and unlock-var.sh opens it. The first boot must pass both steps, and the second boot must pass them with the NV index present.
-- `systemd-tmpfiles --create` ends with status 0 on the sealed image. A failing status fails the step and reboots the VM in a loop, so the first boot must pass it.
+- The `modprobe`, `tpm2_pcrextend`, and var-directories.sh steps pass under SELinux on the sealed image, chronyd and caddy write their directories, and bootc-update runs with /var as var-directories.sh leaves it. The first boot and one update must show this.
 - enable-phc.sh and the step that links /dev/ptp_ena give chronyd a clock. The first boot must show `chronyc sources` naming the PHC, or chronyd's log line that selects it.
 - dhcp-client configures the ENA interface and /etc/resolv.conf under the transient /etc. The first boot must pass the network service within 90 seconds.
 - `tailscale up` joins the tailnet with the one-time key under `--netfilter-mode=off`. A second boot, with the used key still in the secret store, must join again.

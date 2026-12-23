@@ -17,3 +17,6 @@ done <<< "$partitions"
 # volume_key_id_index is the TPM NV index that holds the ID of /var's volume key, spelled as tpm2_getcap prints it. Only code
 # that runs in the VM can write the TPM, so a writer of the disk cannot change the ID.
 volume_key_id_index=0x1800000
+# systemd-stub passes the PCR key's public half and the PCR 11 signature to the initramfs, which copies them to
+# /run/systemd. systemd renames that directory as it hands over to an init other than itself.
+pcr_directory=/run/systemd.pre-switch-root

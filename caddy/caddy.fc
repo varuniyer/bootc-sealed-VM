@@ -1,9 +1,0 @@
-# Fedora's apache module labels /usr/bin/caddy, /etc/caddy, and /var/lib/caddy as httpd's, and semodule
-# refuses a spec that another module labels with another context. The binary lies in /usr/libexec, and
-# the specs below sort after Fedora's, because a longer fixed prefix takes precedence.
-/usr/libexec/caddy	--	gen_context(system_u:object_r:caddy_exec_t,s0)
-/etc/caddy		gen_context(system_u:object_r:caddy_etc_t,s0)
-/etc/caddy/.*		gen_context(system_u:object_r:caddy_etc_t,s0)
-/var/lib/caddy		gen_context(system_u:object_r:caddy_var_lib_t,s0)
-/var/lib/caddy/.*	gen_context(system_u:object_r:caddy_var_lib_t,s0)
-/run/caddy(/.*)?	gen_context(system_u:object_r:caddy_runtime_t,s0)

@@ -25,7 +25,7 @@ while read -r source_rpm package signature; do
     fi
 done <<< "$installed"
 # bootc expects /var/run and /var/tmp in the image. /root links to /var/roothome, which the stages
-# that run as root need before tmpfiles creates it at boot.
+# that run as root need before var-directories.sh makes it at boot.
 ln -s ../run /target-rootfs/var/run
 mkdir -m 0700 /target-rootfs/var/roothome
 [ -d /target-rootfs/var/tmp ] || mkdir -m 1777 /target-rootfs/var/tmp

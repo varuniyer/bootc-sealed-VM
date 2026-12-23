@@ -97,7 +97,7 @@ RUN bash /build.sh "$caddy_tag"
 # it, so the stage replaces the builder's bootc, which rpm-ostree requires, with the image's.
 FROM localhost/fedora-builder AS sealing-tools
 COPY --from=localhost/bootc-rpm /rebuilt-rpms/ /rebuilt-rpms/
-RUN dnf install -y --setopt=install_weak_deps=False systemd-ukify systemd-boot-unsigned pesign nss-tools sbsigntools binutils /rebuilt-rpms/bootc-*.rpm
+RUN dnf install -y --setopt=install_weak_deps=False systemd-ukify systemd-boot-unsigned pesign nss-tools sbsigntools binutils openssl /rebuilt-rpms/bootc-*.rpm
 COPY seal.sh /seal.sh
 
 
@@ -123,7 +123,7 @@ COPY --from=vm-resources-compile /tmp/vm-resources /
 # stage and setup.sh take every .pp it makes.
 FROM localhost/fedora-builder AS selinux-modules
 RUN dnf install -y --setopt=install_weak_deps=False selinux-policy-devel
-COPY *.te */*.te */*.fc /selinux/
+COPY *.te *.fc */*.te */*.fc /selinux/
 RUN make -C /selinux -f /usr/share/selinux/devel/Makefile
 
 
@@ -149,16 +149,12 @@ COPY --chown=0:0 --from=selinux-modules /selinux/*.pp /usr/share/selinux/package
 COPY var/50-var.conf        /usr/lib/repart.d/50-var.conf
 COPY setup-root-conf.toml   /usr/lib/composefs/setup-root-conf.toml
 COPY kernel-arguments.toml /usr/lib/bootc/kargs.d/kernel-arguments.toml
-COPY sysctl.d/kernel-restrictions.conf /usr/lib/sysctl.d/kernel-restrictions.conf
 COPY modules-load.d/ /usr/lib/modules-load.d/
 COPY --chown=0:0 --from=module-blocklist /unused-modules.conf /etc/modprobe.d/unused-modules.conf
 COPY phc/chrony.conf        /etc/chrony.conf
 COPY caddy/Caddyfile        /etc/caddy/Caddyfile
 COPY confined.json          /etc/confined.json
-COPY tmpfiles.d/root.conf   /etc/tmpfiles.d/root.conf
-COPY tmpfiles.d/provision.conf /etc/tmpfiles.d/provision.conf
 COPY nftables.conf          /etc/sysconfig/nftables.conf
-COPY caddy/caddy-dirs.conf  /usr/lib/tmpfiles.d/caddy-dirs.conf
 COPY containers/policy.json /etc/containers/policy.json
 COPY image.pub              /etc/pki/containers/image.pub
 COPY containers/sigstore-attachments.yaml /etc/containers/registries.d/sigstore-attachments.yaml

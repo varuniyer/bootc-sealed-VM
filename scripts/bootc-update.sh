@@ -10,10 +10,11 @@ mkdir -p /run/bootc-update
 mountpoint -q /run/bootc-update || mount -t tmpfs -o mode=0700,nosuid,nodev tmpfs /run/bootc-update
 export TMPDIR=/run/bootc-update
 ln -sfn /usr/bin/true /run/bootc-update/systemctl
-PATH=/run/bootc-update:$PATH bootc upgrade
+ln -sfn /opt/scripts/lsblk-by-blkid.sh /run/bootc-update/lsblk
+export PATH=/run/bootc-update:$PATH
+bootc upgrade
 # bootc writes this file while a staged update waits, and a reboot empties /run.
 [ -e /run/composefs/staged-deployment ] || exit 0
 bootc composefs-finalize-staged
 sync
-# The init keeps services from signaling it, so the reboot goes to the kernel directly.
 reboot -f

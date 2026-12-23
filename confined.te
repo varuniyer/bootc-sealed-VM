@@ -1,1 +1,8 @@
 policy_module(confined, 1.0.0)
+
+gen_require(`
+    type init_t, fs_t;
+')
+
+# The rootcontext= option with which confined.json mounts /var relabels the root of a new filesystem.
+allow init_t fs_t:filesystem relabelfrom;
