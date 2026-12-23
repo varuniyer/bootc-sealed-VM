@@ -179,7 +179,8 @@
       "name": "boot-configuration",
       "wait": true,
       "command": [
-        "/opt/scripts/boot-configuration.sh"
+        "/usr/libexec/vm-boot",
+        "boot-configuration"
       ],
       "environment": [
         "STATE_DIRECTORY=/var/lib/boot-configuration",

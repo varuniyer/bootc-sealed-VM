@@ -73,17 +73,6 @@ func EcrAuth(answer string) (string, bool) {
 	return "{\"auths\":{" + quote(strings.TrimPrefix(endpoint, "https://")) + ":{\"auth\":" + quote(token) + "}}}\n", true
 }
 
-// FetchParameter writes the value of the VM's Parameter Store key to standard output, for
-// boot-configuration.sh.
-func FetchParameter(key string) bool {
-	if !isPrintable(key) {
-		logLine("A Parameter Store key is not printable ASCII.")
-		return false
-	}
-	value, ok := readParameterValue(key)
-	return ok && writeStdout(value)
-}
-
 func readParameterValue(key string) (string, bool) {
 	answer, ok := awsAPI("ssm", "AmazonSSM.GetParameter", "{\"Name\":"+quote(vmParameterPath+key)+",\"WithDecryption\":true}")
 	if !ok {

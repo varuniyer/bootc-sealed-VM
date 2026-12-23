@@ -5,7 +5,7 @@
 - `scripts/` holds the scripts that the rootfs stage copies to `/opt/scripts`: `imds.sh` holds the IMDS session and metadata lookup that `aws-api.sh` and `build-and-publish.sh` source. The other scripts belong to the files that name them below.
 - `build-vm-resources.sh` compiles the `vm-resources` binary from `vm-resource-commands/` and writes it to `./vm-resources` (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)).
 - `vm-resource-commands/` holds the Go source of `vm-resources`, whose commands `./vm-resources help` lists (see [Deployment & Configuration](deployment.md)), with `machine/`, which holds every call that leaves the program.
-- `commands/` holds the Go module of the commands that the VM and the build run (see [Commands](architecture.md)). Its `vm-setup/` holds the `vm-setup` binary, whose `image` command applies the rootfs stage's build-time mutations. Its `vm-boot/` holds the `vm-boot` binary.
+- `commands/` holds the Go module of the commands that the VM and the build run (see [Commands](architecture.md)). Its `vm-setup/` holds the `vm-setup` binary, whose `image` command applies the rootfs stage's build-time mutations.
 - `settings.json` holds the deployment settings (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)), and the names the `vm-resources` commands share with `build-and-publish.sh` or the stack: the VM AMI, this repository's ECR and CodeCommit repositories, the website's and the five projects' CodeCommit repositories, the key aliases, the build instances' name, the build log's key, and the two parameter paths.
 - `fetch-url.sh` holds the download with retries, and the lookup of a GitHub repository's latest release tag, that the build's scripts source.
 - `install-go.sh` and `google-linux-signing-key.pub` download a Go release from go.dev, which the script accepts only under Google's GPG signature (see [Caddy](architecture.md) and [Compiling Commands](architecture.md)).
@@ -22,7 +22,7 @@
 
 ## VM Boot and Update Files
 - `confined.json` holds the init's steps and services (see [Init](architecture.md)), and `confined.te` and `confined.fc` hold the init's SELinux module.
-- `scripts/boot-configuration.sh` runs as root on each boot and renders configuration files from Parameter Store and the secret store (see [Secret Handling](hardening.md#secrets)).
+- `commands/vm-boot/` is the `vm-boot` binary, whose boot-configuration service runs as root on each boot and renders configuration files from Parameter Store and the secret store (see [Secret Handling](hardening.md#secrets)).
 - `scripts/aws-api.sh` calls AWS as the VM's instance role for `scripts/ecr-login.sh`.
 - `scripts/bootc-update.sh` and `scripts/ecr-login.sh` check for updates and obtain the registry password, and `scripts/lsblk-by-blkid.sh` is the `lsblk` that the update runs (see [Automatic Updates](architecture.md)).
 - The `vm-boot` binary's tailscale-up service joins the tailnet and publishes david and solomail's ports (see [Access](access.md)).

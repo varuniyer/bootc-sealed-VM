@@ -15,9 +15,38 @@ const (
 // tailscaleAuthKey is the path where BootConfiguration writes the auth key for TailscaleUp.
 const tailscaleAuthKey = "/run/boot-configuration/tailscale-auth-key"
 
-// BootConfiguration stores the pending secrets in the secret store, stateDirectory, and copies each
-// service's secrets into its directory under /run.
-func BootConfiguration(stateDirectory string) bool {
+// fetchMatchingParameter returns the Parameter Store value of key and fails unless the whole value
+// matches the pattern that patternName names. Caddy and mail senders parse the files that hold the value.
+func fetchMatchingParameter(key string, patternName string) (string, bool) {
+	answer, ok := readParameterValue(key)
+	if !ok {
+		return "", false
+	}
+	pattern, _ := ValuePattern(patternName)
+	value, ok := MatchingValue(pattern, answer)
+	if !ok {
+		logLine("The Parameter Store value of " + key + " must match ^(" + pattern + ")$.")
+	}
+	return value, ok
+}
+
+// fetchWord returns the Parameter Store value of key and fails unless it is one run of printable
+// characters, so it stays one line of an arguments file.
+func fetchWord(key string) (string, bool) {
+	answer, ok := readParameterValue(key)
+	if !ok {
+		return "", false
+	}
+	value, ok := MatchingValue("[!-~]+", answer)
+	if !ok {
+		logLine("The parameter " + key + " is not one word.")
+	}
+	return value, ok
+}
+
+// BootConfiguration stores the pending secrets in the secret store, stateDirectory, and writes the
+// files that the services read from Parameter Store's values and the secret store.
+func BootConfiguration(stateDirectory string, runtimeDirectory string) bool {
 	keys, ok := listParameterKeys()
 	if !ok {
 		return false
@@ -36,6 +65,76 @@ func BootConfiguration(stateDirectory string) bool {
 	if fileExists(stateDirectory + "/boot-request") {
 		bootRequest, ok := readFile(stateDirectory + "/boot-request")
 		if !ok || !writeStdout("stored boot request "+strings.TrimRight(bootRequest, "\n")+"\n") {
+			return false
+		}
+	}
+
+	domain, ok := fetchMatchingParameter("domain", "hostname")
+	if !ok {
+		return false
+	}
+	acmeEmail, ok := fetchMatchingParameter("acme-email", "email-address")
+	if !ok {
+		return false
+	}
+	websiteAliasDomains, ok := fetchMatchingParameter("website-alias-domains", "hostname-list")
+	if !ok {
+		return false
+	}
+	// An empty list of mail alias domains is stored as ",". Caddy serves the MTA-STS policy under
+	// mta-sts.<alias> for each mail alias domain.
+	mailAliasDomains, ok := fetchMatchingParameter("mail-alias-domains", "mail-alias-domains")
+	if !ok {
+		return false
+	}
+	mtaSTSAliasNames := ""
+	recipients := domain
+	if mailAliasDomains != "," {
+		mtaSTSAliasNames = "mta-sts." + strings.ReplaceAll(mailAliasDomains, ", ", " mta-sts.")
+		recipients += ", " + mailAliasDomains
+	}
+	// Caddy reads this file with --envfile and fills the Caddyfile's {$VAR} placeholders from it.
+	if !writeFile("/run/caddy/environment", "DOMAIN="+domain+"\nACME_EMAIL="+acmeEmail+"\nWEBSITE_ALIAS_DOMAINS="+strings.ReplaceAll(websiteAliasDomains, ",", " ")+"\nMTA_STS_ALIAS_NAMES="+mtaSTSAliasNames+"\n") {
+		logLine("Writing /run/caddy/environment failed.")
+		return false
+	}
+
+	// confined appends each line of a service's arguments file to its command as one argument.
+	mailUser, ok := fetchWord("mail-user")
+	if !ok {
+		return false
+	}
+	dkimSelector, ok := fetchWord("dkim-selector")
+	if !ok {
+		return false
+	}
+	relayHost, ok := fetchMatchingParameter("relay-host", "hostname")
+	if !ok {
+		return false
+	}
+	relayUsername, ok := fetchMatchingParameter("relay-username", "access-key-id")
+	if !ok {
+		return false
+	}
+	mtaSTSMode, ok := fetchWord("mta-sts-mode")
+	if !ok {
+		return false
+	}
+	mtaSTSMaxAge, ok := fetchWord("mta-sts-max-age")
+	if !ok {
+		return false
+	}
+	for _, file := range []struct {
+		name      string
+		arguments []string
+	}{
+		{"david-arguments", []string{"-user", mailUser}},
+		{"solomail-arguments", []string{"-hostname", "mail." + domain, "-recipients", recipients, "-user", mailUser, "-relay", relayHost + ":465",
+			"-relay-user", relayUsername, "-dkim-domain", domain, "-dkim-selector", dkimSelector,
+			"-mta-sts-mode", mtaSTSMode, "-mta-sts-max-age", mtaSTSMaxAge}},
+	} {
+		if !writeFile(runtimeDirectory+"/"+file.name, strings.Join(file.arguments, "\n")+"\n") {
+			logLine("Writing " + file.name + " failed.")
 			return false
 		}
 	}

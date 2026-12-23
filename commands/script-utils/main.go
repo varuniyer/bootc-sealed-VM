@@ -3,7 +3,6 @@ package main
 
 import (
 	"os"
-	"strconv"
 
 	"commands"
 	"commands/stdio"
@@ -48,32 +47,6 @@ func main() {
 		},
 		"ecr-auth": func() {
 			stdio.Filter(arguments, 0, "script-utils ecr-auth < <GetAuthorizationToken answer>", commands.EcrAuth, "ecr-auth: standard input is no JSON object whose first authorizationData item holds a proxyEndpoint and an authorizationToken.")
-		},
-		"fetch-parameter": func() {
-			if len(arguments) != 1 {
-				stdio.ExitUsage("script-utils fetch-parameter <key>")
-			}
-			if !commands.FetchParameter(arguments[0]) {
-				os.Exit(1)
-			}
-		},
-		"matching-value": func() {
-			const usage = "script-utils matching-value <pattern name> <key> < <value>"
-			const argumentCount = 2
-			// failure is set only when len(arguments) == argumentCount, the one case in which Filter reads it.
-			var pattern, failure string
-			if len(arguments) == argumentCount {
-				var known bool
-				pattern, known = commands.ValuePattern(arguments[0])
-				if !known {
-					os.Stderr.WriteString("script-utils matching-value names the unknown pattern name " + strconv.Quote(arguments[0]) + ".\n")
-					stdio.ExitUsage(usage)
-				}
-				failure = "The Parameter Store value of " + arguments[1] + " must match ^(" + pattern + ")$."
-			}
-			stdio.Filter(arguments, argumentCount, usage, func(sourceText string) (string, bool) {
-				return commands.MatchingValue(pattern, sourceText)
-			}, failure)
 		},
 	}[os.Args[1]]
 	if !known {

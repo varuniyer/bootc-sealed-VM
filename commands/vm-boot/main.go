@@ -18,12 +18,13 @@ func main() {
 	argumentCount := 0
 	switch os.Args[1] {
 	case "boot-configuration":
-		usage = "vm-boot boot-configuration, with STATE_DIRECTORY set"
+		usage = "vm-boot boot-configuration, with STATE_DIRECTORY and RUNTIME_DIRECTORY set"
 		run = func() bool {
-			if os.Getenv("STATE_DIRECTORY") == "" {
+			stateDirectory, runtimeDirectory := os.Getenv("STATE_DIRECTORY"), os.Getenv("RUNTIME_DIRECTORY")
+			if stateDirectory == "" || runtimeDirectory == "" {
 				stdio.ExitUsage(usage)
 			}
-			return commands.BootConfiguration(os.Getenv("STATE_DIRECTORY"))
+			return commands.BootConfiguration(stateDirectory, runtimeDirectory)
 		}
 	case "extend-pcr":
 		usage, argumentCount = "vm-boot extend-pcr <PCR number> <word>", 2

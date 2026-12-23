@@ -80,35 +80,55 @@ func (m *fakeBoot) parameters(values map[string]string) {
 	m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"/bootc-vm/"}`] = `{"Parameters":[` + strings.Join(names, ",") + `]}`
 }
 
-var secretOwners = map[string]int{"/run/david/password-hash": 2003, "/run/solomail/password-hash": 2002, "/run/solomail/relay-password": 2002,
-	"/run/solomail/dkim-key.pem": 2002, "/run/solomail/desec-token": 2002, "/run/gologdb/admin-password-hash": 2004}
-
-const pendingSecrets = `{"david-password-hash":"D","mail-password-hash":"M","relay-password":"R","dkim-key":"K\n","desec-token":"T","gologdb-admin-password-hash":"G","boot-request":"abc"}`
+func bootParameters() map[string]string {
+	return map[string]string{"domain": "example.org\n", "acme-email": "me@example.org", "website-alias-domains": "a.net, b.net", "mail-alias-domains": "c.net, d.net",
+		"mail-user": "me", "dkim-selector": "sel1", "relay-host": "relay.example.com", "relay-username": "AKIAABCDEFGHIJKLMNOP", "mta-sts-mode": "enforce", "mta-sts-max-age": "604800",
+		"pending-secrets": `{"david-password-hash":"D","mail-password-hash":"M","relay-password":"R","dkim-key":"K\n","desec-token":"T","gologdb-admin-password-hash":"G","boot-request":"abc"}`}
+}
 
 func TestBootConfiguration(t *testing.T) {
 	m := installFakeBoot(t)
-	m.parameters(map[string]string{"pending-secrets": pendingSecrets})
-	if !BootConfiguration("/store") {
+	m.parameters(bootParameters())
+	if !BootConfiguration("/store", "/runtime") {
 		t.Fatalf("logs %v", m.logs)
 	}
-	for path, owner := range secretOwners {
+	for path, want := range map[string]string{
+		"/run/caddy/environment":   "DOMAIN=example.org\nACME_EMAIL=me@example.org\nWEBSITE_ALIAS_DOMAINS=a.net  b.net\nMTA_STS_ALIAS_NAMES=mta-sts.c.net mta-sts.d.net\n",
+		"/runtime/david-arguments": "-user\nme\n",
+		"/runtime/solomail-arguments": "-hostname\nmail.example.org\n-recipients\nexample.org, c.net, d.net\n-user\nme\n-relay\nrelay.example.com:465\n-relay-user\nAKIAABCDEFGHIJKLMNOP\n" +
+			"-dkim-domain\nexample.org\n-dkim-selector\nsel1\n-mta-sts-mode\nenforce\n-mta-sts-max-age\n604800\n",
+		"/run/solomail/dkim-key.pem": "K\n",
+	} {
+		if m.files[path] != want {
+			t.Errorf("%s holds %q, want %q", path, m.files[path], want)
+		}
+	}
+	owners := map[string]int{"/run/david/password-hash": 2003, "/run/solomail/password-hash": 2002, "/run/solomail/relay-password": 2002,
+		"/run/solomail/dkim-key.pem": 2002, "/run/solomail/desec-token": 2002, "/run/gologdb/admin-password-hash": 2004}
+	for path, owner := range owners {
 		if got, ok := m.secrets[path]; !ok || got != owner {
 			t.Errorf("%s belongs to %d, %v", path, got, ok)
 		}
 	}
-	if len(m.secrets) != len(secretOwners) || m.files["/run/solomail/dkim-key.pem"] != "K\n" || m.stdout != "stored boot request abc\n" || !slices.Equal(m.synced, []string{"/store"}) {
+	if len(m.secrets) != len(owners) || m.stdout != "stored boot request abc\n" || !slices.Equal(m.synced, []string{"/store"}) {
 		t.Errorf("secrets %v, stdout %q, synced %v", m.secrets, m.stdout, m.synced)
 	}
 }
 
 func TestBootConfigurationOfALaterBoot(t *testing.T) {
 	m := installFakeBoot(t)
-	m.parameters(nil)
+	values := bootParameters()
+	delete(values, "pending-secrets")
+	values["mail-alias-domains"] = ","
+	m.parameters(values)
 	for _, secret := range []string{"david-password-hash", "mail-password-hash", "relay-password", "dkim-key", "desec-token", "gologdb-admin-password-hash", "tailscale-auth-key"} {
 		m.files["/store/"+secret] = secret
 	}
-	if !BootConfiguration("/store") {
+	if !BootConfiguration("/store", "/runtime") {
 		t.Fatalf("logs %v", m.logs)
+	}
+	if !strings.HasSuffix(m.files["/run/caddy/environment"], "MTA_STS_ALIAS_NAMES=\n") || !strings.Contains(m.files["/runtime/solomail-arguments"], "-recipients\nexample.org\n") {
+		t.Errorf("files %v", m.files)
 	}
 	if owner, ok := m.secrets["/run/boot-configuration/tailscale-auth-key"]; !ok || owner != 0 || len(m.synced) != 0 || m.stdout != "" {
 		t.Errorf("secrets %v, synced %v, stdout %q", m.secrets, m.synced, m.stdout)
@@ -116,12 +136,22 @@ func TestBootConfigurationOfALaterBoot(t *testing.T) {
 }
 
 func TestBootConfigurationStops(t *testing.T) {
-	for pending, stored := range map[string]int{`{"../x":"y"}`: 0, `{"david-password-hash":"D"}`: 1} {
+	for key, value := range map[string]string{"domain": "a b", "acme-email": "a@b.org\nx", "website-alias-domains": ",", "mail-alias-domains": "a.net,b.net",
+		"mail-user": "a b", "dkim-selector": "ü", "relay-host": "relay", "relay-username": "short", "mta-sts-mode": "", "mta-sts-max-age": "1\n2", "pending-secrets": `{"../x":"y"}`} {
 		m := installFakeBoot(t)
-		m.parameters(map[string]string{"pending-secrets": pending})
-		if BootConfiguration("/store") || len(m.secrets) != stored || len(m.logs) != 1 {
-			t.Errorf("%s: secrets %v, logs %q", pending, m.secrets, m.logs)
+		values := bootParameters()
+		values[key] = value
+		m.parameters(values)
+		if BootConfiguration("/store", "/runtime") || len(m.secrets) != 0 || len(m.logs) != 1 {
+			t.Errorf("%s = %q: secrets %v, logs %q", key, value, m.secrets, m.logs)
 		}
+	}
+	m := installFakeBoot(t)
+	values := bootParameters()
+	values["pending-secrets"] = `{"david-password-hash":"D"}`
+	m.parameters(values)
+	if BootConfiguration("/store", "/runtime") || len(m.secrets) != 1 {
+		t.Errorf("a missing secret: secrets %v, logs %q", m.secrets, m.logs)
 	}
 }
 
