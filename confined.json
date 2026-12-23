@@ -365,7 +365,7 @@
         "-password-hash",
         "/run/solomail/password-hash",
         "-listen",
-        "0.0.0.0:2525",
+        "fd/5",
         "-submission-listen",
         "fd/3",
         "-imap-listen",
@@ -397,7 +397,6 @@
         465
       ],
       "bind_tcp_ports": [
-        2525,
         8480
       ],
       "restart": true,
@@ -414,7 +413,8 @@
       ],
       "listen": [
         "unix:/run/tailnet-backends/submission",
-        "unix:/run/tailnet-backends/imap"
+        "unix:/run/tailnet-backends/imap",
+        "tcp:25"
       ]
     },
     {

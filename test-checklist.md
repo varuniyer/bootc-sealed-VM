@@ -48,7 +48,8 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - `tailscale up` joins the tailnet with the one-time key under `--netfilter-mode=off`. A second boot, with the used key still in the secret store, must join again.
 - The tailnet approves the tagged VM as the host of `svc:david`, `svc:solomail`, and `svc:gologdb`, the four `tailscale serve --service` commands work, and `tailscale cert` issues a certificate for gologdb's Service name, which rests on the node's `CertDomains` holding it. A client in the tailnet must reach gologdb on 7001, david on 443, submission on 465, and IMAP on 993 under each Service's MagicDNS name.
 - A tailnet client that resolves a Service's name to both address families reaches its port, although nftables.conf drops IPv6, and reaches it through userspace-networking tailscaled and the server's Unix socket.
-- nftables.conf redirects port 25 to solomail, keeps Caddy's user from every loopback listener but 8480 and from the tailnet, and keeps IMDS from every user but root. A connection attempt from each side must show it.
+- nftables.conf keeps Caddy's user from every loopback listener but 8480 and from the tailnet, and keeps IMDS from every user but root. A connection attempt from each side must show it.
+- solomail accepts mail on port 25 from the listening socket that confined passes it as `fd/5`. A message sent from outside the VM must arrive.
 - bootc-update.sh stages, finalizes, and reboots into an update. The second build's image must boot, and the console must show the fetch.
 - A reboot that EC2 requests reaches confined. confined handles no ACPI power event, so `aws ec2 reboot-instances` on a running VM must show how long EC2 waits before it resets the VM, and /var must mount cleanly afterwards. The vm-resources commands reboot the VM this way.
 - /dev/shm and /run refuse to execute a file that a service writes. The first boot must show both mounts' options.
