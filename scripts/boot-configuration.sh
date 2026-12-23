@@ -70,7 +70,7 @@ give_secret relay-password 2002 /run/solomail/relay-password
 give_secret dkim-key 2002 /run/solomail/dkim-key.pem
 give_secret desec-token 2002 /run/solomail/desec-token
 give_secret gologdb-admin-password-hash 2004 /run/gologdb/admin-password-hash
-# tailscale-up.sh needs the key only until the VM has joined, so a boot without one goes on.
+# The tailscale-up service needs the key only until the VM has joined, so a boot without one goes on.
 if [ -e "$STATE_DIRECTORY/tailscale-auth-key" ]; then
     give_secret tailscale-auth-key 0 "$RUNTIME_DIRECTORY/tailscale-auth-key"
 fi

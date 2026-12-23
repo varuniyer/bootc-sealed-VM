@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"syscall"
 	"time"
 )
 
@@ -39,6 +40,22 @@ var runCommand = func(commandLine []string) bool {
 		logLine(err.Error())
 	}
 	return err == nil
+}
+
+var commandOutput = func(commandLine []string) (string, bool) {
+	command := exec.Command(commandLine[0], commandLine[1:]...)
+	command.Stderr = os.Stderr
+	output, err := command.Output()
+	return string(output), err == nil
+}
+
+var fileHoldsBytes = func(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Size() > 0
+}
+
+var changeOwner = func(path string, owner int) bool {
+	return syscall.Chown(path, owner, owner) == nil
 }
 
 var symlink = func(target string, path string) bool {

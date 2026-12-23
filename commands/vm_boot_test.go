@@ -13,25 +13,84 @@ import (
 type fakeBoot struct {
 	*fakeMachine
 	commands []string
-	links    map[string]string
-	clock    time.Time
+	// failing holds how many more times a command line that starts with each key fails.
+	failing map[string]int
+	outputs map[string]string
+	owners  map[string]int
+	links   map[string]string
+	clock   time.Time
 }
 
 func installFakeBoot(t *testing.T) *fakeBoot {
 	t.Helper()
-	m := &fakeBoot{fakeMachine: installFakeMachine(t), links: map[string]string{}}
-	savedNow, savedPause, savedRun, savedSymlink, savedSend := now, pause, runCommand, symlink, httpSend
+	m := &fakeBoot{fakeMachine: installFakeMachine(t), failing: map[string]int{}, outputs: map[string]string{}, owners: map[string]int{}, links: map[string]string{}}
+	savedNow, savedPause, savedRun, savedOutput, savedHolds, savedOwner, savedSymlink, savedSend := now, pause, runCommand, commandOutput, fileHoldsBytes, changeOwner, symlink, httpSend
 	t.Cleanup(func() {
-		now, pause, runCommand, symlink, httpSend = savedNow, savedPause, savedRun, savedSymlink, savedSend
+		now, pause, runCommand, commandOutput, fileHoldsBytes, changeOwner, symlink, httpSend = savedNow, savedPause, savedRun, savedOutput, savedHolds, savedOwner, savedSymlink, savedSend
 	})
 	now = func() time.Time { return m.clock }
 	pause = func(d time.Duration) { m.clock = m.clock.Add(d) }
-	runCommand = func(commandLine []string) bool {
-		m.commands = append(m.commands, strings.Join(commandLine, " "))
+	run := func(commandLine []string) bool {
+		line := strings.Join(commandLine, " ")
+		m.commands = append(m.commands, line)
+		for prefix, left := range m.failing {
+			if strings.HasPrefix(line, prefix) && left > 0 {
+				m.failing[prefix]--
+				return false
+			}
+		}
 		return true
 	}
+	runCommand = run
+	commandOutput = func(commandLine []string) (string, bool) {
+		ok := run(commandLine)
+		return m.outputs[strings.Join(commandLine[2:], " ")], ok
+	}
+	fileHoldsBytes = func(path string) bool { return m.files[path] != "" }
+	changeOwner = func(path string, owner int) bool { m.owners[path] = owner; return true }
 	symlink = func(target string, path string) bool { m.links[path] = target; return true }
 	return m
+}
+
+func TestTailscaleUp(t *testing.T) {
+	for _, c := range []struct {
+		state, key string
+		withKey    bool
+	}{{"NeedsLogin", "k", true}, {"Running", "k", false}, {"NeedsLogin", "", false}} {
+		m := installFakeBoot(t)
+		m.files[tailscaleAuthKey] = c.key
+		m.outputs["status --json --peers=false"] = `{"BackendState": "` + c.state + `", "MagicDNSSuffix": "tail1.ts.net"}`
+		cli := "/usr/bin/tailscale --socket=/run/tailscale/tailscaled.sock "
+		m.failing = map[string]int{cli + "status": 1, cli + "up": 1, cli + "cert": 2}
+		if !TailscaleUp() {
+			t.Fatalf("logs %v", m.logs)
+		}
+		up := cli + "up --accept-dns=false --netfilter-mode=off --hostname=bootc-vm --timeout=30s"
+		if c.withKey {
+			up += " --auth-key=file:" + tailscaleAuthKey
+		}
+		status := cli + "status --json --peers=false"
+		cert := cli + "cert --cert-file=/run/gologdb/certificate.pem --key-file=/run/gologdb/key.pem gologdb.tail1.ts.net"
+		want := []string{status, status, up, status, up,
+			cli + "serve --service=svc:david --https=443 unix:/run/tailnet-backends/david",
+			cli + "serve --service=svc:solomail --tls-terminated-tcp=465 unix:/run/tailnet-backends/submission",
+			cli + "serve --service=svc:solomail --tls-terminated-tcp=993 unix:/run/tailnet-backends/imap",
+			cli + "serve --service=svc:gologdb --tcp=7001 unix:/run/tailnet-backends/gologdb",
+			status, cert, cert, cert}
+		if !slices.Equal(m.commands, want) || m.owners["/run/gologdb/key.pem"] != 2004 || m.clock.Sub(time.Time{}) != 2*5*time.Second+2*time.Minute {
+			t.Errorf("state %s: commands %q, owners %v, waited %v", c.state, m.commands, m.owners, m.clock.Sub(time.Time{}))
+		}
+	}
+	m := installFakeBoot(t)
+	m.outputs["status --json --peers=false"] = `{"BackendState":"Running"}`
+	if TailscaleUp() {
+		t.Error("a status without a MagicDNS suffix was accepted")
+	}
+	m = installFakeBoot(t)
+	m.failing["/usr/bin/tailscale --socket=/run/tailscale/tailscaled.sock serve"] = 1
+	if TailscaleUp() || len(m.owners) != 0 {
+		t.Error("a failed serve was accepted")
+	}
 }
 
 func TestWaitForDefaultRoute(t *testing.T) {
@@ -102,7 +161,7 @@ func TestAuthorizationAgreesWithCurl(t *testing.T) {
 }
 
 func TestAwsAPI(t *testing.T) {
-	// installFakeBoot replaces awsAPI, which this test calls.
+	// installFakeMachine, which installFakeBoot calls, replaces awsAPI, which this test calls.
 	signedAPI := awsAPI
 	m := installFakeBoot(t)
 	awsAPI = signedAPI

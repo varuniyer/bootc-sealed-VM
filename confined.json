@@ -241,7 +241,8 @@
     {
       "name": "tailscale-up",
       "command": [
-        "/opt/scripts/tailscale-up.sh"
+        "/usr/libexec/vm-boot",
+        "tailscale-up"
       ],
       "capabilities": [
         "CAP_CHOWN"

@@ -6,7 +6,7 @@ The wait in [Verify the First Boot](deployment.md#3-verify-the-first-boot) ends 
 
 ## What if the VM never joins the tailnet?
 
-`tailscale-up.sh` retries until Tailscale accepts the auth key, and the console shows its output. An auth key that expired or was already used needs a new one, and only `provision` sends one, so reprovision (see [Reprovisioning](reprovisioning.md)).
+The tailscale-up service retries until Tailscale accepts the auth key, and the console shows its output. An auth key that expired or was already used needs a new one, and only `provision` sends one, so reprovision (see [Reprovisioning](reprovisioning.md)).
 
 ## What if a password was mistyped?
 

@@ -25,6 +25,8 @@ func main() {
 	case "load-modules":
 		usage, argumentCount = "vm-boot load-modules <modules-load.d directory>", 1
 		run = func() bool { return commands.LoadModules(arguments[0]) }
+	case "tailscale-up":
+		usage, run = "vm-boot tailscale-up", commands.TailscaleUp
 	case "wait-for-default-route":
 		usage, run = "vm-boot wait-for-default-route", commands.WaitForDefaultRoute
 	default:
