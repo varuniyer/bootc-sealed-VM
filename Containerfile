@@ -142,7 +142,6 @@ COPY setup-root-conf.toml   /usr/lib/composefs/setup-root-conf.toml
 COPY kernel-arguments.toml /usr/lib/bootc/kargs.d/kernel-arguments.toml
 COPY modules-load.d/ /usr/lib/modules-load.d/
 COPY --chown=0:0 --from=module-blocklist /unused-modules.conf /etc/modprobe.d/unused-modules.conf
-COPY phc/chrony.conf        /etc/chrony.conf
 COPY caddy/Caddyfile        /etc/caddy/Caddyfile
 COPY confined.json          /etc/confined.json
 COPY nftables.conf          /etc/sysconfig/nftables.conf

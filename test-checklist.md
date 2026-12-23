@@ -33,13 +33,13 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - Caddy sends `Strict-Transport-Security` on an alias domain's redirect over TLS. A request to an alias domain must show the header.
 - Caddy requests a certificate for an alias domain's MTA-STS name. A new alias domain must receive one.
 - confined boots the sealed image. The first boot's console must show every step ending, every service started, and no reboot, with the SELinux policy loaded and PID 1 in `init_t`.
-- The SELinux policy in enforcing mode admits what each step and service does. The first boot must show no denial for confined, caddy, chronyd in `chronyd_t`, tailscaled, and the david, solomail, gologdb, and dhcp-client processes in `unconfined_service_t`.
+- The SELinux policy in enforcing mode admits what each step and service does. The first boot must show no denial for confined, caddy, tailscaled, and the david, solomail, gologdb, phc-clock-sync, and dhcp-client processes in `unconfined_service_t`.
 - The initramfs leaves PCR 11 at the phases the PCR key signed, so /var unlocks from a confined step after the switch-root. The first and second boots must unlock /var.
 - The step after the unlock extends PCR 11. On the first boot, `systemd-cryptsetup` must refuse to unlock /var again from a root shell of a test image.
 - The update's copy of bootc runs from its tmpfs. The second build must reach the VM through `bootc-update.sh`.
 - repart-var.sh creates /var where no udev runs, and unlock-var.sh opens it. The first boot must pass both steps, and the second boot must pass them with the NV index present.
-- The `modprobe`, `tpm2_pcrextend`, and var-directories.sh steps pass under SELinux on the sealed image, chronyd and caddy write their directories, and bootc-update runs with /var as var-directories.sh leaves it. The first boot and one update must show this.
-- enable-phc.sh and the step that links /dev/ptp_ena give chronyd a clock. The first boot must show `chronyc sources` naming the PHC, or chronyd's log line that selects it.
+- The `modprobe`, `tpm2_pcrextend`, and var-directories.sh steps pass under SELinux on the sealed image, caddy writes its directories, and bootc-update runs with /var as var-directories.sh leaves it. The first boot and one update must show this.
+- enable-phc.sh and the step that links /dev/ptp_ena give phc-clock-sync a clock. The first boot must show its log line `synchronized to the hardware clock`.
 - dhcp-client configures the ENA interface and /etc/resolv.conf under the transient /etc. The first boot must pass the network service within 90 seconds.
 - `tailscale up` joins the tailnet with the one-time key under `--netfilter-mode=off`. A second boot, with the used key still in the secret store, must join again.
 - The tailnet approves the tagged VM as the host of `svc:david`, `svc:solomail`, and `svc:gologdb`, the four `tailscale serve --service` commands work, and `tailscale cert` issues a certificate for gologdb's Service name, which rests on the node's `CertDomains` holding it. A client in the tailnet must reach gologdb on 7001, david on 443, submission on 465, and IMAP on 993 under each Service's MagicDNS name.

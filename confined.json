@@ -185,15 +185,17 @@
       ]
     },
     {
-      "name": "chronyd",
+      "name": "phc-clock-sync",
       "command": [
-        "/usr/sbin/chronyd",
-        "-n",
-        "-u",
-        "chrony"
+        "/usr/libexec/phc-clock-sync"
       ],
       "restart": true,
-      "selinux_context": "system_u:system_r:chronyd_t:s0"
+      "capabilities": [
+        "CAP_SYS_TIME"
+      ],
+      "connect_tcp_ports": [],
+      "bind_tcp_ports": [],
+      "private_network_namespace": {}
     },
     {
       "name": "tailscaled",
