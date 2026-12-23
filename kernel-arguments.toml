@@ -11,6 +11,8 @@ kargs = [
     # policy has the generator ignore every other partition, and systemd.swap=0 keeps it from adding swap.
     "systemd.swap=0",
     "systemd.image_policy=root=unprotected+absent:esp=unprotected+absent:=unused+absent",
+    # The VM's network is IPv4 alone, so the kernel starts without IPv6 addresses or sockets.
+    "ipv6.disable=1",
     # The console's kernel messages reach every reader of get-console-output, so a pointer in one prints as a hash.
     "hash_pointers=always",
     # Fedora's kernel zeroes heap memory on allocation by default and not on free. Zeroing on both keeps

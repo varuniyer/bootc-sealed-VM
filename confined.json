@@ -135,13 +135,6 @@
         "/opt/scripts/vm-setup",
         "var-directories"
       ]
-    },
-    {
-      "run_command": [
-        "/usr/sbin/nft",
-        "-f",
-        "/etc/sysconfig/nftables.conf"
-      ]
     }
   ],
   "packet_filter": {

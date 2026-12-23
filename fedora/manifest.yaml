@@ -49,7 +49,7 @@ packages:
   # bootc install formats the ESP and the root partition, and systemd-repart and systemd-cryptsetup
   # make and unlock /var.
   - util-linux e2fsprogs dosfstools cryptsetup tpm2-tss tpm2-tools
-  - iproute nftables
+  - iproute
   # rpm-ostree runs rpm inside the tree to write its package database.
   - rpm
   - bash coreutils findutils grep sed gawk diffutils tar gzip procps-ng kmod shadow-utils

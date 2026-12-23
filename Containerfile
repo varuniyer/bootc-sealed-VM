@@ -160,7 +160,6 @@ COPY modules-load.d/ /usr/lib/modules-load.d/
 COPY --chown=0:0 --from=module-blocklist /unused-modules.conf /etc/modprobe.d/unused-modules.conf
 COPY caddy/Caddyfile        /etc/caddy/Caddyfile
 COPY --chown=0:0 --from=confined-configuration /confined.json /etc/confined.json
-COPY nftables.conf          /etc/sysconfig/nftables.conf
 COPY containers/policy.json /etc/containers/policy.json
 COPY image.pub              /etc/pki/containers/image.pub
 COPY containers/sigstore-attachments.yaml /etc/containers/registries.d/sigstore-attachments.yaml
