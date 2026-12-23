@@ -15,14 +15,14 @@ trap 'aws s3api put-object --bucket "$1" --key "test-verdicts/$2/$tested_hash-$v
 
 bash "$PWD/install-go.sh" "$go_version"
 export PATH=/go/bin:$PATH GOTOOLCHAIN=local
-# The checks run at the same time and may change their clones, so each takes its own copies.
+# The checks run at the same time and may change their clones, so each takes its own copy. A check.sh that reads
+# confined takes its clone as the argument and copies it itself.
 declare -A checks
 for clone in /root/project-sources/*; do
     project=${clone##*/}
     mkdir -p "/root/checks/$project"
     cp -a "$clone" "/root/checks/$project/"
-    [ "$project" = confined ] || cp -a /root/project-sources/confined "/root/checks/$project/"
-    bash "/root/checks/$project/$project/check.sh" "/root/checks/$project/confined" > "/root/checks/$project.log" 2>&1 &
+    bash "/root/checks/$project/$project/check.sh" /root/project-sources/confined > "/root/checks/$project.log" 2>&1 &
     checks[$project]=$!
 done
 failed_projects=()
