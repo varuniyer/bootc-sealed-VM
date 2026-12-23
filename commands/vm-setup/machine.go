@@ -9,7 +9,7 @@ import (
 )
 
 // The variables of this file are what the tests replace. Each tool shares its program's standard
-// error, which reaches the console.
+// error, which is written to the console.
 
 // runTool runs the tool with input on its standard input and its standard output on the console.
 var runTool = func(input string, name string, arguments ...string) error {

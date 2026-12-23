@@ -39,7 +39,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - The update's copy of bootc runs from its tmpfs. The second build must reach the VM through `bootc-update.sh`.
 - repart-var.sh creates /var where no udev runs, and unlock-var.sh opens it. The first boot must pass both steps, and the second boot must pass them with the NV index present.
 - The `modprobe`, `tpm2_pcrextend`, and `vm-setup var-directories` steps pass under SELinux on the sealed image, caddy writes its directories, and bootc-update runs with /var as `vm-setup var-directories` leaves it. The first boot and one update must show this.
-- `vm-setup enable-phc`'s netlink requests reload the ENA driver. They equal `devlink`'s, and no kernel has taken them. The first boot must pass the step.
+- `vm-setup enable-phc`'s netlink requests reload the ENA driver. They equal `devlink`'s, and no kernel has accepted them. The first boot must pass the step.
 - `vm-setup enable-phc` and the step that links /dev/ptp_ena give phc-clock-sync a clock. The first boot must show its log line `synchronized to the hardware clock`.
 - dhcp-client configures the ENA interface and /etc/resolv.conf under the transient /etc. The first boot must pass the network service within 90 seconds.
 - `tailscale up` joins the tailnet with the one-time key under `--netfilter-mode=off`. A second boot, with the used key still in the secret store, must join again.

@@ -58,7 +58,7 @@ func genericMessage(family uint16, command uint8, attributes ...[]byte) []byte {
 }
 
 // netlinkExchange sends the request and returns the replies that precede the kernel's acknowledgment,
-// which carries the request's error.
+// which holds the request's error.
 var netlinkExchange = func(request []byte) ([]syscall.NetlinkMessage, error) {
 	socket, err := syscall.Socket(syscall.AF_NETLINK, syscall.SOCK_RAW|syscall.SOCK_CLOEXEC, syscall.NETLINK_GENERIC)
 	if err != nil {

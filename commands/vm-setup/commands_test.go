@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-// fakeMachine stands in for the functions of machine.go and netlinkExchange, and records each tool run.
+// fakeMachine replaces the functions of machine.go and netlinkExchange, and records each tool run.
 type fakeMachine struct {
 	outputs  map[string]string
 	runs     []string
