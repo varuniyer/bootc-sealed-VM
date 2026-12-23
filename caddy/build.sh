@@ -46,6 +46,12 @@ go mod tidy
 proxy_module_directory=$(go list -m -f '{{.Dir}}' github.com/caddyserver/caddy/v2)
 diff -r --exclude=.git --exclude=caddy-build /caddy "$proxy_module_directory"
 if grep -vxFf /caddy/go.sum go.sum | grep -v "^github.com/caddyserver/caddy/v2 $tag"; then exit 1; fi
-go build -trimpath -mod=readonly -ldflags '-s -w' -tags nobadger,nomysql,nopgx -o /build/caddy
+tags=nobadger,nomysql,nopgx
+go build -trimpath -mod=readonly -ldflags '-s -w' -tags "$tags" -o /build/caddy
 # A binary from the signed tag that equals the release binary shows the release came from that tag.
 cmp /build/caddy /release/caddy
+
+# The newest Go builds confined's generator, whose modules can require a newer Go than Caddy's release, and the
+# generator reads Caddy under the Go and the tags of its compile.
+/go-release/bin/go -C /confined-generator build -o /tmp/generator/ ./go-system-calls
+GOFLAGS="-trimpath -tags=$tags" /tmp/generator/go-system-calls . > /build/caddy-system-calls.list

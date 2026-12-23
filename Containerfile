@@ -75,10 +75,12 @@ COPY fetch-url.sh tailscale/fetch-release.sh tailscale/distsign-roots.pem /
 RUN bash /fetch-release.sh
 
 
-# build.sh compiles Caddy from the release tag caddy_tag, which it accepts only under a maintainer's
-# signature, and fails unless the binary it compiles equals the release binary.
+# build.sh compiles Caddy from the signed release tag caddy_tag, fails unless the binary equals the release
+# binary, and lists Caddy's system calls with confined's generator, built with the go-release stage's Go.
 FROM localhost/fedora-builder AS caddy-compile
 ARG caddy_tag
+COPY --from=go-release /go /go-release
+COPY project-sources/confined/generator/ /confined-generator/
 COPY fetch-url.sh install-go.sh google-linux-signing-key.pub caddy/build.sh caddy/allowed_signers /
 RUN bash /build.sh "$caddy_tag"
 
@@ -127,6 +129,18 @@ COPY modules-load.d/ /modules-load.d/
 RUN script-utils module-blocklist /usr/lib/modules/* /modules-load.d > /unused-modules.conf
 
 
+# confined's generator replaces each generate table of confined.json with the settings it derives from the
+# sources this build compiles, and the build fails when it cannot derive one.
+FROM localhost/fedora-builder AS confined-configuration
+COPY --from=go-release /go /go
+COPY project-sources/ /sources/project-sources/
+COPY commands/ /sources/commands/
+COPY caddy-binary/caddy-system-calls.list /sources/caddy-binary/
+COPY confined.json /sources/
+RUN export PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 && go -C /sources/project-sources/confined/generator build -o /generator/ ./go-system-calls ./allowed-system-calls ./go-accesses ./generate-configuration \
+    && GOFLAGS=-trimpath GOPROXY=off /generator/generate-configuration /sources/confined.json > /confined.json
+
+
 FROM localhost/fedora-base AS rootfs
 
 COPY --chown=0:0 caddy-binary/caddy /usr/libexec/
@@ -145,7 +159,7 @@ COPY kernel-arguments.toml /usr/lib/bootc/kargs.d/kernel-arguments.toml
 COPY modules-load.d/ /usr/lib/modules-load.d/
 COPY --chown=0:0 --from=module-blocklist /unused-modules.conf /etc/modprobe.d/unused-modules.conf
 COPY caddy/Caddyfile        /etc/caddy/Caddyfile
-COPY confined.json          /etc/confined.json
+COPY --chown=0:0 --from=confined-configuration /confined.json /etc/confined.json
 COPY nftables.conf          /etc/sysconfig/nftables.conf
 COPY containers/policy.json /etc/containers/policy.json
 COPY image.pub              /etc/pki/containers/image.pub

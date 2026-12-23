@@ -176,13 +176,15 @@ for source_directory in project-sources/*; do
         cp -a "project-builds/$project/." project-binaries/
     fi
 done
-# Caddy's release tag fixes its source and the Go release that build.sh takes, so the tag and the compile's files make its key.
+# Caddy's release tag fixes its source and the Go release that build.sh takes, so the tag, the compile's files, and the
+# generator that derives its system call filter make its key.
 caddy_tag=$(fetch_latest_release_tag caddyserver/caddy)
 caddy_tag_object=$(git ls-remote https://github.com/caddyserver/caddy "refs/tags/$caddy_tag")
-echo "Caddy $caddy_tag_object"
-entry_key=go/caddy/$(echo "$caddy_tag_object" | cat - caddy/build.sh caddy/allowed_signers install-go.sh google-linux-signing-key.pub | sha256_hex).tar
+generator_tree=$(git -C project-sources/confined rev-parse HEAD:generator)
+echo "Caddy $caddy_tag_object, generator $generator_tree"
+entry_key=go/caddy/$(echo "$caddy_tag_object $generator_tree" | cat - caddy/build.sh caddy/allowed_signers install-go.sh google-linux-signing-key.pub | sha256_hex).tar
 if has_entry "$entry_key"; then
-    restore_entry "$entry_key" caddy-binary ./caddy
+    restore_entry "$entry_key" caddy-binary ./caddy ./caddy-system-calls.list
 else
     "${podman_build[@]}" --build-arg "caddy_tag=$caddy_tag" --target caddy-compile -t localhost/caddy-compile .
     copy_from_image localhost/caddy-compile /build caddy-binary
