@@ -63,3 +63,12 @@ var deviceNumbers = func(path string) (uint64, uint64, error) {
 }
 
 var resolveLink = filepath.EvalSymlinks
+
+// replaceProcess executes the tool in place of this program, so the tool's status is the step's.
+var replaceProcess = func(name string, arguments ...string) error {
+	path, err := exec.LookPath(name)
+	if err != nil {
+		return err
+	}
+	return syscall.Exec(path, append([]string{name}, arguments...), os.Environ())
+}

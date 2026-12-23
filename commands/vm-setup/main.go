@@ -9,10 +9,11 @@ func main() {
 		"enable-phc":      enablePHC,
 		"find-var":        printFoundVar,
 		"image":           setUpImage,
+		"unlock-var":      unlockVar,
 		"var-directories": makeVarDirectories,
 	}
 	if len(os.Args) != 2 || run[os.Args[1]] == nil {
-		os.Stderr.WriteString("usage: vm-setup enable-phc|find-var|image|var-directories\n")
+		os.Stderr.WriteString("usage: vm-setup enable-phc|find-var|image|unlock-var|var-directories\n")
 		os.Exit(2)
 	}
 	if err := run[os.Args[1]](); err != nil {

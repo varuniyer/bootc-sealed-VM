@@ -37,7 +37,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - The initramfs leaves PCR 11 at the phases the PCR key signed, so /var unlocks from a confined step after the switch-root. The first and second boots must unlock /var.
 - The step after the unlock extends PCR 11. On the first boot, `systemd-cryptsetup` must refuse to unlock /var again from a root shell of a test image.
 - The update's copy of bootc runs from its tmpfs. The second build must reach the VM through `bootc-update.sh`.
-- repart-var.sh creates /var where no udev runs, and unlock-var.sh opens it. The first boot must pass both steps, and the second boot must pass them with the NV index present.
+- repart-var.sh creates /var where no udev runs, and `vm-setup unlock-var` opens it. The first boot must pass both steps, and the second boot must pass them with the NV index present.
 - The `modprobe`, `tpm2_pcrextend`, and `vm-setup var-directories` steps pass under SELinux on the sealed image, caddy writes its directories, and bootc-update runs with /var as `vm-setup var-directories` leaves it. The first boot and one update must show this.
 - `vm-setup enable-phc`'s netlink requests reload the ENA driver. They equal `devlink`'s, and no kernel has accepted them. The first boot must pass the step.
 - `vm-setup enable-phc` and the step that links /dev/ptp_ena give phc-clock-sync a clock. The first boot must show its log line `synchronized to the hardware clock`.

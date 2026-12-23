@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -14,21 +15,29 @@ import (
 
 // fakeMachine replaces the functions of machine.go and netlinkExchange, and records each tool run.
 type fakeMachine struct {
+	files    map[string]string
 	outputs  map[string]string
+	failures map[string]bool
 	runs     []string
+	replaced []string
 	requests [][]byte
 }
 
 func installFakeMachine(t *testing.T) *fakeMachine {
 	t.Helper()
-	m := &fakeMachine{outputs: map[string]string{}}
-	savedRun, savedOutput, savedGlob, savedExchange := runTool, toolOutput, matchingPaths, netlinkExchange
+	m := &fakeMachine{files: map[string]string{}, outputs: map[string]string{}, failures: map[string]bool{}}
+	savedRun, savedOutput, savedReplace := runTool, toolOutput, replaceProcess
+	savedRead, savedNumbers, savedResolve, savedGlob, savedExchange := readFile, deviceNumbers, resolveLink, matchingPaths, netlinkExchange
 	t.Cleanup(func() {
-		runTool, toolOutput, matchingPaths, netlinkExchange = savedRun, savedOutput, savedGlob, savedExchange
+		runTool, toolOutput, replaceProcess = savedRun, savedOutput, savedReplace
+		readFile, deviceNumbers, resolveLink, matchingPaths, netlinkExchange = savedRead, savedNumbers, savedResolve, savedGlob, savedExchange
 	})
 	tool := func(name string, arguments []string) error {
 		line := name + " " + strings.Join(arguments, " ")
 		m.runs = append(m.runs, line)
+		if m.failures[name] {
+			return errors.New(name + ": exit status 1")
+		}
 		return nil
 	}
 	runTool = func(_ string, name string, arguments ...string) error {
@@ -38,8 +47,42 @@ func installFakeMachine(t *testing.T) *fakeMachine {
 		err := tool(name, arguments)
 		return m.outputs[name], err
 	}
+	replaceProcess = func(name string, arguments ...string) error {
+		m.replaced = append([]string{name}, arguments...)
+		return nil
+	}
+	readFile = func(path string) ([]byte, error) {
+		content, ok := m.files[path]
+		if !ok {
+			return nil, &fs.PathError{Op: "open", Path: path, Err: fs.ErrNotExist}
+		}
+		return []byte(content), nil
+	}
+	deviceNumbers = func(path string) (uint64, uint64, error) {
+		if path != "/dev/nvme0n1p2" {
+			return 0, 0, errors.New(path + " is not a block device")
+		}
+		return 259, 2, nil
+	}
+	resolveLink = func(path string) (string, error) {
+		if path != "/sys/dev/block/259:2" {
+			return "", fs.ErrNotExist
+		}
+		return "/sys/devices/pci0000:00/nvme/nvme0/nvme0n1/nvme0n1p2", nil
+	}
 	return m
 }
+
+const keyID = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+// bootDisk sets the fake's disk to the one the first boot finds.
+func bootDisk(m *fakeMachine) {
+	m.files["/proc/self/mountinfo"] = "20 1 0:30 / / ro,relatime - overlay composefs ro\n31 20 259:2 / /sysroot ro,relatime shared:1 - ext4 /dev/nvme0n1p2 rw\n"
+	m.files["/sys/devices/pci0000:00/nvme/nvme0/nvme0n1/nvme0n1p2/partition"] = "2\n"
+	m.outputs["sfdisk"] = "label: gpt\ndevice: /dev/nvme0n1\n\n/dev/nvme0n1p1 : start=2048, size=1048576, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=\"EFI-SYSTEM\"\n/dev/nvme0n1p2 : start=1050624, size=62914560, type=B921B045-1DF0-41C3-AF44-4C6F280D3FAE, name=\"root\"\n"
+}
+
+const varLine = "/dev/nvme0n1p3 : start=63965184, size=8, uuid=y, name=\"var\", attrs=\"GUID:59\"\n"
 
 func tools(runs []string) []string {
 	var names []string
@@ -48,6 +91,29 @@ func tools(runs []string) []string {
 		names = append(names, name)
 	}
 	return names
+}
+
+func TestUnlockVarPinsTheRecordedKey(t *testing.T) {
+	m := installFakeMachine(t)
+	bootDisk(m)
+	m.outputs["sfdisk"] += varLine
+	m.outputs["tpm2_nvread"] = keyID
+	if err := unlockVar(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"systemd-cryptsetup", "attach", "var", "/dev/nvme0n1p3", "-", "tpm2-device=auto,headless=true,tpm2-signature=/run/systemd.pre-switch-root/tpm2-pcr-signature.json,fixate-volume-key=" + keyID}
+	if !slices.Equal(m.replaced, want) {
+		t.Errorf("executed %q", m.replaced)
+	}
+}
+
+func TestUnlockVarWithoutAnIndex(t *testing.T) {
+	m := installFakeMachine(t)
+	bootDisk(m)
+	m.failures["tpm2_nvread"] = true
+	if err := unlockVar(); err == nil || m.replaced != nil {
+		t.Errorf("returned %v and executed %q", err, m.replaced)
+	}
 }
 
 // The expected bytes are the requests that iproute2 7.0.0's devlink sent for

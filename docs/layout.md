@@ -26,7 +26,7 @@
 - `scripts/aws-api.sh` calls AWS as the VM's instance role for `scripts/ecr-login.sh` and the `fetch-parameter` command.
 - `scripts/bootc-update.sh` and `scripts/ecr-login.sh` check for updates and obtain the registry password, and `scripts/lsblk-by-blkid.sh` is the `lsblk` that the update runs (see [Automatic Updates](architecture.md)).
 - The `vm-boot` binary's tailscale-up service joins the tailnet and publishes david and solomail's ports (see [Access](access.md)).
-- `scripts/repart-var.sh`, `scripts/unlock-var.sh`, and `scripts/var-volume.sh` create and unlock `/var`, with `var/50-var.conf`, its `systemd-repart` definition (see [Disk Encryption](hardening.md#boot-chain-and-disk)).
+- `scripts/repart-var.sh`, with `scripts/var-volume.sh`, creates `/var`, and `vm-setup unlock-var` unlocks it, with `var/50-var.conf`, its `systemd-repart` definition (see [Disk Encryption](hardening.md#boot-chain-and-disk)).
 - `vm-setup enable-phc` turns the clock on (see [Clock](hardening.md#host)).
 - `vm-setup var-directories` makes the directories and links under `/var` and the services' directories at each boot (see [Init](architecture.md)).
 

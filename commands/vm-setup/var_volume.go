@@ -79,6 +79,24 @@ func findVar() (disk, partition string, exists bool, err error) {
 	return "", "", false, fmt.Errorf("/dev/%s holds more than one partition named var", disk)
 }
 
+func unlockVar() error {
+	disk, partition, exists, err := findVar()
+	if err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("/dev/%s holds no partition named var", disk)
+	}
+	keyID, err := toolOutput("tpm2_nvread", "--hierarchy=o", "--size=64", volumeKeyIDIndex)
+	if err != nil {
+		return err
+	}
+	// The NitroTPM holds the volume's only key, so headless=true makes an unlock it refuses fail at once.
+	// fixate-volume-key= refuses every volume but the one whose key's ID repart-var.sh recorded in the TPM.
+	return replaceProcess("systemd-cryptsetup", "attach", "var", partition, "-",
+		"tpm2-device=auto,headless=true,tpm2-signature="+pcrDirectory+"/tpm2-pcr-signature.json,fixate-volume-key="+strings.TrimRight(keyID, "\n"))
+}
+
 // printFoundVar writes, for var-volume.sh, the disk that holds the root partition, the NV index, the
 // directory of the PCR key and signature, and then /var's partition, which is absent before the first
 // boot creates it.
