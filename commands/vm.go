@@ -14,26 +14,36 @@ func isConfigText(text string) bool {
 	return isPrintable(text) && !strings.ContainsAny(text, "\"\\")
 }
 
-// AwsCredentials returns the lines of curl's configuration that sign a request with the role's
-// credentials in answer, IMDS's JSON object with AccessKeyId, SecretAccessKey, and Token.
-func AwsCredentials(answer string) (string, bool) {
+// roleCredentials returns the role's credentials in answer, IMDS's JSON object with AccessKeyId,
+// SecretAccessKey, and Token, and fails unless each is a string that isConfigText accepts.
+func roleCredentials(answer string) (accessKeyID string, secretAccessKey string, sessionToken string, ok bool) {
 	start, ok := DocumentStart(answer)
+	if !ok {
+		return "", "", "", false
+	}
+	accessKeyID, ok = memberText(answer, start, "AccessKeyId")
+	if !ok || !isConfigText(accessKeyID) {
+		return "", "", "", false
+	}
+	secretAccessKey, ok = memberText(answer, start, "SecretAccessKey")
+	if !ok || !isConfigText(secretAccessKey) {
+		return "", "", "", false
+	}
+	sessionToken, ok = memberText(answer, start, "Token")
+	if !ok || !isConfigText(sessionToken) {
+		return "", "", "", false
+	}
+	return accessKeyID, secretAccessKey, sessionToken, true
+}
+
+// AwsCredentials returns the lines of curl's configuration that sign a request with the role's
+// credentials in answer, IMDS's JSON object.
+func AwsCredentials(answer string) (string, bool) {
+	accessKeyID, secretAccessKey, sessionToken, ok := roleCredentials(answer)
 	if !ok {
 		return "", false
 	}
-	accessKeyID, ok := memberText(answer, start, "AccessKeyId")
-	if !ok || !isConfigText(accessKeyID) {
-		return "", false
-	}
-	secretAccessKey, ok := memberText(answer, start, "SecretAccessKey")
-	if !ok || !isConfigText(secretAccessKey) {
-		return "", false
-	}
-	token, ok := memberText(answer, start, "Token")
-	if !ok || !isConfigText(token) {
-		return "", false
-	}
-	return "user = \"" + accessKeyID + ":" + secretAccessKey + "\"\nheader = \"X-Amz-Security-Token: " + token + "\"\n", true
+	return "user = \"" + accessKeyID + ":" + secretAccessKey + "\"\nheader = \"X-Amz-Security-Token: " + sessionToken + "\"\n", true
 }
 
 // EcrAuth returns the auth.json that logs in to the registry of answer, ECR's answer to
