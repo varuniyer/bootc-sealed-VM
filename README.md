@@ -21,7 +21,7 @@ You need an AWS account, a domain on deSEC, and a Tailscale tailnet with MagicDN
    ```bash
    ./vm-resources reserve-address
    ```
-4. Create this repository's, the website's, and the four projects' CodeCommit repositories and push `main` to each. The commands below push this repository, and [Deployment & Configuration](docs/deployment.md#1-prepare-the-machine-accounts-and-settings) covers the other five:
+4. Create this repository's, the website's, and the five projects' CodeCommit repositories and push `main` to each. The commands below push this repository, and [Deployment & Configuration](docs/deployment.md#1-prepare-the-machine-accounts-and-settings) covers the other six:
    ```bash
    ./vm-resources create-codecommit-repositories
    git config credential.https://git-codecommit.<REGION>.amazonaws.com.helper '!aws codecommit credential-helper $@'

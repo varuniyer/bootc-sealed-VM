@@ -51,7 +51,7 @@ func TestRunCreatesEachCodeCommitRepositoryOnce(t *testing.T) {
 		t.Fatalf("create-codecommit-repositories returned %d", status)
 	}
 	s := account.settings
-	want := []string{s.Repository, s.WebsiteRepository, s.ConfinedRepository, s.DavidRepository, s.SolomailRepository, s.GologdbRepository}
+	want := []string{s.Repository, s.WebsiteRepository, s.ConfinedRepository, s.DavidRepository, s.SolomailRepository, s.GologdbRepository, s.PHCClockSyncRepository}
 	slices.Sort(want)
 	if repositories := slices.Sorted(maps.Keys(account.repositories)); !slices.Equal(repositories, want) {
 		t.Errorf("create-codecommit-repositories created %v", repositories)

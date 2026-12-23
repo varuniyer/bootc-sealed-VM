@@ -56,8 +56,8 @@ WORKDIR /commands
 RUN export PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 && ! gofmt -l . | grep . && go vet ./... && go test ./... && go build -trimpath -o /usr/local/bin/ ./script-utils
 
 
-# build-and-publish.sh copies the build instance's clones of the confined, david, solomail, and
-# gologdb CodeCommit repositories to project-sources/. This stage produces a test result alone, so the
+# build-and-publish.sh copies the build instance's clones of the projects' CodeCommit repositories to
+# project-sources/. This stage produces a test result alone, so the
 # modules that the tests download stay out of the compile. build-and-publish.sh builds it as a test.
 FROM localhost/fedora-builder AS projects-test
 COPY --from=go-release /go /go

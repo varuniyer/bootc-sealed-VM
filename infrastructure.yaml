@@ -17,6 +17,8 @@ Parameters:
     Type: String
   GologdbRepository:
     Type: String
+  PhcClockSyncRepository:
+    Type: String
   SecurebootKey:
     Type: String
   PcrKey:
@@ -139,6 +141,7 @@ Resources:
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${DavidRepository}
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${SolomailRepository}
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${GologdbRepository}
+                  - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${PhcClockSyncRepository}
               - Effect: Allow
                 Action: ecr:GetAuthorizationToken
                 Resource: '*'
@@ -326,6 +329,7 @@ Resources:
                 git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${DavidRepository} /root/project-sources/david &&
                 git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${SolomailRepository} /root/project-sources/solomail &&
                 git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${GologdbRepository} /root/project-sources/gologdb &&
+                git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${PhcClockSyncRepository} /root/project-sources/phc-clock-sync &&
                 cd /root/bootc-sealed-vm && RPM_BUCKET=${BuildRpmBucket} bash build-and-publish.sh
                 echo "The build exited with status $?."
             } > /root/build.log 2>&1
@@ -442,6 +446,7 @@ Resources:
           - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${DavidRepository}
           - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${SolomailRepository}
           - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${GologdbRepository}
+          - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${PhcClockSyncRepository}
         detail:
           event:
             - referenceCreated

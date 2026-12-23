@@ -15,6 +15,7 @@
     "DAVID_REPOSITORY": "david",
     "SOLOMAIL_REPOSITORY": "solomail",
     "GOLOGDB_REPOSITORY": "gologdb",
+    "PHC_CLOCK_SYNC_REPOSITORY": "phc-clock-sync",
     "VM_AMI_NAME": "bootc-vm",
     "REPOSITORY": "bootc-sealed-vm",
     "SECUREBOOT_KEY": "alias/bootc-secureboot",

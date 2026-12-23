@@ -12,37 +12,38 @@ import (
 
 // Settings takes settings.json's keys, which are also the shell variables build-and-publish.sh sets.
 type Settings struct {
-	VMInstanceType      string
-	VMBootVolumeSize    int
-	BuildInstanceType   string
-	BuildFedoraRelease  int
-	Domain              string
-	ACMEEmail           string
-	WebsiteAliasDomains []string
-	MailUser            string
-	MailAliasDomains    []string
-	MTASTSMode          string
-	MTASTSMaxAge        int
-	WebsiteRepository   string
-	ConfinedRepository  string
-	DavidRepository     string
-	SolomailRepository  string
-	GologdbRepository   string
-	VMAMIName           string
-	Repository          string
-	SecurebootKey       string
-	PCRKey              string
-	ImageKey            string
-	RPMCacheKey         string
-	BuildInstanceName   string
-	BuildLog            string
-	BuildParameterPath  string
-	VMParameterPath     string
+	VMInstanceType         string
+	VMBootVolumeSize       int
+	BuildInstanceType      string
+	BuildFedoraRelease     int
+	Domain                 string
+	ACMEEmail              string
+	WebsiteAliasDomains    []string
+	MailUser               string
+	MailAliasDomains       []string
+	MTASTSMode             string
+	MTASTSMaxAge           int
+	WebsiteRepository      string
+	ConfinedRepository     string
+	DavidRepository        string
+	SolomailRepository     string
+	GologdbRepository      string
+	PHCClockSyncRepository string
+	VMAMIName              string
+	Repository             string
+	SecurebootKey          string
+	PCRKey                 string
+	ImageKey               string
+	RPMCacheKey            string
+	BuildInstanceName      string
+	BuildLog               string
+	BuildParameterPath     string
+	VMParameterPath        string
 }
 
 // CodeCommitRepositories returns the names of the CodeCommit repositories whose main each build clones.
 func (s Settings) CodeCommitRepositories() []string {
-	return []string{s.Repository, s.WebsiteRepository, s.ConfinedRepository, s.DavidRepository, s.SolomailRepository, s.GologdbRepository}
+	return []string{s.Repository, s.WebsiteRepository, s.ConfinedRepository, s.DavidRepository, s.SolomailRepository, s.GologdbRepository, s.PHCClockSyncRepository}
 }
 
 // jsonType names the type of the JSON value that starts with c.
@@ -205,6 +206,8 @@ func Load(path string) (Settings, string) {
 			settings.SolomailRepository, failure = readText(content, at, key, settings.SolomailRepository)
 		case "GOLOGDB_REPOSITORY":
 			settings.GologdbRepository, failure = readText(content, at, key, settings.GologdbRepository)
+		case "PHC_CLOCK_SYNC_REPOSITORY":
+			settings.PHCClockSyncRepository, failure = readText(content, at, key, settings.PHCClockSyncRepository)
 		case "VM_AMI_NAME":
 			settings.VMAMIName, failure = readText(content, at, key, settings.VMAMIName)
 		case "REPOSITORY":
@@ -250,6 +253,7 @@ func Load(path string) (Settings, string) {
 		textFailure("DAVID_REPOSITORY", settings.DavidRepository),
 		textFailure("SOLOMAIL_REPOSITORY", settings.SolomailRepository),
 		textFailure("GOLOGDB_REPOSITORY", settings.GologdbRepository),
+		textFailure("PHC_CLOCK_SYNC_REPOSITORY", settings.PHCClockSyncRepository),
 		textFailure("VM_AMI_NAME", settings.VMAMIName),
 		textFailure("REPOSITORY", settings.Repository),
 		textFailure("SECUREBOOT_KEY", settings.SecurebootKey),
