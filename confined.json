@@ -132,7 +132,8 @@
     },
     {
       "run_command": [
-        "/opt/scripts/var-directories.sh"
+        "/opt/scripts/vm-setup",
+        "var-directories"
       ]
     },
     {

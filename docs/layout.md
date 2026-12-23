@@ -28,7 +28,7 @@
 - `scripts/tailscale-up.sh` joins the tailnet and publishes david and solomail's ports (see [Access](access.md)).
 - `scripts/repart-var.sh`, `scripts/unlock-var.sh`, and `scripts/var-volume.sh` create and unlock `/var`, with `var/50-var.conf`, its `systemd-repart` definition (see [Disk Encryption](hardening.md#boot-chain-and-disk)).
 - `scripts/enable-phc.sh` turns the clock on (see [Clock](hardening.md#host)).
-- `scripts/var-directories.sh` makes the directories and links under `/var` and the services' directories at each boot (see [Init](architecture.md)).
+- `vm-setup var-directories` makes the directories and links under `/var` and the services' directories at each boot (see [Init](architecture.md)).
 
 ## Service Directories
 - `caddy/` holds `Caddyfile` (static, with `{$VAR}` placeholders filled from Parameter Store), and `build.sh` with `allowed_signers`, the keys it checks Caddy's release tag against (see [Caddy](architecture.md)).
