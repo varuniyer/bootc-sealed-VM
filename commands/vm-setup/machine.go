@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // The variables of this file are what the tests replace. Each tool shares its program's standard
@@ -45,3 +46,20 @@ func onlyMatch(pattern string) (string, error) {
 	}
 	return paths[0], nil
 }
+
+var readFile = os.ReadFile
+
+// deviceNumbers returns the major and minor numbers of the device file at path.
+var deviceNumbers = func(path string) (uint64, uint64, error) {
+	var status syscall.Stat_t
+	if err := syscall.Stat(path, &status); err != nil {
+		return 0, 0, fmt.Errorf("%s: %w", path, err)
+	}
+	if status.Mode&syscall.S_IFMT != syscall.S_IFBLK {
+		return 0, 0, fmt.Errorf("%s is not a block device", path)
+	}
+	device := uint64(status.Rdev)
+	return device>>8&0xfff | device>>32&^0xfff, device&0xff | device>>12&^0xff, nil
+}
+
+var resolveLink = filepath.EvalSymlinks

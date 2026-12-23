@@ -7,11 +7,12 @@ import "os"
 func main() {
 	run := map[string]func() error{
 		"enable-phc":      enablePHC,
+		"find-var":        printFoundVar,
 		"image":           setUpImage,
 		"var-directories": makeVarDirectories,
 	}
 	if len(os.Args) != 2 || run[os.Args[1]] == nil {
-		os.Stderr.WriteString("usage: vm-setup enable-phc|image|var-directories\n")
+		os.Stderr.WriteString("usage: vm-setup enable-phc|find-var|image|var-directories\n")
 		os.Exit(2)
 	}
 	if err := run[os.Args[1]](); err != nil {

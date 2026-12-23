@@ -1,0 +1,96 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// volumeKeyIDIndex is the TPM NV index that holds the ID of /var's volume key, spelled as tpm2_getcap
+// prints it. Only code that runs in the VM can write the TPM, so a writer of the disk cannot change the ID.
+const volumeKeyIDIndex = "0x1800000"
+
+// systemd-stub passes the PCR key's public half and the PCR 11 signature to the initramfs, which copies them to
+// /run/systemd. systemd renames that directory as it switches to an init other than itself.
+const pcrDirectory = "/run/systemd.pre-switch-root"
+
+// sfdisk's dump writes each quote, backslash, and byte outside printable ASCII in a name as \xHH, so
+// only the name var appears as name="var".
+var varPartitionLine = regexp.MustCompile(`(?m)^([^ \n]+) : .*, name="var"(,|$)`)
+
+// rootDisk returns the kernel's name of the disk that holds the root partition. The root mount is
+// composefs, backed by no block device, so the partition is the source of /sysroot's mount.
+func rootDisk() (string, error) {
+	mounts, err := readFile("/proc/self/mountinfo")
+	if err != nil {
+		return "", err
+	}
+	source, mounted := "", false
+	for _, line := range strings.Split(string(mounts), "\n") {
+		// The mount point is the fifth field, and the source is the second field after the "-".
+		// A later line's mount covers an earlier one at the same point.
+		fields := strings.Fields(line)
+		separator := slices.Index(fields, "-")
+		if separator > 4 && len(fields) > separator+2 && fields[4] == "/sysroot" {
+			source, mounted = fields[separator+2], true
+		}
+	}
+	if !mounted {
+		return "", errors.New("/sysroot is not mounted")
+	}
+	major, minor, err := deviceNumbers(source)
+	if err != nil {
+		return "", err
+	}
+	device, err := resolveLink("/sys/dev/block/" + strconv.FormatUint(major, 10) + ":" + strconv.FormatUint(minor, 10))
+	if err != nil {
+		return "", err
+	}
+	// Only a partition's directory in sysfs holds the file partition, and it lies in its disk's directory.
+	if _, err := readFile(device + "/partition"); err != nil {
+		return "", fmt.Errorf("%s, the source of /sysroot, is not a partition: %w", source, err)
+	}
+	return filepath.Base(filepath.Dir(device)), nil
+}
+
+// findVar returns the disk that holds the root partition and that disk's partition named var, and
+// exists is false until systemd-repart creates it. sfdisk reads the disk itself, so the result is
+// independent of udev.
+func findVar() (disk, partition string, exists bool, err error) {
+	disk, err = rootDisk()
+	if err != nil {
+		return "", "", false, err
+	}
+	partitions, err := toolOutput("sfdisk", "--dump", "/dev/"+disk)
+	if err != nil {
+		return "", "", false, err
+	}
+	lines := varPartitionLine.FindAllStringSubmatch(partitions, -1)
+	switch len(lines) {
+	case 0:
+		return disk, "", false, nil
+	case 1:
+		return disk, lines[0][1], true, nil
+	}
+	return "", "", false, fmt.Errorf("/dev/%s holds more than one partition named var", disk)
+}
+
+// printFoundVar writes, for var-volume.sh, the disk that holds the root partition, the NV index, the
+// directory of the PCR key and signature, and then /var's partition, which is absent before the first
+// boot creates it.
+func printFoundVar() error {
+	disk, partition, exists, err := findVar()
+	if err != nil {
+		return err
+	}
+	found := []any{disk, volumeKeyIDIndex, pcrDirectory}
+	if exists {
+		found = append(found, partition)
+	}
+	_, err = fmt.Println(found...)
+	return err
+}
