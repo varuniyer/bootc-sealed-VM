@@ -152,7 +152,7 @@ COPY containers/sigstore-attachments.yaml /etc/containers/registries.d/sigstore-
 COPY containers/sigpolicy.toml /usr/lib/bootc/install/sigpolicy.toml
 COPY scripts/ /opt/scripts/
 
-RUN chmod +x /opt/scripts/* && /opt/scripts/setup.sh
+RUN chmod +x /opt/scripts/* && /opt/scripts/vm-setup image
 
 
 # bootc install computes the composefs digest from the image's layers in container storage, and over
