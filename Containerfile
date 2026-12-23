@@ -12,9 +12,10 @@ RUN bash /build.sh
 # build-and-publish.sh copies this stage's source RPMs into fedora-source-rpms/ and looks each one's
 # rebuild up in the cache by the source RPM's SHA-256.
 FROM localhost/fedora-builder AS fedora-source-rpms
+ARG build_fedora_release
 COPY fedora/rebuilt/ /rebuilt/
 COPY fedora/download-source-rpms.sh fedora/verify-source-rpm.sh /
-RUN bash /download-source-rpms.sh
+RUN bash /download-source-rpms.sh "$build_fedora_release"
 
 
 # build-and-publish.sh builds this stage once for each source RPM whose rebuild the cache lacks, so

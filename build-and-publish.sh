@@ -132,9 +132,9 @@ store_entry() {
     # The bucket refuses a write without If-None-Match, so no build replaces an entry.
     aws s3api put-object --bucket "$RPM_BUCKET" --key "$1" --body cache-entry.tar --metadata "signature=$cache_signature" --if-none-match '*' >/dev/null
 }
-# Each package under fedora/rebuilt is rebuilt from Rawhide's current source RPM, which the fedora-source-rpms
-# stage checks against Fedora's key.
-"${podman_build[@]}" --target fedora-source-rpms -t localhost/fedora-source-rpms .
+# Each package under fedora/rebuilt is rebuilt from a current source RPM, Rawhide's or for the kernel the
+# released Fedora's, which the fedora-source-rpms stage checks against that release's key.
+"${podman_build[@]}" --build-arg "build_fedora_release=$BUILD_FEDORA_RELEASE" --target fedora-source-rpms -t localhost/fedora-source-rpms .
 mkdir fedora-source-rpms fedora-rpms
 copy_from_image localhost/fedora-source-rpms /source-rpms fedora-source-rpms
 for package_directory in fedora/rebuilt/*; do

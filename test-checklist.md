@@ -51,6 +51,8 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - solomail takes its certificate through deSEC with the VM's token and publishes its TLSA record. The first boot must show both.
 - vm-resources change-mail-password's IMAP login at solomail's Service name accepts the password. A run after the first boot must change nothing.
 
+- The clang and kCFI kernel is untested. A build must compile it from Fedora's kernel source package, and the first boot must show `CONFIG_CFI=y` and no CFI failure.
+
 ## Checks against a specification or an outside service
 
 - The NV index `0x1800000` lies in a range of TPM handles that the TCG's Registry of Reserved TPM 2.0 Handles and Localities leaves to the owner. repart-var.sh creates the index in the owner hierarchy to pin /var's volume key. Compare the index with the registry.

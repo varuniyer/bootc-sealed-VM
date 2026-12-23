@@ -33,15 +33,17 @@ remove-from-packages:
 add-files:
   - [dracut.conf, /usr/lib/dracut/dracut.conf.d/20-bootc.conf]
 postprocess-script: postprocess.sh
-# Rawhide also carries bootc, so the image's bootc comes from the bootc-rpm stage alone.
+# Rawhide also carries bootc and a kernel, so the image's bootc comes from the bootc-rpm stage
+# alone and its kernel from the fedora-rpms stage's rebuild of a kernel.org stable release.
 repo-packages:
   - repo: rebuilt
     packages:
       - bootc
+      - kernel
 packages:
   # The firmware trusts only the Secure Boot key, so the rootfs stage puts the systemd-boot binary
   # that key signed beside the unsigned one from systemd-boot-unsigned.
-  - kernel systemd-boot-unsigned
+  - systemd-boot-unsigned
   - systemd systemd-udev
   - nss-altfiles selinux-policy-targeted policycoreutils container-selinux
   # bootc install formats the ESP and the root partition, and systemd-repart and systemd-cryptsetup

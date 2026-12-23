@@ -15,3 +15,26 @@ metalink=https://mirrors.fedoraproject.org/metalink?repo=rawhide-source&arch=sou
 enabled=0
 gpgcheck=1
 gpgkey=file:///usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-$releasever-primary
+
+# The fedora-source-rpms stage enables these three repositories with a released Fedora as
+# $releasever to download that release's newest kernel source RPM, updates in testing included.
+[fedora-source]
+name=Fedora $releasever source packages
+metalink=https://mirrors.fedoraproject.org/metalink?repo=fedora-source-$releasever&arch=source
+enabled=0
+gpgcheck=1
+gpgkey=file:///usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-$releasever-primary
+
+[updates-source]
+name=Fedora $releasever updates source packages
+metalink=https://mirrors.fedoraproject.org/metalink?repo=updates-released-source-f$releasever&arch=source
+enabled=0
+gpgcheck=1
+gpgkey=file:///usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-$releasever-primary
+
+[updates-testing-source]
+name=Fedora $releasever updates in testing source packages
+metalink=https://mirrors.fedoraproject.org/metalink?repo=updates-testing-source-f$releasever&arch=source
+enabled=0
+gpgcheck=1
+gpgkey=file:///usr/share/pki/rpm-gpg/RPM-GPG-KEY-fedora-$releasever-primary
