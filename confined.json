@@ -237,12 +237,11 @@
         "/usr/bin/tailscaled",
         "--statedir=/var/lib/tailscale",
         "--socket=/run/tailscale/tailscaled.sock",
-        "--port=41641"
+        "--port=41641",
+        "--tun=userspace-networking"
       ],
-      "capabilities": [
-        "CAP_NET_ADMIN",
-        "CAP_NET_RAW"
-      ]
+      "user_number": 2005,
+      "group_number": 2005
     },
     {
       "name": "tailscale-up",
@@ -280,7 +279,7 @@
         "-admin-password-hash",
         "/run/gologdb/admin-password-hash",
         "-listen",
-        "127.0.0.1:7001",
+        "fd/3",
         "-certificate",
         "/run/gologdb/certificate.pem",
         "-key",
@@ -382,15 +381,15 @@
         452
       ],
       "connect_tcp_ports": [],
-      "bind_tcp_ports": [
-        7001
-      ],
+      "bind_tcp_ports": [],
       "restart": true,
       "connect_udp_ports": [],
       "bind_udp_ports": [],
-      "allowed_sockets": [
-        "tcp4"
-      ]
+      "allowed_sockets": [],
+      "listen": [
+        "unix:/run/tailnet-backends/gologdb"
+      ],
+      "private_network_namespace": {}
     },
     {
       "name": "david",
@@ -401,7 +400,7 @@
         "-password-hash",
         "/run/david/password-hash",
         "-listen",
-        "127.0.0.1:5232"
+        "fd/3"
       ],
       "user_number": 2003,
       "group_number": 2003,
@@ -499,16 +498,16 @@
         452
       ],
       "connect_tcp_ports": [],
-      "bind_tcp_ports": [
-        5232
-      ],
+      "bind_tcp_ports": [],
       "restart": true,
       "arguments_file": "/run/boot-configuration/david-arguments",
       "connect_udp_ports": [],
       "bind_udp_ports": [],
-      "allowed_sockets": [
-        "tcp4"
-      ]
+      "allowed_sockets": [],
+      "listen": [
+        "unix:/run/tailnet-backends/david"
+      ],
+      "private_network_namespace": {}
     },
     {
       "name": "solomail",
@@ -521,9 +520,9 @@
         "-listen",
         "0.0.0.0:2525",
         "-submission-listen",
-        "127.0.0.1:4650",
+        "fd/3",
         "-imap-listen",
-        "127.0.0.1:9930",
+        "fd/4",
         "-relay-password",
         "/run/solomail/relay-password",
         "-dkim-key",
@@ -637,9 +636,7 @@
       ],
       "bind_tcp_ports": [
         2525,
-        4650,
-        8480,
-        9930
+        8480
       ],
       "restart": true,
       "arguments_file": "/run/boot-configuration/solomail-arguments",
@@ -652,6 +649,10 @@
       "allowed_sockets": [
         "tcp4",
         "udp4"
+      ],
+      "listen": [
+        "unix:/run/tailnet-backends/submission",
+        "unix:/run/tailnet-backends/imap"
       ]
     },
     {
