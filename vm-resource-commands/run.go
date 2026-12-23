@@ -238,6 +238,18 @@ var commandTable = []command{
 		machine.Log("reserve-address allocated " + publicIP + " as " + addressName + ".")
 		return ""
 	}},
+	{name: "set-github-token", summary: "Store the GitHub token under which each build publishes its release", run: noArguments(func(env environment) string {
+		path := env.settings.BuildParameterPath
+		token, failure := prompt.ReadSecret("GitHub token with write access to the contents of " + env.settings.GitHubRepository)
+		if failure != "" {
+			return failure
+		}
+		stored, _, failure := parameters.Fetch(path, env.settings.GitHubTokenParameter)
+		if failure != "" || stored == token {
+			return failure
+		}
+		return parameters.Put(path, env.settings.GitHubTokenParameter, token, true)
+	})},
 }
 
 // usageText returns the usage of vm-resources, with one line for each command.

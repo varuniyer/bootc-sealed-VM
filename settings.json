@@ -19,6 +19,8 @@
     "PHC_CLOCK_SYNC_REPOSITORY": "phc-clock-sync",
     "VM_AMI_NAME": "bootc-vm",
     "REPOSITORY": "bootc-sealed-vm",
+    "GITHUB_REPOSITORY": "varuniyer/bootc-sealed-vm",
+    "GITHUB_TOKEN_PARAMETER": "github-token",
     "SECUREBOOT_KEY": "alias/bootc-secureboot",
     "PCR_KEY": "alias/bootc-pcr",
     "IMAGE_KEY": "alias/bootc-image",

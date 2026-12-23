@@ -12,7 +12,7 @@
 - `rebuild-rpm.sh` holds the `rebuild_rpm` function that `bootc/build.sh` and `fedora/rebuild-packages.sh` source (see [Rebuilt Packages](architecture.md)).
 - `infrastructure.yaml` is the CloudFormation template for the deployment's resources outside the VM (see [Provision the VM](deployment.md#2-provision-the-vm)).
 - `build-and-publish.sh` is the build that each build instance runs (see [Builds](architecture.md)).
-- `publish-release.sh` publishes each build's GitHub release (see the script's header).
+- `publish-release.sh` publishes each build's GitHub release (see [Releases](architecture.md)).
 - `compile-projects.sh` is the script of the `projects-compile` stage (see [Project Sources](architecture.md)).
 - `test-projects.sh` runs each project's `check.sh` on a test instance, and `sources-hash.sh` names the sources of its verdict for that script and `build-and-publish.sh` (see [Tests](architecture.md)).
 - `seal.sh` prepares and attaches the Secure Boot and PCR signatures inside the sealing-tools image (see [Signing Keys](hardening.md#boot-chain-and-disk)).

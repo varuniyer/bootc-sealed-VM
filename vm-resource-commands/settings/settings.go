@@ -32,6 +32,8 @@ type Settings struct {
 	PHCClockSyncRepository string
 	VMAMIName              string
 	Repository             string
+	GitHubRepository       string
+	GitHubTokenParameter   string
 	SecurebootKey          string
 	PCRKey                 string
 	ImageKey               string
@@ -216,6 +218,10 @@ func Load(path string) (Settings, string) {
 			settings.VMAMIName, failure = readText(content, at, key, settings.VMAMIName)
 		case "REPOSITORY":
 			settings.Repository, failure = readText(content, at, key, settings.Repository)
+		case "GITHUB_REPOSITORY":
+			settings.GitHubRepository, failure = readText(content, at, key, settings.GitHubRepository)
+		case "GITHUB_TOKEN_PARAMETER":
+			settings.GitHubTokenParameter, failure = readText(content, at, key, settings.GitHubTokenParameter)
 		case "SECUREBOOT_KEY":
 			settings.SecurebootKey, failure = readText(content, at, key, settings.SecurebootKey)
 		case "PCR_KEY":
@@ -263,6 +269,8 @@ func Load(path string) (Settings, string) {
 		textFailure("PHC_CLOCK_SYNC_REPOSITORY", settings.PHCClockSyncRepository),
 		textFailure("VM_AMI_NAME", settings.VMAMIName),
 		textFailure("REPOSITORY", settings.Repository),
+		textFailure("GITHUB_REPOSITORY", settings.GitHubRepository),
+		textFailure("GITHUB_TOKEN_PARAMETER", settings.GitHubTokenParameter),
 		textFailure("SECUREBOOT_KEY", settings.SecurebootKey),
 		textFailure("PCR_KEY", settings.PCRKey),
 		textFailure("IMAGE_KEY", settings.ImageKey),

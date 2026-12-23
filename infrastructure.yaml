@@ -192,7 +192,9 @@ Resources:
                       - !Ref ImageKey
                       - !Ref RpmCacheKey
               - Effect: Allow
-                Action: ssm:GetParameter
+                Action:
+                  - ssm:GetParameter
+                  - ssm:GetParameters
                 Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BuildParameterPath}*
               - Effect: Allow
                 Action: s3:PutObject
@@ -336,13 +338,13 @@ Resources:
             {
                 dnf install -y -q git-core awscli2 &&
                 git config --global credential.helper '!aws codecommit credential-helper $@' && git config --global credential.UseHttpPath true &&
-                git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/bootc-sealed-vm &&
-                git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${WebsiteRepository} /root/website &&
-                git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${ConfinedRepository} /root/project-sources/confined &&
-                git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${DavidRepository} /root/project-sources/david &&
-                git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${SolomailRepository} /root/project-sources/solomail &&
-                git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${GologdbRepository} /root/project-sources/gologdb &&
-                git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${PhcClockSyncRepository} /root/project-sources/phc-clock-sync &&
+                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/bootc-sealed-vm &&
+                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${WebsiteRepository} /root/website &&
+                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${ConfinedRepository} /root/project-sources/confined &&
+                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${DavidRepository} /root/project-sources/david &&
+                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${SolomailRepository} /root/project-sources/solomail &&
+                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${GologdbRepository} /root/project-sources/gologdb &&
+                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${PhcClockSyncRepository} /root/project-sources/phc-clock-sync &&
                 cd /root/bootc-sealed-vm && RPM_BUCKET=${BuildRpmBucket} BUILD_LOG_BUCKET=${BuildLogBucket} bash build-and-publish.sh
                 echo "The build exited with status $?."
             } > /root/build.log 2>&1

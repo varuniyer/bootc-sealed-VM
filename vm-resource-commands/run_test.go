@@ -121,6 +121,20 @@ func TestRunRemovesBootSecretsOnlyOnceTheConsoleShowsThem(t *testing.T) {
 	}
 }
 
+func TestRunStoresTheGitHubTokenOnce(t *testing.T) {
+	account := newFakeAccount(t)
+	useRunAccount(t, account)
+	machine.UseTerminal(func(string, bool) (string, string) { return "github-token-value", "" })
+	name := account.settings.BuildParameterPath + account.settings.GitHubTokenParameter
+	if status := Run([]string{"set-github-token"}); status != 0 || account.parameters[name].value != "github-token-value" {
+		t.Fatalf("set-github-token returned %d, stored %q", status, account.parameters[name].value)
+	}
+	calls := len(account.aws.Calls)
+	if status := Run([]string{"set-github-token"}); status != 0 || len(account.writes(calls)) != 0 {
+		t.Errorf("the rerun returned %d and wrote %v", status, account.writes(calls))
+	}
+}
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (roundTrip roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {

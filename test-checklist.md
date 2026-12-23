@@ -12,6 +12,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - A commit to one project must compile that project alone, and a new Go release must recompile all five.
 - The test of Caddy's Go version accepts the latest Caddy release. The first build's caddy-compile stage must pass it. It must run on a build instance.
 - The publish sequence works against ECR. After the first build, `aws ecr describe-images` must list `latest` and `candidate` for one image. The tag `sha256-<digest>.sig` must name the same attachment before and after skopeo copies the image to `latest`.
+- The build publishes its GitHub release. With a token stored, the first build must create release `v1` with `inputs.txt`, and the second must create `v2`, whose notes list the commits and versions changed since `v1`. publish-release.sh is untested against GitHub.
 - The build removes old signature tags from ECR. After the second build, the ECR repository's tags must be `latest`, `candidate`, and one signature tag.
 - The build checks each signature it attaches. The first build's log must show `Signature verification OK` twice. It must also show `Verified OK` after the PCR policy's signature and after the image payload's signature.
 - setup.sh's `lsinitrd` check passes on the built initramfs. The first build must pass it.

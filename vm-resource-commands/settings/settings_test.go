@@ -21,12 +21,13 @@ func TestReadsRepositorySettings(t *testing.T) {
 	var values struct {
 		Domain              string   `json:"DOMAIN"`
 		Repository          string   `json:"REPOSITORY"`
+		GitHubRepository    string   `json:"GITHUB_REPOSITORY"`
 		WebsiteAliasDomains []string `json:"WEBSITE_ALIAS_DOMAINS"`
 	}
 	if err := json.Unmarshal(content, &values); err != nil {
 		t.Fatal(err)
 	}
-	if settings.Domain != values.Domain || settings.Repository != values.Repository || !slices.Equal(settings.WebsiteAliasDomains, values.WebsiteAliasDomains) {
+	if settings.Domain != values.Domain || settings.Repository != values.Repository || settings.GitHubRepository != values.GitHubRepository || !slices.Equal(settings.WebsiteAliasDomains, values.WebsiteAliasDomains) {
 		t.Errorf("Load gave %+v for %v", settings, values)
 	}
 }

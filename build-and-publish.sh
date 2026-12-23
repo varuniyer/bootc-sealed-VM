@@ -306,3 +306,15 @@ if [ -n "$old_vm_ami" ]; then
 fi
 aws ec2 register-image --name "$VM_AMI_NAME" --architecture arm64 --boot-mode uefi --tpm-support v2.0 --ena-support --virtualization-type hvm --root-device-name /dev/sda1 \
     --block-device-mappings "DeviceName=/dev/sda1,Ebs={SnapshotId=$snapshot,VolumeType=gp3}" --tag-specifications "ResourceType=image,Tags=[{Key=Name,Value=$VM_AMI_NAME}]" --uefi-data "$(<sealed/uefi-data)" >/dev/null
+
+# Each build that reaches this point publishes a GitHub release, under the token that set-github-token stores.
+{
+    echo "dependency Go $(<go-version)"
+    echo "dependency Caddy $caddy_tag"
+    podman run --rm --network=none localhost/flattened tailscale version | sed -n '1s/^/dependency Tailscale /p'
+    # A source RPM's name is <name>-<version>-<release>.src.rpm, and a key package has none.
+    podman run --rm --network=none "${flattened_mount[@]}" localhost/fedora-builder rpm --root /target -qa --qf '%{sourcerpm}\n' |
+        sed -nE 's/^(.+)-([^-]+-[^-]+)\.src\.rpm$/package \1 \2/p'
+} > inputs.txt
+aws ssm get-parameters --names "$BUILD_PARAMETER_PATH$GITHUB_TOKEN_PARAMETER" --with-decryption --query 'Parameters[].Value' --output text |
+    bash publish-release.sh "$GITHUB_REPOSITORY" inputs.txt . /root/website project-sources/*
