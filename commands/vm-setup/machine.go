@@ -33,3 +33,15 @@ var toolOutput = func(name string, arguments ...string) (string, error) {
 }
 
 var matchingPaths = filepath.Glob
+
+// onlyMatch returns the one path that pattern matches.
+func onlyMatch(pattern string) (string, error) {
+	paths, err := matchingPaths(pattern)
+	if err != nil {
+		return "", err
+	}
+	if len(paths) != 1 {
+		return "", fmt.Errorf("%d paths match %s, not one", len(paths), pattern)
+	}
+	return paths[0], nil
+}

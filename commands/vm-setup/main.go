@@ -1,16 +1,17 @@
 // Command vm-setup sets up the part of the VM that the command in its first argument names: the
-// image at its build, and /var's directories at each boot.
+// image at its build, and /var, its directories, and the clock at each boot.
 package main
 
 import "os"
 
 func main() {
 	run := map[string]func() error{
+		"enable-phc":      enablePHC,
 		"image":           setUpImage,
 		"var-directories": makeVarDirectories,
 	}
 	if len(os.Args) != 2 || run[os.Args[1]] == nil {
-		os.Stderr.WriteString("usage: vm-setup image|var-directories\n")
+		os.Stderr.WriteString("usage: vm-setup enable-phc|image|var-directories\n")
 		os.Exit(2)
 	}
 	if err := run[os.Args[1]](); err != nil {

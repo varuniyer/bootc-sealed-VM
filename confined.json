@@ -84,7 +84,8 @@
     },
     {
       "run_command": [
-        "/opt/scripts/enable-phc.sh"
+        "/opt/scripts/vm-setup",
+        "enable-phc"
       ],
       "timeout_seconds": 30
     },

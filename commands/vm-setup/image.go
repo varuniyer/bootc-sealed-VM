@@ -116,15 +116,12 @@ func setUpImage() error {
 		return err
 	}
 
-	kernels, err := matchingPaths("/usr/lib/modules/*")
+	kernelDirectory, err := onlyMatch("/usr/lib/modules/*")
 	if err != nil {
 		return err
 	}
-	if len(kernels) != 1 {
-		return fmt.Errorf("%d kernels stand in /usr/lib/modules, not one", len(kernels))
-	}
-	initramfs := kernels[0] + "/initramfs.img"
-	if err := runTool("", "dracut", "--force", "--kver", filepath.Base(kernels[0]), initramfs); err != nil {
+	initramfs := kernelDirectory + "/initramfs.img"
+	if err := runTool("", "dracut", "--force", "--kver", filepath.Base(kernelDirectory), initramfs); err != nil {
 		return err
 	}
 	// sulogin opens a shell without a password when the initramfs's root entry has an empty password field.

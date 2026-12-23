@@ -1,26 +1,30 @@
 package main
 
 import (
+	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
 )
 
-// fakeMachine stands in for the functions of machine.go, and records each tool run.
+// fakeMachine stands in for the functions of machine.go and netlinkExchange, and records each tool run.
 type fakeMachine struct {
-	outputs map[string]string
-	runs    []string
+	outputs  map[string]string
+	runs     []string
+	requests [][]byte
 }
 
 func installFakeMachine(t *testing.T) *fakeMachine {
 	t.Helper()
 	m := &fakeMachine{outputs: map[string]string{}}
-	savedRun, savedOutput, savedGlob := runTool, toolOutput, matchingPaths
+	savedRun, savedOutput, savedGlob, savedExchange := runTool, toolOutput, matchingPaths, netlinkExchange
 	t.Cleanup(func() {
-		runTool, toolOutput, matchingPaths = savedRun, savedOutput, savedGlob
+		runTool, toolOutput, matchingPaths, netlinkExchange = savedRun, savedOutput, savedGlob, savedExchange
 	})
 	tool := func(name string, arguments []string) error {
 		line := name + " " + strings.Join(arguments, " ")
@@ -44,6 +48,36 @@ func tools(runs []string) []string {
 		names = append(names, name)
 	}
 	return names
+}
+
+// The expected bytes are the requests that iproute2 7.0.0's devlink sent for
+// "dev param set pci/0000:00:05.0 name enable_phc value true cmode driverinit" and "dev reload",
+// without their sequence numbers and port IDs.
+func TestEnablePHCSendsDevlinksRequests(t *testing.T) {
+	m := installFakeMachine(t)
+	matchingPaths = func(string) ([]string, error) { return []string{"/sys/bus/pci/drivers/ena/0000:00:05.0"}, nil }
+	netlinkExchange = func(request []byte) ([]syscall.NetlinkMessage, error) {
+		m.requests = append(m.requests, request)
+		// The controller's reply holds the generic header, the family's name, and its number, 20.
+		data := append([]byte{1, 2, 0, 0}, textAttribute(controlFamilyName, "devlink")...)
+		data = append(data, attribute(controlFamilyID, binary.NativeEndian.AppendUint16(nil, 20))...)
+		return []syscall.NetlinkMessage{{Data: data}}, nil
+	}
+	if err := enablePHC(); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"2000000010000500030100000c0002006465766c696e6b00",
+		"540000001400050027010000080001007063690011000200303030303a30303a30352e30000000000f005100656e61626c655f70686300000500570001000000050053000600000004005600",
+		"300000001400050025010000080001007063690011000200303030303a30303a30352e3000000000",
+	}
+	var got []string
+	for _, request := range m.requests {
+		got = append(got, hex.EncodeToString(append(slices.Clone(request[:8]), request[16:]...)))
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("sent\n%s", strings.Join(got, "\n"))
+	}
 }
 
 func TestSetUpImageStops(t *testing.T) {
