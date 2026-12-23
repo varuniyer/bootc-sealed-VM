@@ -96,7 +96,8 @@
     },
     {
       "run_command": [
-        "/opt/scripts/repart-var.sh"
+        "/opt/scripts/vm-setup",
+        "repart-var"
       ],
       "timeout_seconds": 600
     },

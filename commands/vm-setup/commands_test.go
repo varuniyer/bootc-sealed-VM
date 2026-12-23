@@ -18,29 +18,38 @@ type fakeMachine struct {
 	files    map[string]string
 	outputs  map[string]string
 	failures map[string]bool
+	written  map[string]string
 	runs     []string
+	inputs   []string
 	replaced []string
 	requests [][]byte
 }
 
 func installFakeMachine(t *testing.T) *fakeMachine {
 	t.Helper()
-	m := &fakeMachine{files: map[string]string{}, outputs: map[string]string{}, failures: map[string]bool{}}
+	m := &fakeMachine{files: map[string]string{}, outputs: map[string]string{}, failures: map[string]bool{}, written: map[string]string{}}
 	savedRun, savedOutput, savedReplace := runTool, toolOutput, replaceProcess
 	savedRead, savedNumbers, savedResolve, savedGlob, savedExchange := readFile, deviceNumbers, resolveLink, matchingPaths, netlinkExchange
 	t.Cleanup(func() {
 		runTool, toolOutput, replaceProcess = savedRun, savedOutput, savedReplace
 		readFile, deviceNumbers, resolveLink, matchingPaths, netlinkExchange = savedRead, savedNumbers, savedResolve, savedGlob, savedExchange
 	})
+	// tool records the run of a tool and writes the files that the tool would write.
 	tool := func(name string, arguments []string) error {
 		line := name + " " + strings.Join(arguments, " ")
 		m.runs = append(m.runs, line)
 		if m.failures[name] {
 			return errors.New(name + ": exit status 1")
 		}
+		if name == "systemd-repart" {
+			for path, content := range m.written {
+				m.files[path] = content
+			}
+		}
 		return nil
 	}
-	runTool = func(_ string, name string, arguments ...string) error {
+	runTool = func(input string, name string, arguments ...string) error {
+		m.inputs = append(m.inputs, input)
 		return tool(name, arguments)
 	}
 	toolOutput = func(name string, arguments ...string) (string, error) {
@@ -80,6 +89,7 @@ func bootDisk(m *fakeMachine) {
 	m.files["/proc/self/mountinfo"] = "20 1 0:30 / / ro,relatime - overlay composefs ro\n31 20 259:2 / /sysroot ro,relatime shared:1 - ext4 /dev/nvme0n1p2 rw\n"
 	m.files["/sys/devices/pci0000:00/nvme/nvme0/nvme0n1/nvme0n1p2/partition"] = "2\n"
 	m.outputs["sfdisk"] = "label: gpt\ndevice: /dev/nvme0n1\n\n/dev/nvme0n1p1 : start=2048, size=1048576, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=\"EFI-SYSTEM\"\n/dev/nvme0n1p2 : start=1050624, size=62914560, type=B921B045-1DF0-41C3-AF44-4C6F280D3FAE, name=\"root\"\n"
+	m.written["/run/repart-var.crypttab"] = "var UUID=x - tpm2-device=auto,fixate-volume-key=" + keyID + "\n"
 }
 
 const varLine = "/dev/nvme0n1p3 : start=63965184, size=8, uuid=y, name=\"var\", attrs=\"GUID:59\"\n"
@@ -91,6 +101,56 @@ func tools(runs []string) []string {
 		names = append(names, name)
 	}
 	return names
+}
+
+func TestRepartVarOnTheFirstBoot(t *testing.T) {
+	m := installFakeMachine(t)
+	bootDisk(m)
+	if err := repartVar(); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"sfdisk", "tpm2_getcap", "systemd-repart", "tpm2_nvdefine", "tpm2_nvwrite"}; !slices.Equal(tools(m.runs), want) {
+		t.Fatalf("ran %q", m.runs)
+	}
+	if m.runs[0] != "sfdisk --dump /dev/nvme0n1" || !strings.HasSuffix(m.runs[2], " /dev/nvme0n1") {
+		t.Errorf("ran %q", m.runs)
+	}
+	if input := m.inputs[len(m.inputs)-1]; input != keyID {
+		t.Errorf("tpm2_nvwrite read %q", input)
+	}
+}
+
+func TestRepartVarLeavesTheDiskUnchanged(t *testing.T) {
+	for name, test := range map[string]struct {
+		prepare func(m *fakeMachine)
+		fails   bool
+		tools   []string
+	}{
+		"a later boot":             {func(m *fakeMachine) { m.outputs["tpm2_getcap"] = "- 0x1800000\n"; m.outputs["sfdisk"] += varLine }, false, []string{"sfdisk", "tpm2_getcap"}},
+		"var without an index":     {func(m *fakeMachine) { m.outputs["sfdisk"] += varLine }, true, []string{"sfdisk", "tpm2_getcap"}},
+		"another index":            {func(m *fakeMachine) { m.outputs["tpm2_getcap"] = "- 0x18000001\n"; m.outputs["sfdisk"] += varLine }, true, []string{"sfdisk", "tpm2_getcap"}},
+		"two partitions named var": {func(m *fakeMachine) { m.outputs["sfdisk"] += varLine + strings.Replace(varLine, "p3", "p4", 1) }, true, []string{"sfdisk"}},
+		"no /sysroot":              {func(m *fakeMachine) { m.files["/proc/self/mountinfo"] = "" }, true, nil},
+		"a whole disk for /sysroot": {func(m *fakeMachine) {
+			delete(m.files, "/sys/devices/pci0000:00/nvme/nvme0/nvme0n1/nvme0n1p2/partition")
+		}, true, nil},
+		"sfdisk fails":         {func(m *fakeMachine) { m.failures["sfdisk"] = true }, true, []string{"sfdisk"}},
+		"tpm2_getcap fails":    {func(m *fakeMachine) { m.failures["tpm2_getcap"] = true }, true, []string{"sfdisk", "tpm2_getcap"}},
+		"systemd-repart fails": {func(m *fakeMachine) { m.failures["systemd-repart"] = true }, true, []string{"sfdisk", "tpm2_getcap", "systemd-repart"}},
+		"no fixated key": {func(m *fakeMachine) {
+			m.written["/run/repart-var.crypttab"] = "var UUID=x - tpm2-device=auto\n"
+		}, true, []string{"sfdisk", "tpm2_getcap", "systemd-repart"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := installFakeMachine(t)
+			bootDisk(m)
+			test.prepare(m)
+			err := repartVar()
+			if (err != nil) != test.fails || !slices.Equal(tools(m.runs), test.tools) {
+				t.Errorf("returned %v and ran %q", err, m.runs)
+			}
+		})
+	}
 }
 
 func TestUnlockVarPinsTheRecordedKey(t *testing.T) {

@@ -37,7 +37,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - The initramfs leaves PCR 11 at the phases the PCR key signed, so /var unlocks from a confined step after the switch-root. The first and second boots must unlock /var.
 - The step after the unlock extends PCR 11. On the first boot, `systemd-cryptsetup` must refuse to unlock /var again from a root shell of a test image.
 - The update's copy of bootc runs from its tmpfs. The second build must reach the VM through `bootc-update.sh`.
-- repart-var.sh creates /var where no udev runs, and `vm-setup unlock-var` opens it. The first boot must pass both steps, and the second boot must pass them with the NV index present.
+- `vm-setup repart-var` creates /var where no udev runs, and `vm-setup unlock-var` opens it. The first boot must pass both steps, and the second boot must pass them with the NV index present.
 - The `modprobe`, `tpm2_pcrextend`, and `vm-setup var-directories` steps pass under SELinux on the sealed image, caddy writes its directories, and bootc-update runs with /var as `vm-setup var-directories` leaves it. The first boot and one update must show this.
 - `vm-setup enable-phc`'s netlink requests reload the ENA driver. They equal `devlink`'s, and no kernel has accepted them. The first boot must pass the step.
 - `vm-setup enable-phc` and the step that links /dev/ptp_ena give phc-clock-sync a clock. The first boot must show its log line `synchronized to the hardware clock`.
@@ -56,5 +56,5 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 
 ## Checks against a specification or an outside service
 
-- The NV index `0x1800000` lies in a range of TPM handles that the TCG's Registry of Reserved TPM 2.0 Handles and Localities leaves to the owner. repart-var.sh creates the index in the owner hierarchy to pin /var's volume key. Compare the index with the registry.
+- The NV index `0x1800000` lies in a range of TPM handles that the TCG's Registry of Reserved TPM 2.0 Handles and Localities leaves to the owner. `vm-setup repart-var` creates the index in the owner hierarchy to pin /var's volume key. Compare the index with the registry.
 - The port and socket lists of boot-configuration, tailscale-up, dhcp-client, phc-clock-sync, network, and fstrim are untested, as is Caddy's certificate issuance under its lists. The first boot must show each service succeed.
