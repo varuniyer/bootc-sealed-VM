@@ -155,7 +155,11 @@
         "CAP_NET_ADMIN",
         "CAP_NET_RAW",
         "CAP_NET_BIND_SERVICE"
-      ]
+      ],
+      "connect_tcp_ports": [],
+      "bind_tcp_ports": [],
+      "connect_udp_ports": [],
+      "bind_udp_ports": []
     },
     {
       "name": "network",
@@ -167,7 +171,12 @@
         "-c",
         "until grep -q $'^[^\\t]*\\t00000000\\t' /proc/net/route; do sleep 1; done"
       ],
-      "capabilities": []
+      "capabilities": [],
+      "connect_tcp_ports": [],
+      "bind_tcp_ports": [],
+      "connect_udp_ports": [],
+      "bind_udp_ports": [],
+      "allowed_sockets": []
     },
     {
       "name": "boot-configuration",
@@ -182,6 +191,24 @@
       "capabilities": [
         "CAP_CHOWN",
         "CAP_FOWNER"
+      ],
+      "connect_tcp_ports": [
+        53,
+        80,
+        443
+      ],
+      "bind_tcp_ports": [],
+      "connect_udp_ports": [
+        53
+      ],
+      "bind_udp_ports": [
+        0
+      ],
+      "allowed_sockets": [
+        "unix",
+        "netlink",
+        "tcp4",
+        "udp4"
       ]
     },
     {
@@ -195,7 +222,10 @@
       ],
       "connect_tcp_ports": [],
       "bind_tcp_ports": [],
-      "private_network_namespace": {}
+      "private_network_namespace": {},
+      "connect_udp_ports": [],
+      "bind_udp_ports": [],
+      "allowed_sockets": []
     },
     {
       "name": "tailscaled",
@@ -221,6 +251,24 @@
       ],
       "capabilities": [
         "CAP_CHOWN"
+      ],
+      "connect_tcp_ports": [
+        53,
+        80,
+        443
+      ],
+      "bind_tcp_ports": [],
+      "connect_udp_ports": [
+        53
+      ],
+      "bind_udp_ports": [
+        0
+      ],
+      "allowed_sockets": [
+        "unix",
+        "netlink",
+        "tcp4",
+        "udp4"
       ]
     },
     {
@@ -337,7 +385,12 @@
       "bind_tcp_ports": [
         7001
       ],
-      "restart": true
+      "restart": true,
+      "connect_udp_ports": [],
+      "bind_udp_ports": [],
+      "allowed_sockets": [
+        "tcp4"
+      ]
     },
     {
       "name": "david",
@@ -450,7 +503,12 @@
         5232
       ],
       "restart": true,
-      "arguments_file": "/run/boot-configuration/david-arguments"
+      "arguments_file": "/run/boot-configuration/david-arguments",
+      "connect_udp_ports": [],
+      "bind_udp_ports": [],
+      "allowed_sockets": [
+        "tcp4"
+      ]
     },
     {
       "name": "solomail",
@@ -584,7 +642,17 @@
         9930
       ],
       "restart": true,
-      "arguments_file": "/run/boot-configuration/solomail-arguments"
+      "arguments_file": "/run/boot-configuration/solomail-arguments",
+      "connect_udp_ports": [
+        53
+      ],
+      "bind_udp_ports": [
+        0
+      ],
+      "allowed_sockets": [
+        "tcp4",
+        "udp4"
+      ]
     },
     {
       "name": "caddy",
@@ -622,6 +690,17 @@
       ],
       "write_paths": [
         "/var/lib/caddy"
+      ],
+      "connect_udp_ports": [
+        53
+      ],
+      "bind_udp_ports": [
+        0
+      ],
+      "allowed_sockets": [
+        "tcp4",
+        "udp4",
+        "unix"
       ]
     },
     {
@@ -645,7 +724,12 @@
       "every_seconds": 604800,
       "capabilities": [
         "CAP_SYS_ADMIN"
-      ]
+      ],
+      "connect_tcp_ports": [],
+      "bind_tcp_ports": [],
+      "connect_udp_ports": [],
+      "bind_udp_ports": [],
+      "allowed_sockets": []
     }
   ]
 }

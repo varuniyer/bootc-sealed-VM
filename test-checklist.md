@@ -56,3 +56,4 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 ## Checks against a specification or an outside service
 
 - The NV index `0x1800000` lies in a range of TPM handles that the TCG's Registry of Reserved TPM 2.0 Handles and Localities leaves to the owner. repart-var.sh creates the index in the owner hierarchy to pin /var's volume key. Compare the index with the registry.
+- The port and socket lists of boot-configuration, tailscale-up, dhcp-client, phc-clock-sync, network, and fstrim are untested, as is Caddy's certificate issuance under its lists. The first boot must show each service succeed.
