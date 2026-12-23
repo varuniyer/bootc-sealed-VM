@@ -22,7 +22,7 @@ func main() {
 	}
 }
 
-// The IDs are caddy's and tailscaled's in /etc/confined.json and nftables.conf.
+// The IDs are caddy's and tailscaled's in /etc/confined.json.
 const (
 	caddyID     = 2001
 	tailscaleID = 2005
