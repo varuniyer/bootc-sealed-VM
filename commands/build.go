@@ -252,6 +252,36 @@ func moduleName(path string) string {
 	return underscored(name)
 }
 
+type listedModule struct{ file, name string }
+
+// listedModules returns the modules that the .conf files of directory list, one a line, apart from
+// the lines that are blank or comments, which begin with "#" or ";".
+func listedModules(directory string) ([]listedModule, bool) {
+	files, ok := listDirectory(directory)
+	if !ok {
+		logLine("The files of " + directory + " could not be listed.")
+		return nil, false
+	}
+	var modules []listedModule
+	for _, file := range files {
+		if !strings.HasSuffix(file, ".conf") {
+			continue
+		}
+		text, ok := readFile(directory + "/" + file)
+		if !ok {
+			logLine("The module list " + directory + "/" + file + " could not be read.")
+			return nil, false
+		}
+		for _, line := range strings.Split(text, "\n") {
+			fields := strings.Fields(line)
+			if len(fields) != 0 && fields[0][0] != '#' && fields[0][0] != ';' {
+				modules = append(modules, listedModule{directory + "/" + file, fields[0]})
+			}
+		}
+	}
+	return modules, true
+}
+
 // ModuleBlocklist returns an install line for each loadable module of the kernel in kernelDirectory
 // except the modules that loadDirectory's .conf files name and the modules those need. It fails when
 // a file names a module that the kernel lacks.
@@ -281,33 +311,20 @@ func ModuleBlocklist(kernelDirectory string, loadDirectory string) (string, bool
 	for _, line := range strings.Split(builtinList, "\n") {
 		builtin[moduleName(line)] = true
 	}
-	files, ok := listDirectory(loadDirectory)
+	modules, ok := listedModules(loadDirectory)
 	if !ok {
 		return "", false
 	}
 	needed := map[string]bool{}
-	for _, file := range files {
-		if !strings.HasSuffix(file, ".conf") {
-			continue
-		}
-		text, ok := readFile(loadDirectory + "/" + file)
-		if !ok {
+	for _, module := range modules {
+		name := underscored(module.name)
+		if _, loadable := dependencies[name]; !loadable && !builtin[name] {
+			logLine(module.file + " names " + quote(module.name) + ", which the kernel has no module or built-in code for.")
 			return "", false
 		}
-		for _, line := range strings.Split(text, "\n") {
-			fields := strings.Fields(line)
-			if len(fields) == 0 || fields[0][0] == '#' || fields[0][0] == ';' {
-				continue
-			}
-			name := underscored(fields[0])
-			if _, loadable := dependencies[name]; !loadable && !builtin[name] {
-				logLine(loadDirectory + "/" + file + " names " + quote(fields[0]) + ", which the kernel has no module or built-in code for.")
-				return "", false
-			}
-			needed[name] = true
-			for _, need := range dependencies[name] {
-				needed[need] = true
-			}
+		needed[name] = true
+		for _, need := range dependencies[name] {
+			needed[need] = true
 		}
 	}
 	var refused []string

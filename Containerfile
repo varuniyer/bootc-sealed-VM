@@ -54,7 +54,7 @@ FROM localhost/fedora-builder AS commands-compile
 COPY --from=go-release /go /go
 COPY commands/ /commands/
 WORKDIR /commands
-RUN export PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 && ! gofmt -l . | grep . && go vet ./... && go test ./... && go build -trimpath -o /usr/local/bin/ ./script-utils ./vm-setup
+RUN export PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 && ! gofmt -l . | grep . && go vet ./... && go test ./... && go build -trimpath -o /usr/local/bin/ ./script-utils ./vm-boot ./vm-setup
 
 
 # build-and-publish.sh copies the build instance's clones of the projects' CodeCommit repositories to
@@ -134,6 +134,7 @@ COPY --chown=0:0 project-binaries/ /usr/libexec/
 COPY --chown=0:0 --from=tailscale-release /tailscale/ /usr/bin/
 COPY --chown=0:0 --from=commands-compile /usr/local/bin/script-utils /opt/scripts/
 COPY --chown=0:0 --from=commands-compile /usr/local/bin/vm-setup /opt/scripts/
+COPY --chown=0:0 --from=commands-compile /usr/local/bin/vm-boot /usr/libexec/
 COPY --chown=0:0 site/ /usr/share/site/
 COPY --chown=0:0 sealed/systemd-boot/signed/ /usr/lib/systemd/boot/efi/
 COPY --chown=0:0 --from=selinux-modules /selinux/*.pp /usr/share/selinux/packages/bootc-sealed-vm/

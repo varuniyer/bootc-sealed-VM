@@ -66,11 +66,9 @@
     },
     {
       "run_command": [
-        "/usr/bin/bash",
-        "-euo",
-        "pipefail",
-        "-c",
-        "grep -hv '^#' /usr/lib/modules-load.d/*.conf | xargs modprobe -a"
+        "/usr/libexec/vm-boot",
+        "load-modules",
+        "/usr/lib/modules-load.d"
       ]
     },
     {
@@ -91,9 +89,8 @@
     },
     {
       "run_command": [
-        "/usr/bin/bash",
-        "-euc",
-        "until clock=$(grep -l '^ena-ptp-' /sys/class/ptp/*/clock_name); do sleep 0.1; done; clock=${clock%/clock_name}; ln -s ${clock##*/} /dev/ptp_ena"
+        "/usr/libexec/vm-boot",
+        "link-phc"
       ],
       "timeout_seconds": 30
     },
@@ -111,11 +108,10 @@
     },
     {
       "run_command": [
-        "/usr/bin/bash",
-        "-euo",
-        "pipefail",
-        "-c",
-        "digest=$(printf sysinit | sha256sum)\ntpm2_pcrextend \"11:sha256=${digest%% *}\""
+        "/usr/libexec/vm-boot",
+        "extend-pcr",
+        "11",
+        "sysinit"
       ]
     },
     {
@@ -167,11 +163,8 @@
       "name": "network",
       "wait": true,
       "command": [
-        "/usr/bin/timeout",
-        "90",
-        "/usr/bin/bash",
-        "-c",
-        "until grep -q $'^[^\\t]*\\t00000000\\t' /proc/net/route; do sleep 1; done"
+        "/usr/libexec/vm-boot",
+        "wait-for-default-route"
       ],
       "capabilities": [],
       "connect_tcp_ports": [],

@@ -3,6 +3,7 @@ package commands
 import (
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -11,18 +12,81 @@ import (
 // fakeBoot records what a step or service of the boot does beyond what fakeMachine records.
 type fakeBoot struct {
 	*fakeMachine
-	clock time.Time
+	commands []string
+	links    map[string]string
+	clock    time.Time
 }
 
 func installFakeBoot(t *testing.T) *fakeBoot {
 	t.Helper()
-	m := &fakeBoot{fakeMachine: installFakeMachine(t)}
-	savedNow, savedSend := now, httpSend
+	m := &fakeBoot{fakeMachine: installFakeMachine(t), links: map[string]string{}}
+	savedNow, savedPause, savedRun, savedSymlink, savedSend := now, pause, runCommand, symlink, httpSend
 	t.Cleanup(func() {
-		now, httpSend = savedNow, savedSend
+		now, pause, runCommand, symlink, httpSend = savedNow, savedPause, savedRun, savedSymlink, savedSend
 	})
 	now = func() time.Time { return m.clock }
+	pause = func(d time.Duration) { m.clock = m.clock.Add(d) }
+	runCommand = func(commandLine []string) bool {
+		m.commands = append(m.commands, strings.Join(commandLine, " "))
+		return true
+	}
+	symlink = func(target string, path string) bool { m.links[path] = target; return true }
 	return m
+}
+
+func TestWaitForDefaultRoute(t *testing.T) {
+	header := "Iface\tDestination\tGateway\n"
+	m := installFakeBoot(t)
+	m.files["/proc/net/route"] = header + "eth0\t00001FAC\t00000000\n"
+	pause = func(d time.Duration) {
+		m.clock = m.clock.Add(d)
+		m.files["/proc/net/route"] = header + "eth0\t00000000\t01001FAC\n"
+	}
+	if !WaitForDefaultRoute() {
+		t.Errorf("logs %v", m.logs)
+	}
+	m = installFakeBoot(t)
+	m.files["/proc/net/route"] = header
+	if WaitForDefaultRoute() || m.clock.Sub(time.Time{}) != 90*time.Second {
+		t.Errorf("waited %v without a default route", m.clock.Sub(time.Time{}))
+	}
+}
+
+func TestLoadModules(t *testing.T) {
+	m := installFakeBoot(t)
+	m.files["/load/b.conf"] = "# comment\n\nvfat\n"
+	m.files["/load/a.conf"] = "ena\nloop"
+	m.files["/load/c.txt"] = "other\n"
+	if !LoadModules("/load") || !slices.Equal(m.commands, []string{"modprobe -a ena loop vfat"}) {
+		t.Errorf("commands %q, logs %v", m.commands, m.logs)
+	}
+	m = installFakeBoot(t)
+	m.files["/load/a.conf"] = "# only a comment\n"
+	if LoadModules("/load") || len(m.commands) != 0 {
+		t.Errorf("no module: commands %q", m.commands)
+	}
+}
+
+func TestLinkPhc(t *testing.T) {
+	m := installFakeBoot(t)
+	m.files["/sys/class/ptp/ptp0/clock_name"] = "kvm\n"
+	// listDirectory of the fake lists files alone, so the test adds each clock's directory as a file.
+	m.files["/sys/class/ptp/ptp0"] = ""
+	pause = func(time.Duration) {
+		m.files["/sys/class/ptp/ptp1"] = ""
+		m.files["/sys/class/ptp/ptp1/clock_name"] = "ena-ptp-05\n"
+	}
+	if !LinkPhc() || m.links["/dev/ptp_ena"] != "ptp1" {
+		t.Errorf("links %v, logs %v", m.links, m.logs)
+	}
+}
+
+func TestExtendPcr(t *testing.T) {
+	m := installFakeBoot(t)
+	// The digest is sha256sum's of "sysinit".
+	if !ExtendPcr("11", "sysinit") || !slices.Equal(m.commands, []string{"tpm2_pcrextend 11:sha256=730bb5a583ba880c277e656d2dc8aba1a314a11b14d25b05153d2bab82567a48"}) {
+		t.Errorf("commands %q", m.commands)
+	}
 }
 
 // The expected header is curl 8.21.0's, from --aws-sigv4 'aws:amz:us-east-2:ssm' for the same request.
@@ -38,7 +102,7 @@ func TestAuthorizationAgreesWithCurl(t *testing.T) {
 }
 
 func TestAwsAPI(t *testing.T) {
-	// installFakeMachine, which installFakeBoot calls, replaces awsAPI, which this test calls.
+	// installFakeBoot replaces awsAPI, which this test calls.
 	signedAPI := awsAPI
 	m := installFakeBoot(t)
 	awsAPI = signedAPI
