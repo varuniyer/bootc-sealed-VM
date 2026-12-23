@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// imdsURL names the instance metadata service, the one address to which nftables.conf admits port 80.
+// imdsURL names the instance metadata service, an address that confined.json's packet filter restricts.
 const imdsURL = "http://169.254.169.254/latest"
 
 // send sends request and returns the body of a successful answer. It logs any other outcome, and

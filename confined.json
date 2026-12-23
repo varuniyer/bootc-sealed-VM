@@ -61,7 +61,8 @@
       "run_command": [
         "/usr/sbin/sysctl",
         "-qw",
-        "net.ipv4.conf.all.rp_filter=2"
+        "net.ipv4.conf.all.rp_filter=2",
+        "net.ipv4.icmp_echo_ignore_all=1"
       ]
     },
     {
@@ -143,6 +144,34 @@
       ]
     }
   ],
+  "packet_filter": {
+    "tcp_limits": [
+      {
+        "port": 443,
+        "open_connections": 50
+      },
+      {
+        "port": 80,
+        "open_connections": 30
+      },
+      {
+        "port": 25,
+        "open_connections": 20
+      }
+    ],
+    "syns_per_second": 100,
+    "syn_burst": 200,
+    "block_seconds": 600,
+    "restricted_addresses": [
+      {
+        "address": "169.254.169.254",
+        "services": [
+          "boot-configuration",
+          "bootc-update"
+        ]
+      }
+    ]
+  },
   "services": [
     {
       "name": "dhcp-client",
@@ -255,7 +284,15 @@
         "--tun=userspace-networking"
       ],
       "user_number": 2005,
-      "group_number": 2005
+      "group_number": 2005,
+      "connect_tcp_ports": [
+        53,
+        443
+      ],
+      "bind_udp_ports": [
+        0,
+        41641
+      ]
     },
     {
       "name": "tailscale-up",

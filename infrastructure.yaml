@@ -626,7 +626,7 @@ Resources:
       Roles:
         - !Ref VmRole
 
-  # nftables.conf holds the same inbound allowlist on the VM.
+  # Each port that admits traffic here must stay in confined.json's lists, because the VM's packet filter drops the rest.
   VmSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
@@ -645,7 +645,7 @@ Resources:
           FromPort: 25
           ToPort: 25
           CidrIp: 0.0.0.0/0
-        # tailscaled's UDP port, which confined.json passes as --port and nftables.conf admits.
+        # tailscaled's UDP port, which confined.json passes as --port and lists in bind_udp_ports.
         - IpProtocol: udp
           FromPort: 41641
           ToPort: 41641
