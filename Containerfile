@@ -57,23 +57,13 @@ RUN export PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 && ! gofmt -l . | 
 
 
 # build-and-publish.sh copies the build instance's clones of the projects' CodeCommit repositories to
-# project-sources/. This stage produces a test result alone, so the
-# modules that the tests download stay out of the compile. build-and-publish.sh builds it as a test.
-FROM localhost/fedora-builder AS projects-test
-COPY --from=go-release /go /go
-ARG project
-COPY project-sources/$project/ /project-sources/$project/
-COPY test-or-compile-projects.sh /
-RUN bash /test-or-compile-projects.sh test
-
-
-# This stage starts apart from projects-test, so it compiles the sources as the build context holds them.
+# project-sources/, and a test instance runs their checks.
 FROM localhost/fedora-builder AS projects-compile
 COPY --from=go-release /go /go
 ARG project
 COPY project-sources/$project/ /project-sources/$project/
-COPY test-or-compile-projects.sh /
-RUN bash /test-or-compile-projects.sh compile
+COPY compile-projects.sh /
+RUN bash /compile-projects.sh
 
 
 # fetch-release.sh takes tailscaled and tailscale from Tailscale's newest stable release, which it

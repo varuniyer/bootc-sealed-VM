@@ -18,6 +18,8 @@ PATH=$PWD/build-commands:$PATH
 settings_assignments=$(script-utils setting-assignments < "$PWD/settings.json")
 eval "$settings_assignments"
 source "$PWD/scripts/imds.sh"
+# The state machine tags the run's test and build instances with the execution's name.
+BUILD_RUN=$(fetch_metadata tags/instance/BuildRun)
 
 build_instance_id=$(fetch_metadata instance-id)
 AWS_DEFAULT_REGION=$(fetch_metadata placement/region)
@@ -49,7 +51,7 @@ fetch_attested() {
 podman build --layers=false -o site /root/website
 
 # The instance cloned each project's main to /root/project-sources (see infrastructure.yaml), and the
-# projects-test and projects-compile stages take the source from project-sources/.
+# projects-compile stage takes the source from project-sources/.
 cp -r /root/project-sources .
 # bootc's release workflow attests both archives, built from the commit the release tag names, and the
 # bootc-rpm stage builds the image's bootc from them.
@@ -157,17 +159,16 @@ for package_directory in fedora/rebuilt/*; do
     fi
 done
 # A Go program holds its compiler and modules, and go.sum pins the modules, so each project's commit, the Go release, and
-# the compile script make its key. A build tests and compiles a project only when the bucket lacks the key.
+# the compile script make its key. A build compiles a project only when the bucket lacks the key.
 mkdir project-binaries caddy-binary
 for source_directory in project-sources/*; do
     project=${source_directory##*/}
     commit=$(git -C "$source_directory" rev-parse HEAD)
     echo "$project is at commit $commit"
-    entry_key=go/$project/$(echo "$commit" | cat - go-version test-or-compile-projects.sh | sha256_hex).tar
+    entry_key=go/$project/$(echo "$commit" | cat - go-version compile-projects.sh | sha256_hex).tar
     if has_entry "$entry_key"; then
         restore_entry "$entry_key" project-binaries "./$project"
     else
-        "${podman_build[@]}" --build-arg "project=$project" --target projects-test .
         "${podman_build[@]}" --build-arg "project=$project" --target projects-compile -t localhost/projects-compile .
         mkdir -p "project-builds/$project"
         copy_from_image localhost/projects-compile /build "project-builds/$project"
@@ -212,6 +213,15 @@ sign_attributes uki
 "${seal[@]}" localhost/sealing-tools bash /seal.sh attach uki
 
 "${podman_build[@]}" --target sealed -t "$IMAGE" .
+# Nothing reaches the registry until the run's test instance passes the checks of the sources this build holds.
+source "$PWD/sources-hash.sh"
+tested_hash=$(sources_hash "$(<go-version)" . project-sources/*)
+for ((minute = 0; minute < 150; minute++)); do
+    verdict_keys=$(aws s3api list-objects-v2 --bucket "$BUILD_LOG_BUCKET" --prefix "test-verdicts/$BUILD_RUN/" --query 'Contents[].Key' --output text)
+    [ "$verdict_keys" = None ] || break
+    sleep 60
+done
+[ "$verdict_keys" = "test-verdicts/$BUILD_RUN/$tested_hash-passed" ] || { echo "No passed test verdict covers the sources $tested_hash: $verdict_keys"; exit 1; }
 # The build pushes the image under candidate. A stop before promotion leaves latest unchanged.
 podman push --digestfile sealed/digest "$IMAGE" "docker://${IMAGE%:*}:candidate"
 

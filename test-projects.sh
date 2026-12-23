@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs each project's check.sh on a test instance. $1 is the log bucket, in which the verdict of the build run $2
-# names the tested sources.
+# names the tested sources. The build of the same run publishes only on a passed verdict.
 set -euo pipefail
 source "$PWD/fetch-url.sh"
 source "$PWD/sources-hash.sh"
@@ -9,7 +9,7 @@ source "$PWD/sources-hash.sh"
 go_version=$(fetch_url 'https://go.dev/VERSION?m=text' | head -n 1)
 tested_hash=$(sources_hash "$go_version" . /root/project-sources/*)
 
-# Every exit records a verdict, a failed run's included.
+# Every exit records a verdict, so a failed run also ends the build's wait.
 verdict=failed
 trap 'aws s3api put-object --bucket "$1" --key "test-verdicts/$2/$tested_hash-$verdict" >/dev/null' EXIT
 

@@ -199,7 +199,9 @@ Resources:
                 Resource: !Sub ${BuildLogBucket.Arn}/${BuildLog}
               - Effect: Allow
                 Action: s3:ListBucket
-                Resource: !GetAtt BuildRpmBucket.Arn
+                Resource:
+                  - !GetAtt BuildRpmBucket.Arn
+                  - !GetAtt BuildLogBucket.Arn
               - Effect: Allow
                 Action:
                   - s3:GetObject
@@ -304,6 +306,7 @@ Resources:
         MetadataOptions:
           HttpTokens: required
           HttpPutResponseHopLimit: 1
+          InstanceMetadataTags: enabled
         BlockDeviceMappings:
           - DeviceName: /dev/sda1
             Ebs:
@@ -340,7 +343,7 @@ Resources:
                 git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${SolomailRepository} /root/project-sources/solomail &&
                 git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${GologdbRepository} /root/project-sources/gologdb &&
                 git clone -q --depth=1 --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${PhcClockSyncRepository} /root/project-sources/phc-clock-sync &&
-                cd /root/bootc-sealed-vm && RPM_BUCKET=${BuildRpmBucket} bash build-and-publish.sh
+                cd /root/bootc-sealed-vm && RPM_BUCKET=${BuildRpmBucket} BUILD_LOG_BUCKET=${BuildLogBucket} bash build-and-publish.sh
                 echo "The build exited with status $?."
             } > /root/build.log 2>&1
             aws s3 cp --quiet /root/build.log "s3://${BuildLogBucket}/${BuildLog}"
@@ -517,6 +520,11 @@ Resources:
                 Version: !GetAtt BuildLaunchTemplate.LatestVersionNumber
               MinCount: 1
               MaxCount: 1
+              TagSpecifications:
+                - ResourceType: instance
+                  Tags:
+                    - Key: BuildRun
+                      Value.$: $$.Execution.Name
             End: true
 
   BuildRuleRole:

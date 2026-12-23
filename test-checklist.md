@@ -6,10 +6,10 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 
 - bootc's composefs install records the signature policy. After the first sealed boot, the origin must name `ostree-image-signed:docker://<ECR>:latest`, and an update must pass with `policy.json` as the VM holds it.
 - The bootc-rpm and fedora-rpms stages finish under the build instance's rootful podman. The first build must finish them.
-- The RPM cache reads and writes through S3 and KMS. A second build with unchanged sources and versions must restore every package, project, and Caddy from the bucket and run no fedora-rpms, projects-test, projects-compile, or caddy-compile stage.
+- The RPM cache reads and writes through S3 and KMS. A second build with unchanged sources and versions must restore every package, project, and Caddy from the bucket and run no fedora-rpms, projects-compile or caddy-compile stage.
 - A compose of every rebuilt package passes both of compose.sh's checks. The first build's compose must pass them.
 - The RPM bucket's second policy statement denies `s3:PutObject` and `s3:DeleteObject` to every principal other than the `bootc-build` role. A write from another principal must fail on the RPM bucket. The IAM policy simulator accepted the statement.
-- A commit to one project must test and compile that project alone, and a new Go release must recompile all four.
+- A commit to one project must compile that project alone, and a new Go release must recompile all five.
 - The test of Caddy's Go version accepts the latest Caddy release. The first build's caddy-compile stage must pass it. It must run on a build instance.
 - The publish sequence works against ECR. After the first build, `aws ecr describe-images` must list `latest` and `candidate` for one image. The tag `sha256-<digest>.sig` must name the same attachment before and after skopeo copies the image to `latest`.
 - The build removes old signature tags from ECR. After the second build, the ECR repository's tags must be `latest`, `candidate`, and one signature tag.
@@ -20,8 +20,8 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - The stack accepts the launch template's version number. The next stack update by provision or apply-settings must succeed.
 - The `bootc-build` role changes only EC2 resources that carry the build's tags. The first build must snapshot the volume and register the VM AMI under the role's tag conditions, which passed the IAM policy simulator.
 - The whole image builds, with setup.sh and `bootc container lint` passing on a tree without PostgreSQL, Stalwart, WireGuard, and NetworkManager. No full `podman build` has run these files. The first build must finish.
-- The test instance runs each project's check.sh to a passed verdict. The test instance is untested on EC2.
-- The projects-test and projects-compile stages pass on the five CodeCommit sources, and fetch-release.sh takes Tailscale's newest release. The first build must finish them.
+- The test instance runs each project's check.sh to a passed verdict, the build waits for it, and a failing check stops the build before the push. The test instance is untested on EC2.
+- The projects-compile stage passes on the five CodeCommit sources, and fetch-release.sh takes Tailscale's newest release. The first build must finish them.
 
 ## The first deployment of the sealed image
 
