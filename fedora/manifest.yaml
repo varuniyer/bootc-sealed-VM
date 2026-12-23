@@ -6,7 +6,7 @@ repos:
   - rebuilt
 recommends: false
 documentation: false
-# setup.sh builds the initramfs after the rootfs stage adds setup-root-conf.toml, which bootc's dracut
+# vm-setup image builds the initramfs after the rootfs stage adds setup-root-conf.toml, which bootc's dracut
 # module embeds.
 no-initramfs: true
 # The image's /etc/machine-id stays empty, so systemd treats no boot as a first boot and applies no presets.

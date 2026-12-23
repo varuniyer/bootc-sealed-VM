@@ -6,7 +6,7 @@ I want the running VM to hold only what a signed build put there. Five choices f
 
 ### One image is the whole OS
 
-The VM's OS is a container image that `Containerfile` and `setup.sh` define, Podman builds, and each build signs and publishes. It is Fedora, composed from Fedora's signed packages, with the `confined` init, my servers, Caddy, Tailscale, and shell scripts.
+The VM's OS is a container image that `Containerfile` and `vm-setup image` define, Podman builds, and each build signs and publishes. It is Fedora, composed from Fedora's signed packages, with the `confined` init, my servers, Caddy, Tailscale, and shell scripts.
 
 bootc makes that image the VM's root. It fetches each update from the registry, stages it, and boots it (see [Automatic Updates](architecture.md)). Its composefs backend gives the root tree one digest, which the boot chain can pin (see [A sealed boot chain](#a-sealed-boot-chain)).
 

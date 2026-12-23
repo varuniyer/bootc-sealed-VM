@@ -2,7 +2,7 @@
 
 ## Build & Provisioning
 - `Containerfile` defines the multi-stage build.
-- `scripts/` holds the scripts that the rootfs stage copies to `/opt/scripts`: `setup.sh` applies the rootfs stage's build-time mutations, and `imds.sh` holds the IMDS session and metadata lookup that `aws-api.sh` and `build-and-publish.sh` source. The other scripts belong to the files that name them below.
+- `scripts/` holds the scripts that the rootfs stage copies to `/opt/scripts`: `setup.sh` runs `vm-setup image` of `commands/vm-setup/`, which applies the rootfs stage's build-time mutations, and `imds.sh` holds the IMDS session and metadata lookup that `aws-api.sh` and `build-and-publish.sh` source. The other scripts belong to the files that name them below.
 - `build-vm-resources.sh` compiles the `vm-resources` binary from `vm-resource-commands/` and writes it to `./vm-resources` (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)).
 - `vm-resource-commands/` holds the Go source of `vm-resources`, whose commands `./vm-resources help` lists (see [Deployment & Configuration](deployment.md)), with `machine/`, which holds every call that leaves the program.
 - `commands/` holds the Go module of the commands that the VM and the build run (see [Commands](architecture.md)).

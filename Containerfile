@@ -54,7 +54,7 @@ FROM localhost/fedora-builder AS commands-compile
 COPY --from=go-release /go /go
 COPY commands/ /commands/
 WORKDIR /commands
-RUN export PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 && ! gofmt -l . | grep . && go vet ./... && go test ./... && go build -trimpath -o /usr/local/bin/ ./script-utils
+RUN export PATH=/go/bin:$PATH GOTOOLCHAIN=local CGO_ENABLED=0 && ! gofmt -l . | grep . && go vet ./... && go test ./... && go build -trimpath -o /usr/local/bin/ ./script-utils ./vm-setup
 
 
 # build-and-publish.sh copies the build instance's clones of the projects' CodeCommit repositories to
@@ -111,7 +111,7 @@ COPY --from=vm-resources-compile /tmp/vm-resources /
 
 
 # selinux-policy-devel's Makefile's default target compiles every .te in /selinux, and the rootfs
-# stage and setup.sh take every .pp it makes.
+# stage and vm-setup take every .pp it makes.
 FROM localhost/fedora-builder AS selinux-modules
 RUN dnf install -y --setopt=install_weak_deps=False selinux-policy-devel
 COPY *.te *.fc */*.te */*.fc /selinux/
@@ -133,6 +133,7 @@ COPY --chown=0:0 caddy-binary/caddy /usr/libexec/
 COPY --chown=0:0 project-binaries/ /usr/libexec/
 COPY --chown=0:0 --from=tailscale-release /tailscale/ /usr/bin/
 COPY --chown=0:0 --from=commands-compile /usr/local/bin/script-utils /opt/scripts/
+COPY --chown=0:0 --from=commands-compile /usr/local/bin/vm-setup /opt/scripts/
 COPY --chown=0:0 site/ /usr/share/site/
 COPY --chown=0:0 sealed/systemd-boot/signed/ /usr/lib/systemd/boot/efi/
 COPY --chown=0:0 --from=selinux-modules /selinux/*.pp /usr/share/selinux/packages/bootc-sealed-vm/

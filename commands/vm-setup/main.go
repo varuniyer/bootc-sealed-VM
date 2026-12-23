@@ -1,0 +1,22 @@
+// Command vm-setup sets up the part of the VM that the command in its first argument names: the
+// image at its build.
+package main
+
+import "os"
+
+func main() {
+	run := map[string]func() error{
+		"image": setUpImage,
+	}
+	if len(os.Args) != 2 || run[os.Args[1]] == nil {
+		os.Stderr.WriteString("usage: vm-setup image\n")
+		os.Exit(2)
+	}
+	if err := run[os.Args[1]](); err != nil {
+		os.Stderr.WriteString("vm-setup " + os.Args[1] + ": " + err.Error() + "\n")
+		os.Exit(1)
+	}
+}
+
+// The ID is caddy's in /etc/confined.json and nftables.conf.
+const caddyID = 2001
