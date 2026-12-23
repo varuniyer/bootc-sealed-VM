@@ -73,74 +73,79 @@ func EcrAuth(answer string) (string, bool) {
 	return "{\"auths\":{" + quote(strings.TrimPrefix(endpoint, "https://")) + ":{\"auth\":" + quote(token) + "}}}\n", true
 }
 
-// FetchParameter writes the value of the VM's Parameter Store key to standard output, and with
-// the empty key, which Parameter Store never holds, each key on a line of its own.
+// FetchParameter writes the value of the VM's Parameter Store key to standard output, for
+// boot-configuration.sh.
 func FetchParameter(key string) bool {
-	if key != "" {
-		if !isPrintable(key) {
-			logLine("A Parameter Store key is not printable ASCII.")
-			return false
-		}
-		answer, ok := awsAPI("ssm", "AmazonSSM.GetParameter", "{\"Name\":"+quote(vmParameterPath+key)+",\"WithDecryption\":true}")
-		if !ok {
-			return false
-		}
-		start, ok := DocumentStart(answer)
-		if !ok {
-			logLine("Parameter Store's answer is no JSON object.")
-			return false
-		}
-		parameter, ok := memberValue(answer, start, "Parameter")
-		if !ok {
-			logLine("Parameter Store's answer holds no parameter.")
-			return false
-		}
-		value, ok := memberText(answer, parameter, "Value")
-		if !ok {
-			logLine("Parameter Store's answer holds no value.")
-			return false
-		}
-		return writeStdout(value)
+	if !isPrintable(key) {
+		logLine("A Parameter Store key is not printable ASCII.")
+		return false
 	}
+	value, ok := readParameterValue(key)
+	return ok && writeStdout(value)
+}
+
+func readParameterValue(key string) (string, bool) {
+	answer, ok := awsAPI("ssm", "AmazonSSM.GetParameter", "{\"Name\":"+quote(vmParameterPath+key)+",\"WithDecryption\":true}")
+	if !ok {
+		return "", false
+	}
+	start, ok := DocumentStart(answer)
+	if !ok {
+		logLine("Parameter Store's answer is no JSON object.")
+		return "", false
+	}
+	parameter, ok := memberValue(answer, start, "Parameter")
+	if !ok {
+		logLine("Parameter Store's answer holds no parameter.")
+		return "", false
+	}
+	value, ok := memberText(answer, parameter, "Value")
+	if !ok {
+		logLine("Parameter Store's answer holds no value.")
+	}
+	return value, ok
+}
+
+func listParameterKeys() ([]string, bool) {
 	// Parameter Store lists at most ten parameters for each call, and NextToken names the next page.
-	var names []byte
+	var names []string
 	request := "{\"Path\":" + quote(vmParameterPath) + "}"
 	for {
 		page, ok := awsAPI("ssm", "AmazonSSM.GetParametersByPath", request)
 		if !ok {
-			return false
+			return nil, false
 		}
 		start, ok := DocumentStart(page)
 		if !ok {
 			logLine("Parameter Store's page is no JSON object.")
-			return false
+			return nil, false
 		}
 		parameters, ok := memberValue(page, start, "Parameters")
 		if !ok {
 			logLine("Parameter Store's page holds no parameters.")
-			return false
+			return nil, false
 		}
 		items, ok := ItemStarts(page, parameters)
 		if !ok {
 			logLine("Parameter Store's parameters are no JSON array.")
-			return false
+			return nil, false
 		}
 		for _, item := range items {
 			name, ok := memberText(page, item, "Name")
 			if !ok {
 				logLine("A parameter of Parameter Store's page has no name.")
-				return false
+				return nil, false
 			}
-			names = append(names, strings.TrimPrefix(name, vmParameterPath)+"\n"...)
+			names = append(names, strings.TrimPrefix(name, vmParameterPath))
 		}
 		next, found := memberValue(page, start, "NextToken")
 		if !found || byteAt(page, next) == 'n' {
-			return writeStdout(string(names))
+			return names, true
 		}
 		token, ok := StringAt(page, next)
 		if !ok {
 			logLine("Parameter Store's NextToken is no string.")
-			return false
+			return nil, false
 		}
 		request = "{\"Path\":" + quote(vmParameterPath) + ",\"NextToken\":" + quote(token) + "}"
 	}
@@ -175,15 +180,12 @@ func StorePendingSecrets(directory string, pending string) bool {
 	}
 	for _, entry := range entries {
 		value, _ := StringAt(pending, entry.Start)
-		if !replaceFile(directory+"/"+entry.Key, value) {
+		// A new file beside the stored one takes its place by rename, so a reader sees the old file or the
+		// new one.
+		path := directory + "/" + entry.Key
+		if !writeFile(path+".new", value) || !rename(path+".new", path) {
 			return false
 		}
 	}
 	return true
-}
-
-// replaceFile writes text to path through a new file beside it, so a reader sees the old file or
-// the new one.
-func replaceFile(path string, text string) bool {
-	return writeFile(path+".new", text) && rename(path+".new", path)
 }

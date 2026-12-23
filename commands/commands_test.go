@@ -3,6 +3,7 @@ package commands
 import (
 	"math/big"
 	"math/rand"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -305,47 +306,41 @@ func TestEcrAuth(t *testing.T) {
 func TestFetchParameterOneKey(t *testing.T) {
 	m := installFakeMachine(t)
 	m.awsAnswers[`ssm AmazonSSM.GetParameter {"Name":"/bootc-vm/domain","WithDecryption":true}`] = `{"Parameter":{"Name":"/bootc-vm/domain","Value":"example.org\nline"}}`
-	if !FetchParameter("domain") || m.stdout != "example.org\nline" {
-		t.Errorf("stdout %q, logs %v, requests %v", m.stdout, m.logs, m.awsRequests)
-	}
-	for _, key := range []string{"a\nb", "é", "a\x00b"} {
-		m := installFakeMachine(t)
-		if FetchParameter(key) || len(m.awsRequests) != 0 {
-			t.Errorf("FetchParameter accepted %q", key)
-		}
+	if value, ok := readParameterValue("domain"); !ok || value != "example.org\nline" {
+		t.Errorf("value %q, logs %v, requests %v", value, m.logs, m.awsRequests)
 	}
 	for _, answer := range []string{`[`, `{}`, `{"Parameter":{}}`, `{"Parameter":{"Value":1}}`} {
 		m := installFakeMachine(t)
 		m.awsAnswers[`ssm AmazonSSM.GetParameter {"Name":"/bootc-vm/k","WithDecryption":true}`] = answer
-		if FetchParameter("k") || m.stdout != "" {
-			t.Errorf("FetchParameter accepted the answer %q", answer)
+		if _, ok := readParameterValue("k"); ok {
+			t.Errorf("readParameterValue accepted the answer %q", answer)
 		}
 	}
-	m = installFakeMachine(t)
-	if FetchParameter("k") {
-		t.Error("FetchParameter succeeded when the call failed")
+	installFakeMachine(t)
+	if _, ok := readParameterValue("k"); ok {
+		t.Error("readParameterValue succeeded when the call failed")
 	}
 }
 
-func TestFetchParameterListsEveryPage(t *testing.T) {
+func TestListParameterKeysReadsEveryPage(t *testing.T) {
 	m := installFakeMachine(t)
 	m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"/bootc-vm/"}`] = `{"Parameters":[{"Name":"/bootc-vm/b"},{"Name":"/bootc-vm/a"}],"NextToken":"t\"1"}`
 	m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"/bootc-vm/","NextToken":"t\"1"}`] = `{"Parameters":[{"Name":"/bootc-vm/c"}],"NextToken":null}`
-	if !FetchParameter("") || m.stdout != "b\na\nc\n" || len(m.awsRequests) != 2 {
-		t.Errorf("stdout %q, requests %v, logs %v", m.stdout, m.awsRequests, m.logs)
+	if keys, ok := listParameterKeys(); !ok || !slices.Equal(keys, []string{"b", "a", "c"}) || len(m.awsRequests) != 2 {
+		t.Errorf("keys %q, requests %v, logs %v", keys, m.awsRequests, m.logs)
 	}
 	bad := []string{`[`, `{}`, `{"Parameters":{}}`, `{"Parameters":[{}]}`, `{"Parameters":[],"NextToken":1}`}
 	for _, page := range bad {
 		m := installFakeMachine(t)
 		m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"/bootc-vm/"}`] = page
-		if FetchParameter("") || m.stdout != "" {
-			t.Errorf("FetchParameter accepted the page %q", page)
+		if _, ok := listParameterKeys(); ok {
+			t.Errorf("listParameterKeys accepted the page %q", page)
 		}
 	}
 	m = installFakeMachine(t)
 	m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"/bootc-vm/"}`] = `{"Parameters":[]}`
-	if !FetchParameter("") || m.stdout != "" {
-		t.Errorf("an empty page gives %q", m.stdout)
+	if keys, ok := listParameterKeys(); !ok || len(keys) != 0 {
+		t.Errorf("an empty page gives %q", keys)
 	}
 }
 

@@ -3,6 +3,7 @@ package commands
 import (
 	"errors"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -49,9 +50,33 @@ var commandOutput = func(commandLine []string) (string, bool) {
 	return string(output), err == nil
 }
 
+var fileExists = func(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
 var fileHoldsBytes = func(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Size() > 0
+}
+
+var createDirectoryTree = func(path string) bool {
+	return os.MkdirAll(path, 0o777) == nil
+}
+
+// installSecretFile replaces path with a new file of mode 0400 that holds contents and belongs to the
+// user and group numbered owner.
+var installSecretFile = func(path string, contents string, owner int) bool {
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false
+	}
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return false
+	}
+	_, writeErr := file.WriteString(contents)
+	// The chmod of a file that another user owns requires CAP_FOWNER.
+	return errors.Join(writeErr, file.Chown(owner, owner), file.Chmod(0o400), file.Close()) == nil
 }
 
 var changeOwner = func(path string, owner int) bool {
@@ -60,4 +85,27 @@ var changeOwner = func(path string, owner int) bool {
 
 var symlink = func(target string, path string) bool {
 	return os.Symlink(target, path) == nil
+}
+
+// A new file outlasts a power loss only once both it and its directory are on the disk.
+var syncDirectory = func(path string) bool {
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		return false
+	}
+	paths := []string{path}
+	for _, entry := range entries {
+		paths = append(paths, path+"/"+entry.Name())
+	}
+	for _, synced := range paths {
+		file, err := os.Open(synced)
+		if err != nil {
+			return false
+		}
+		if errors.Join(file.Sync(), file.Close()) != nil {
+			logLine("Writing " + synced + " to the disk failed.")
+			return false
+		}
+	}
+	return true
 }

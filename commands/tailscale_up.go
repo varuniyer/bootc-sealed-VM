@@ -2,9 +2,6 @@ package commands
 
 import "time"
 
-// tailscaleAuthKey is the path where boot-configuration.sh writes the auth key for TailscaleUp.
-const tailscaleAuthKey = "/run/boot-configuration/tailscale-auth-key"
-
 func tailscale(arguments ...string) []string {
 	return append([]string{"/usr/bin/tailscale", "--socket=/run/tailscale/tailscaled.sock"}, arguments...)
 }
@@ -61,8 +58,7 @@ func TailscaleUp() bool {
 	for !runCommand(tailscale("cert", "--cert-file=/run/gologdb/certificate.pem", "--key-file=/run/gologdb/key.pem", "gologdb."+suffix)) {
 		pause(time.Minute)
 	}
-	// 2004 is gologdb's user and group number in /etc/confined.json.
-	if !changeOwner("/run/gologdb/key.pem", 2004) {
+	if !changeOwner("/run/gologdb/key.pem", gologdbUser) {
 		logLine("Giving /run/gologdb/key.pem to gologdb failed.")
 		return false
 	}

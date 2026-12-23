@@ -17,6 +17,14 @@ func main() {
 	var usage string
 	argumentCount := 0
 	switch os.Args[1] {
+	case "boot-configuration":
+		usage = "vm-boot boot-configuration, with STATE_DIRECTORY set"
+		run = func() bool {
+			if os.Getenv("STATE_DIRECTORY") == "" {
+				stdio.ExitUsage(usage)
+			}
+			return commands.BootConfiguration(os.Getenv("STATE_DIRECTORY"))
+		}
 	case "extend-pcr":
 		usage, argumentCount = "vm-boot extend-pcr <PCR number> <word>", 2
 		run = func() bool { return commands.ExtendPcr(arguments[0], arguments[1]) }

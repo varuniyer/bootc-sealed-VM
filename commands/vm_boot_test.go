@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"encoding/json/v2"
 	"io"
 	"net/http"
 	"slices"
@@ -16,17 +17,23 @@ type fakeBoot struct {
 	// failing holds how many more times a command line that starts with each key fails.
 	failing map[string]int
 	outputs map[string]string
+	secrets map[string]int
 	owners  map[string]int
 	links   map[string]string
 	clock   time.Time
+	synced  []string
 }
 
 func installFakeBoot(t *testing.T) *fakeBoot {
 	t.Helper()
-	m := &fakeBoot{fakeMachine: installFakeMachine(t), failing: map[string]int{}, outputs: map[string]string{}, owners: map[string]int{}, links: map[string]string{}}
-	savedNow, savedPause, savedRun, savedOutput, savedHolds, savedOwner, savedSymlink, savedSend := now, pause, runCommand, commandOutput, fileHoldsBytes, changeOwner, symlink, httpSend
+	m := &fakeBoot{fakeMachine: installFakeMachine(t), failing: map[string]int{}, outputs: map[string]string{}, secrets: map[string]int{}, owners: map[string]int{}, links: map[string]string{}}
+	savedNow, savedPause, savedRun, savedOutput := now, pause, runCommand, commandOutput
+	savedExists, savedHolds, savedMake, savedInstall := fileExists, fileHoldsBytes, createDirectoryTree, installSecretFile
+	savedOwner, savedSymlink, savedSync, savedSend := changeOwner, symlink, syncDirectory, httpSend
 	t.Cleanup(func() {
-		now, pause, runCommand, commandOutput, fileHoldsBytes, changeOwner, symlink, httpSend = savedNow, savedPause, savedRun, savedOutput, savedHolds, savedOwner, savedSymlink, savedSend
+		now, pause, runCommand, commandOutput = savedNow, savedPause, savedRun, savedOutput
+		fileExists, fileHoldsBytes, createDirectoryTree, installSecretFile = savedExists, savedHolds, savedMake, savedInstall
+		changeOwner, symlink, syncDirectory, httpSend = savedOwner, savedSymlink, savedSync, savedSend
 	})
 	now = func() time.Time { return m.clock }
 	pause = func(d time.Duration) { m.clock = m.clock.Add(d) }
@@ -46,10 +53,76 @@ func installFakeBoot(t *testing.T) *fakeBoot {
 		ok := run(commandLine)
 		return m.outputs[strings.Join(commandLine[2:], " ")], ok
 	}
+	fileExists = func(path string) bool { _, ok := m.files[path]; return ok }
 	fileHoldsBytes = func(path string) bool { return m.files[path] != "" }
+	createDirectoryTree = func(string) bool { return true }
+	installSecretFile = func(path string, contents string, owner int) bool {
+		m.files[path], m.secrets[path] = contents, owner
+		return true
+	}
 	changeOwner = func(path string, owner int) bool { m.owners[path] = owner; return true }
 	symlink = func(target string, path string) bool { m.links[path] = target; return true }
+	syncDirectory = func(path string) bool { m.synced = append(m.synced, path); return true }
 	return m
+}
+
+// parameters answers the Parameter Store calls of awsAPI with values.
+func (m *fakeBoot) parameters(values map[string]string) {
+	var names []string
+	for name, value := range values {
+		names = append(names, `{"Name":"/bootc-vm/`+name+`"}`)
+		answer, err := json.Marshal(map[string]any{"Parameter": map[string]string{"Value": value}})
+		if err != nil {
+			panic(err)
+		}
+		m.awsAnswers[`ssm AmazonSSM.GetParameter {"Name":"/bootc-vm/`+name+`","WithDecryption":true}`] = string(answer)
+	}
+	m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"/bootc-vm/"}`] = `{"Parameters":[` + strings.Join(names, ",") + `]}`
+}
+
+var secretOwners = map[string]int{"/run/david/password-hash": 2003, "/run/solomail/password-hash": 2002, "/run/solomail/relay-password": 2002,
+	"/run/solomail/dkim-key.pem": 2002, "/run/solomail/desec-token": 2002, "/run/gologdb/admin-password-hash": 2004}
+
+const pendingSecrets = `{"david-password-hash":"D","mail-password-hash":"M","relay-password":"R","dkim-key":"K\n","desec-token":"T","gologdb-admin-password-hash":"G","boot-request":"abc"}`
+
+func TestBootConfiguration(t *testing.T) {
+	m := installFakeBoot(t)
+	m.parameters(map[string]string{"pending-secrets": pendingSecrets})
+	if !BootConfiguration("/store") {
+		t.Fatalf("logs %v", m.logs)
+	}
+	for path, owner := range secretOwners {
+		if got, ok := m.secrets[path]; !ok || got != owner {
+			t.Errorf("%s belongs to %d, %v", path, got, ok)
+		}
+	}
+	if len(m.secrets) != len(secretOwners) || m.files["/run/solomail/dkim-key.pem"] != "K\n" || m.stdout != "stored boot request abc\n" || !slices.Equal(m.synced, []string{"/store"}) {
+		t.Errorf("secrets %v, stdout %q, synced %v", m.secrets, m.stdout, m.synced)
+	}
+}
+
+func TestBootConfigurationOfALaterBoot(t *testing.T) {
+	m := installFakeBoot(t)
+	m.parameters(nil)
+	for _, secret := range []string{"david-password-hash", "mail-password-hash", "relay-password", "dkim-key", "desec-token", "gologdb-admin-password-hash", "tailscale-auth-key"} {
+		m.files["/store/"+secret] = secret
+	}
+	if !BootConfiguration("/store") {
+		t.Fatalf("logs %v", m.logs)
+	}
+	if owner, ok := m.secrets["/run/boot-configuration/tailscale-auth-key"]; !ok || owner != 0 || len(m.synced) != 0 || m.stdout != "" {
+		t.Errorf("secrets %v, synced %v, stdout %q", m.secrets, m.synced, m.stdout)
+	}
+}
+
+func TestBootConfigurationStops(t *testing.T) {
+	for pending, stored := range map[string]int{`{"../x":"y"}`: 0, `{"david-password-hash":"D"}`: 1} {
+		m := installFakeBoot(t)
+		m.parameters(map[string]string{"pending-secrets": pending})
+		if BootConfiguration("/store") || len(m.secrets) != stored || len(m.logs) != 1 {
+			t.Errorf("%s: secrets %v, logs %q", pending, m.secrets, m.logs)
+		}
+	}
 }
 
 func TestTailscaleUp(t *testing.T) {

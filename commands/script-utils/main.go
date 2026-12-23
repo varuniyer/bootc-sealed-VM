@@ -75,11 +75,6 @@ func main() {
 				return commands.MatchingValue(pattern, sourceText)
 			}, failure)
 		},
-		"store-pending-secrets": func() {
-			stdio.FilterLogged(arguments, 1, "script-utils store-pending-secrets <directory> < <pending secrets>", func(pending string) (string, bool) {
-				return "", commands.StorePendingSecrets(arguments[0], pending)
-			})
-		},
 	}[os.Args[1]]
 	if !known {
 		os.Stderr.WriteString("script-utils has no command " + os.Args[1] + ".\n")
