@@ -122,7 +122,7 @@ func newBootRequest() (machine.KeyValue, string) {
 }
 
 // bootRequestStored reports whether the VM's console output shows that a boot stored the pending
-// secrets that hold bootRequest, in the line that boot-configuration.sh logs once it has stored them.
+// secrets that hold bootRequest, in the line that boot-configuration logs once it has stored them.
 func bootRequestStored(vmInstanceID string, bootRequest string) (bool, string) {
 	output, failure := machine.ConsoleOutput(vmInstanceID)
 	return failure == "" && strings.Contains(output, "boot-configuration: stored boot request "+bootRequest), failure

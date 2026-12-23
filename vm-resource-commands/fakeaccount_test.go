@@ -147,7 +147,7 @@ func newFakeAccount(t *testing.T) *fakeAccount {
 }
 
 // boot merges the pending secrets into the VM's secret store and logs their boot request, as
-// boot-configuration.sh does.
+// boot-configuration does.
 func (account *fakeAccount) boot() {
 	var pending map[string]string
 	json.Unmarshal([]byte(account.parameter("pending-secrets")), &pending)

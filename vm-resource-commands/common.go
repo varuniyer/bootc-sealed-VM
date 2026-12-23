@@ -66,7 +66,7 @@ func tlsaNameOf(domain string) string {
 
 // aliasDomainValues returns the website-alias-domains and mail-alias-domains values. Parameter
 // Store rejects an empty value, so an empty mail list is stored as ",", which
-// boot-configuration.sh reads as no alias domain.
+// boot-configuration reads as no alias domain.
 func aliasDomainValues(websiteAliasDomains []string, mailAliasDomains []string) (string, string) {
 	mail := strings.Join(mailAliasDomains, ", ")
 	if mail == "" {
