@@ -33,7 +33,11 @@ Parameters:
     Type: String
   BuildInstanceType:
     Type: String
+  TestInstanceType:
+    Type: String
   BuildInstanceName:
+    Type: String
+  TestInstanceName:
     Type: String
   VmAmiName:
     Type: String
@@ -68,6 +72,12 @@ Resources:
         BlockPublicPolicy: true
         IgnorePublicAcls: true
         RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-verdicts
+            Status: Enabled
+            Prefix: test-verdicts/
+            ExpirationInDays: 7
 
   # build-and-publish.sh keeps each rebuilt Fedora package and each compiled Go program here, under a digest of
   # what shapes its build, with the RPM cache key's signature in the object's metadata. A build remakes an
@@ -336,6 +346,95 @@ Resources:
             aws s3 cp --quiet /root/build.log "s3://${BuildLogBucket}/${BuildLog}"
             shutdown -h now
 
+  # A test instance runs third-party test code, so it takes a role apart from the build instances'.
+  TestRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: bootc-test
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: test
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: codecommit:GitPull
+                Resource:
+                  - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${Repository}
+                  - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${ConfinedRepository}
+                  - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${DavidRepository}
+                  - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${SolomailRepository}
+                  - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${GologdbRepository}
+                  - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${PhcClockSyncRepository}
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource:
+                  - !Sub ${BuildLogBucket.Arn}/test.log
+                  - !Sub ${BuildLogBucket.Arn}/test-verdicts/*
+  TestInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: bootc-test
+      Roles:
+        - !Ref TestRole
+  TestLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: bootc-test
+      LaunchTemplateData:
+        ImageId: !Sub resolve:ssm:${BuildParameterPath}build-instance-ami-id
+        InstanceType: !Ref TestInstanceType
+        SecurityGroupIds:
+          - !GetAtt BuildSecurityGroup.GroupId
+        IamInstanceProfile:
+          Arn: !GetAtt TestInstanceProfile.Arn
+        InstanceInitiatedShutdownBehavior: terminate
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+          InstanceMetadataTags: enabled
+        BlockDeviceMappings:
+          - DeviceName: /dev/sda1
+            Ebs:
+              VolumeSize: 60
+              VolumeType: gp3
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - Key: Name
+                Value: !Ref TestInstanceName
+        UserData:
+          Fn::Base64: !Sub |
+            #!/usr/bin/env bash
+            # The instance terminates when it powers off, at the latest after two and a half hours.
+            shutdown -h +150
+            export HOME=/root
+            (
+                set -euo pipefail
+                dnf install -y -q git-core awscli2
+                git config --global credential.helper '!aws codecommit credential-helper $@'
+                git config --global credential.UseHttpPath true
+                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/bootc-sealed-vm
+                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${ConfinedRepository} /root/project-sources/confined
+                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${DavidRepository} /root/project-sources/david
+                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${SolomailRepository} /root/project-sources/solomail
+                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${GologdbRepository} /root/project-sources/gologdb
+                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${PhcClockSyncRepository} /root/project-sources/phc-clock-sync
+                build_run=$(curl -q -sf -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token |
+                    sed 's/.*/header = "X-aws-ec2-metadata-token: &"/' | curl -q -sf -K - http://169.254.169.254/latest/meta-data/tags/instance/BuildRun)
+                cd /root/bootc-sealed-vm
+                AWS_DEFAULT_REGION=${AWS::Region} bash test-projects.sh ${BuildLogBucket} "$build_run"
+            ) > /root/test.log 2>&1
+            echo "The test run exited with status $?." >> /root/test.log
+            aws s3 cp --quiet /root/test.log "s3://${BuildLogBucket}/test.log"
+            shutdown -h now
+
   BuildStateMachineRole:
     Type: AWS::IAM::Role
     Properties:
@@ -357,7 +456,9 @@ Resources:
                 Resource: '*'
                 Condition:
                   ArnEquals:
-                    ec2:LaunchTemplate: !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:launch-template/${BuildLaunchTemplate}
+                    ec2:LaunchTemplate:
+                      - !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:launch-template/${BuildLaunchTemplate}
+                      - !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:launch-template/${TestLaunchTemplate}
               # Fedora's account owns the AMI that vm-resources records under build-instance-ami-id, so
               # a launch fails while the parameter names another account's AMI.
               - Effect: Deny
@@ -374,11 +475,13 @@ Resources:
                     ec2:CreateAction: RunInstances
               - Effect: Allow
                 Action: iam:PassRole
-                Resource: !GetAtt BuildRole.Arn
+                Resource:
+                  - !GetAtt BuildRole.Arn
+                  - !GetAtt TestRole.Arn
               - Effect: Allow
                 Action: ssm:GetParameters
                 Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BuildParameterPath}build-instance-ami-id
-  # One execution starts one build instance. The daily rule, the push rule, and vm-resources
+  # One execution starts a test instance and a build instance, which share the execution's name. The daily rule, the push rule, and vm-resources
   # provision all start builds through this state machine. RunInstances takes a launch template's
   # default version unless the request names one, so each launch names the latest.
   BuildStateMachine:
@@ -387,8 +490,24 @@ Resources:
       StateMachineName: bootc-build
       RoleArn: !GetAtt BuildStateMachineRole.Arn
       Definition:
-        StartAt: RunBuildInstance
+        StartAt: RunTestInstance
         States:
+          RunTestInstance:
+            Type: Task
+            Resource: arn:aws:states:::aws-sdk:ec2:runInstances
+            Parameters:
+              LaunchTemplate:
+                LaunchTemplateId: !Ref TestLaunchTemplate
+                Version: !GetAtt TestLaunchTemplate.LatestVersionNumber
+              MinCount: 1
+              MaxCount: 1
+              TagSpecifications:
+                - ResourceType: instance
+                  Tags:
+                    - Key: BuildRun
+                      Value.$: $$.Execution.Name
+            ResultPath: $.TestInstance
+            Next: RunBuildInstance
           RunBuildInstance:
             Type: Task
             Resource: arn:aws:states:::aws-sdk:ec2:runInstances

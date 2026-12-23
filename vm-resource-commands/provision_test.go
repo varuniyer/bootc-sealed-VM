@@ -108,7 +108,7 @@ func TestProvisionCreatesTheDeployment(t *testing.T) {
 		}
 	}
 	for key, want := range map[string]string{
-		"Subnet": "subnet-a", "AddressAllocationId": "eipalloc-1", "BuildInstanceType": account.settings.BuildInstanceType,
+		"Subnet": "subnet-a", "AddressAllocationId": "eipalloc-1", "BuildInstanceType": account.settings.BuildInstanceType, "TestInstanceType": account.settings.TestInstanceType,
 		"RpmCacheKey": "alias/bootc-rpm-cache", "VmAmiName": account.settings.VMAMIName,
 	} {
 		if account.stack.parameters[key] != want {

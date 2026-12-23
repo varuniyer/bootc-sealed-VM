@@ -45,6 +45,9 @@ func (env environment) withRunToken(name, tokenManagementToken string, run func(
 	return run(runToken)
 }
 
+// unterminated lists the states of an instance that EC2 has yet to terminate.
+var unterminated = []string{"pending", "running", "stopping", "stopped"}
+
 // findInstances returns the IDs of the instances whose Name tag is name, in states.
 func findInstances(name string, states []string) ([]string, string) {
 	var ids []string
@@ -66,7 +69,7 @@ func findInstances(name string, states []string) ([]string, string) {
 
 // findVM returns the VM's instance ID, and false while no VM exists.
 func findVM() (string, bool, string) {
-	ids, failure := findInstances(vmName, []string{"pending", "running", "stopping", "stopped"})
+	ids, failure := findInstances(vmName, unterminated)
 	if failure != "" || len(ids) == 0 {
 		return "", false, failure
 	}

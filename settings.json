@@ -2,6 +2,7 @@
     "VM_INSTANCE_TYPE": "m9g.medium",
     "VM_BOOT_VOLUME_SIZE": 150,
     "BUILD_INSTANCE_TYPE": "m9g.large",
+    "TEST_INSTANCE_TYPE": "m9g.2xlarge",
     "BUILD_FEDORA_RELEASE": 45,
     "DOMAIN": "varuniyer.net",
     "ACME_EMAIL": "acme@varuniyer.net",
@@ -23,6 +24,7 @@
     "IMAGE_KEY": "alias/bootc-image",
     "RPM_CACHE_KEY": "alias/bootc-rpm-cache",
     "BUILD_INSTANCE_NAME": "bootc-build",
+    "TEST_INSTANCE_NAME": "bootc-test",
     "BUILD_LOG": "build.log",
     "BUILD_PARAMETER_PATH": "/bootc-build/",
     "VM_PARAMETER_PATH": "/bootc-vm/"

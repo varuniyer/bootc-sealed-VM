@@ -15,6 +15,7 @@ type Settings struct {
 	VMInstanceType         string
 	VMBootVolumeSize       int
 	BuildInstanceType      string
+	TestInstanceType       string
 	BuildFedoraRelease     int
 	Domain                 string
 	ACMEEmail              string
@@ -37,6 +38,7 @@ type Settings struct {
 	RPMCacheKey            string
 	BuildInstanceName      string
 	BuildLog               string
+	TestInstanceName       string
 	BuildParameterPath     string
 	VMParameterPath        string
 }
@@ -180,6 +182,8 @@ func Load(path string) (Settings, string) {
 			settings.VMBootVolumeSize, failure = readInteger(content, at, key, settings.VMBootVolumeSize)
 		case "BUILD_INSTANCE_TYPE":
 			settings.BuildInstanceType, failure = readText(content, at, key, settings.BuildInstanceType)
+		case "TEST_INSTANCE_TYPE":
+			settings.TestInstanceType, failure = readText(content, at, key, settings.TestInstanceType)
 		case "BUILD_FEDORA_RELEASE":
 			settings.BuildFedoraRelease, failure = readInteger(content, at, key, settings.BuildFedoraRelease)
 		case "DOMAIN":
@@ -222,6 +226,8 @@ func Load(path string) (Settings, string) {
 			settings.RPMCacheKey, failure = readText(content, at, key, settings.RPMCacheKey)
 		case "BUILD_INSTANCE_NAME":
 			settings.BuildInstanceName, failure = readText(content, at, key, settings.BuildInstanceName)
+		case "TEST_INSTANCE_NAME":
+			settings.TestInstanceName, failure = readText(content, at, key, settings.TestInstanceName)
 		case "BUILD_LOG":
 			settings.BuildLog, failure = readText(content, at, key, settings.BuildLog)
 		case "BUILD_PARAMETER_PATH":
@@ -240,6 +246,7 @@ func Load(path string) (Settings, string) {
 		textFailure("VM_INSTANCE_TYPE", settings.VMInstanceType),
 		countFailure("VM_BOOT_VOLUME_SIZE", settings.VMBootVolumeSize),
 		textFailure("BUILD_INSTANCE_TYPE", settings.BuildInstanceType),
+		textFailure("TEST_INSTANCE_TYPE", settings.TestInstanceType),
 		countFailure("BUILD_FEDORA_RELEASE", settings.BuildFedoraRelease),
 		textFailure("DOMAIN", settings.Domain),
 		textFailure("ACME_EMAIL", settings.ACMEEmail),
@@ -261,6 +268,7 @@ func Load(path string) (Settings, string) {
 		textFailure("IMAGE_KEY", settings.ImageKey),
 		textFailure("RPM_CACHE_KEY", settings.RPMCacheKey),
 		textFailure("BUILD_INSTANCE_NAME", settings.BuildInstanceName),
+		textFailure("TEST_INSTANCE_NAME", settings.TestInstanceName),
 		textFailure("BUILD_LOG", settings.BuildLog),
 		textFailure("BUILD_PARAMETER_PATH", settings.BuildParameterPath),
 		textFailure("VM_PARAMETER_PATH", settings.VMParameterPath),

@@ -20,9 +20,14 @@ func (env environment) deprovision() string {
 	if failure != "" {
 		return failure
 	}
-	buildInstances, failure := findInstances(s.BuildInstanceName, []string{"pending", "running", "stopping", "stopped"})
-	if failure != "" {
-		return failure
+	// A test instance holds the build security group, which the stack's deletion removes.
+	var buildAndTestInstances []string
+	for _, name := range []string{s.BuildInstanceName, s.TestInstanceName} {
+		ids, failure := findInstances(name, unterminated)
+		if failure != "" {
+			return failure
+		}
+		buildAndTestInstances = append(buildAndTestInstances, ids...)
 	}
 	vmAMI, vmAMIFound, failure := findVMAMI(s.VMAMIName)
 	if failure != "" {
@@ -62,7 +67,7 @@ func (env environment) deprovision() string {
 			keyAliases = append(keyAliases, key.Alias)
 		}
 	}
-	if !vmFound && len(buildInstances) == 0 && !vmAMIFound && !stackFound && len(vmKeys) == 0 && len(buildKeys) == 0 && len(keyAliases) == 0 {
+	if !vmFound && len(buildAndTestInstances) == 0 && !vmAMIFound && !stackFound && len(vmKeys) == 0 && len(buildKeys) == 0 && len(keyAliases) == 0 {
 		machine.Log("Nothing that provision makes exists, so deprovision changes nothing.")
 		return ""
 	}
@@ -82,7 +87,7 @@ func (env environment) deprovision() string {
 
 	// A build execution ends once its instance launches, so terminating the instances stops each
 	// build, which would otherwise register a VM AMI after the deletion.
-	instanceIDs := buildInstances
+	instanceIDs := buildAndTestInstances
 	if vmFound {
 		instanceIDs = append(instanceIDs, vmInstanceID)
 	}

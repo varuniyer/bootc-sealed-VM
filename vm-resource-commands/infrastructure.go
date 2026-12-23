@@ -46,7 +46,8 @@ func (env environment) deployStack(subnet string, allocationID string) string {
 		return "infrastructure.yaml cannot be read"
 	}
 	stackParameters := []machine.KeyValue{
-		{Key: "BuildInstanceType", Value: env.settings.BuildInstanceType}, {Key: "RpmCacheKey", Value: env.settings.RPMCacheKey},
+		{Key: "BuildInstanceType", Value: env.settings.BuildInstanceType}, {Key: "TestInstanceType", Value: env.settings.TestInstanceType},
+		{Key: "RpmCacheKey", Value: env.settings.RPMCacheKey},
 		{Key: "VmAmiName", Value: env.settings.VMAMIName}, {Key: "Subnet", Value: subnet}, {Key: "AddressAllocationId", Value: allocationID},
 	}
 	for _, parameter := range fixedStackParameters(env.settings) {
@@ -79,6 +80,7 @@ func fixedStackParameters(s settings.Settings) []fixedStackParameter {
 		{parameter: "Repository", setting: "REPOSITORY", value: s.Repository},
 		{parameter: "SecurebootKey", setting: "SECUREBOOT_KEY", value: s.SecurebootKey},
 		{parameter: "SolomailRepository", setting: "SOLOMAIL_REPOSITORY", value: s.SolomailRepository},
+		{parameter: "TestInstanceName", setting: "TEST_INSTANCE_NAME", value: s.TestInstanceName},
 		{parameter: "VmParameterPath", setting: "VM_PARAMETER_PATH", value: s.VMParameterPath},
 		{parameter: "WebsiteRepository", setting: "WEBSITE_REPOSITORY", value: s.WebsiteRepository},
 	}
