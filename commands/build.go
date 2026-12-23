@@ -14,7 +14,7 @@ var settingName = regexp.MustCompile(`\A[A-Z][A-Z0-9_]*\z`)
 var integerText = regexp.MustCompile(`\A[0-9]{1,18}\z`)
 
 // SettingAssignments returns a bash assignment of each member of settings, the JSON object of
-// settings.json, on a line of its own, like REPOSITORY='bootc-sealed-vm'.
+// settings.json, on a line of its own, like REPOSITORY='bootc-sealed-VM'.
 func SettingAssignments(settings string) (string, bool) {
 	start, ok := DocumentStart(settings)
 	if !ok {

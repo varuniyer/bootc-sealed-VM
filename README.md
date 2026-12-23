@@ -1,6 +1,6 @@
-# bootc-sealed-vm
+# bootc-sealed-VM
 
-This repository builds a sealed bootc image of Fedora that runs personal mail, calendar, contact, file, key-value, and web services on one AWS Graviton VM. PID 1 is [confined](https://github.com/varuniyer/confined), an init that confines each service it starts, and [david](https://github.com/varuniyer/david), [solomail](https://github.com/varuniyer/solomail), and [gologdb](https://github.com/varuniyer/gologdb) are the servers. All four are written in Go, and each of their binaries holds its own code and Go's standard library alone (see [Project Sources](docs/architecture.md)). Caddy and Tailscale come from their upstream projects.
+This repository builds a sealed bootc image of Fedora that runs personal mail, calendar, contact, file, key-value, and web services on one AWS Graviton VM. PID 1 is [confined](https://github.com/varuniyer/confined), an init that confines each service it starts, and [david](https://github.com/varuniyer/DAVid), [solomail](https://github.com/varuniyer/SoloMail), and [gologdb](https://github.com/varuniyer/GoLogDB) are the servers. All four are written in Go, and each of their binaries holds its own code and Go's standard library alone (see [Project Sources](docs/architecture.md)). Caddy and Tailscale come from their upstream projects.
 
 Caddy serves the public static site on port 443, and it proxies the MTA-STS policy at `mta-sts.<DOMAIN>` and at the same name under each mail alias domain. solomail receives mail on port 25 and sends the mailbox's outbound mail, signed with its own DKIM key, through Amazon SES's SMTP interface. IMAP, submission, CalDAV, CardDAV, WebDAV, and gologdb answer only the machines of your tailnet. Every boot renders its configuration from AWS Parameter Store and the VM's secret store (see [Secret Handling](docs/hardening.md#secrets)), and `./vm-resources provision` puts every deployment-specific setting and secret that the VM needs into Parameter Store.
 
@@ -28,7 +28,7 @@ You need an AWS account, a domain on deSEC, and a Tailscale tailnet with MagicDN
    git config credential.https://git-codecommit.<REGION>.amazonaws.com.UseHttpPath true
    origin_url=$(git remote get-url origin)
    git remote set-url --add --push origin "$origin_url"
-   git remote set-url --add --push origin https://git-codecommit.<REGION>.amazonaws.com/v1/repos/bootc-sealed-vm
+   git remote set-url --add --push origin https://git-codecommit.<REGION>.amazonaws.com/v1/repos/bootc-sealed-VM
    git push origin main
    ```
 5. Create a deSEC token-management token named `token-management` and a one-time Tailscale auth key, then provision the VM. The command prompts for its secrets, starts the first build, and waits until the VM's first boot has stored them:

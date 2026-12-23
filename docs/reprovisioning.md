@@ -4,7 +4,7 @@
 
 It also stops every build, deletes the VM AMI with its snapshots, the build log, the rebuilt packages and compiled Go programs, the stack, whose ECR repository CloudFormation empties, the IAM user `bootc-ses-smtp`, and every parameter `provision` set, and schedules each signing key's deletion after KMS's 7-day minimum. It deletes the `solomail` deSEC token, the TLSA record, and the DNS records `provision` set, except the MX records and `mail.<DOMAIN>`'s A record, so senders keep retrying mail sent before the new VM runs. It keeps the `bootc-ip` address, this repository's, the website's, and the five projects' CodeCommit repositories, and the SES identity with its records.
 
-It names the loss and proceeds only after you type `bootc-sealed-vm`. A rerun finishes a run that stopped, and with nothing of `provision`'s left it changes nothing. Follow these steps to reprovision the VM:
+It names the loss and proceeds only after you type `bootc-sealed-VM`. A rerun finishes a run that stopped, and with nothing of `provision`'s left it changes nothing. Follow these steps to reprovision the VM:
 1. Run `./vm-resources deprovision`.
 2. Delete the `bootc-vm` machine in the Tailscale admin console, so the new VM takes its name, and generate a new one-time auth key.
 3. Run `./vm-resources provision`.

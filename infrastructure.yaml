@@ -9,6 +9,8 @@ Parameters:
     Type: String
   WebsiteRepository:
     Type: String
+  ImageRepositoryName:
+    Type: String
   ConfinedRepository:
     Type: String
   DavidRepository:
@@ -55,7 +57,7 @@ Resources:
   ImageRepository:
     Type: AWS::ECR::Repository
     Properties:
-      RepositoryName: !Ref Repository
+      RepositoryName: !Ref ImageRepositoryName
       EmptyOnDelete: true
       LifecyclePolicy:
         LifecyclePolicyText: |

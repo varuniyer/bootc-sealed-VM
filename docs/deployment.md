@@ -41,6 +41,7 @@ Then edit these settings in `settings.json`, and the registry's region in `conta
 - `WEBSITE_REPOSITORY` is the name of the website's CodeCommit repository (see [Site](architecture.md)).
 - `CONFINED_REPOSITORY`, `DAVID_REPOSITORY`, `SOLOMAIL_REPOSITORY`, `GOLOGDB_REPOSITORY`, and `PHC_CLOCK_SYNC_REPOSITORY` are the names of the CodeCommit repositories of the five projects (see [Project Sources](architecture.md)).
 - In `containers/policy.json`, the `*.dkr.ecr.<REGION>.amazonaws.com` key names the region of the registry whose images the VM accepts. The `vm-resources` commands read the region from it.
+- `REPOSITORY` is the name of this repository's CodeCommit repository, and `IMAGE_REPOSITORY_NAME` the name of its ECR repository.
 - `GITHUB_REPOSITORY` is the GitHub repository, as `<owner>/<name>`, on which each build publishes its release (see [Releases](architecture.md)).
 - `GITHUB_TOKEN_PARAMETER` is the name, under `BUILD_PARAMETER_PATH`, of the parameter that holds the GitHub token.
 
@@ -64,7 +65,7 @@ Each password holds printable ASCII alone. The command hashes each with PBKDF2-H
 
 Commit the edited settings, then create this repository's, the website's, and the five projects' CodeCommit repositories and push `main` to each before you provision. `./vm-resources create-codecommit-repositories` creates the ones that are missing, outside the stack, so deleting the stack leaves them. A push before the stack exists starts no build.
 
-`./vm-resources create-codecommit-repositories` and the `git` commands that push this repository are in the [Quickstart](../README.md#quickstart). In the website's and each project's checkout, run its `git` commands with that repository's CodeCommit name in place of `bootc-sealed-vm`. They give `origin` two push URLs, so one `git push` updates GitHub and CodeCommit. The first `set-url` keeps the GitHub URL as a push URL, because a configured push URL replaces the fetch URL for pushes. Each push to CodeCommit runs the credential helper through the machine's own AWS CLI.
+`./vm-resources create-codecommit-repositories` and the `git` commands that push this repository are in the [Quickstart](../README.md#quickstart). In the website's and each project's checkout, run its `git` commands with that repository's CodeCommit name in place of `bootc-sealed-VM`. They give `origin` two push URLs, so one `git push` updates GitHub and CodeCommit. The first `set-url` keeps the GitHub URL as a push URL, because a configured push URL replaces the fetch URL for pushes. Each push to CodeCommit runs the credential helper through the machine's own AWS CLI.
 
 To publish releases, create a GitHub fine-grained personal access token whose only access is read and write on the contents of the `GITHUB_REPOSITORY` repository, and run `./vm-resources set-github-token`, which reads it without echoing it and stores it as an encrypted parameter under `/bootc-build/`. A rerun with the same token changes nothing, and `deprovision` deletes the parameter. Run the command again before the token expires, because a build whose token GitHub refuses ends with that error after it has published its image.
 

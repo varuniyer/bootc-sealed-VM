@@ -27,7 +27,7 @@ rclone ls webdav:
 
 david stores each file with the time of its upload, and `vendor = other` makes rclone compare sizes only. An encrypted file's size follows from its plaintext size, so a sync through crypt uploads an edit that changes a file's size and skips one that keeps it the same.
 
-**gologdb**: A project is a set of keys of its own, with its own password. Create a project's credential with the administrative password. The [Python client](https://github.com/varuniyer/gologdb) speaks TLS when it receives the certificate authorities to trust, so pass it the system's bundle:
+**gologdb**: A project is a set of keys of its own, with its own password. Create a project's credential with the administrative password. The [Python client](https://github.com/varuniyer/GoLogDB) speaks TLS when it receives the certificate authorities to trust, so pass it the system's bundle:
 ```python
 import getpass
 import ssl

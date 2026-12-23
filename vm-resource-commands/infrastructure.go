@@ -75,6 +75,7 @@ func fixedStackParameters(s settings.Settings) []fixedStackParameter {
 		{parameter: "DavidRepository", setting: "DAVID_REPOSITORY", value: s.DavidRepository},
 		{parameter: "GologdbRepository", setting: "GOLOGDB_REPOSITORY", value: s.GologdbRepository},
 		{parameter: "ImageKey", setting: "IMAGE_KEY", value: s.ImageKey},
+		{parameter: "ImageRepositoryName", setting: "IMAGE_REPOSITORY_NAME", value: s.ImageRepositoryName},
 		{parameter: "PcrKey", setting: "PCR_KEY", value: s.PCRKey},
 		{parameter: "PhcClockSyncRepository", setting: "PHC_CLOCK_SYNC_REPOSITORY", value: s.PHCClockSyncRepository},
 		{parameter: "Repository", setting: "REPOSITORY", value: s.Repository},

@@ -61,7 +61,7 @@ for archive in "bootc-${bootc_tag#v}.tar.zstd" "bootc-${bootc_tag#v}-vendor.tar.
     fetch_attested bootc-dev/bootc "$bootc_tag" "$archive" release.yml --source-digest "$bootc_commit"
 done
 
-IMAGE=$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$REPOSITORY:latest
+IMAGE=$(aws sts get-caller-identity --query Account --output text).dkr.ecr.$AWS_DEFAULT_REGION.amazonaws.com/$IMAGE_REPOSITORY_NAME:latest
 aws ecr get-login-password | podman login --password-stdin -u AWS "${IMAGE%%/*}"
 
 # verify_signature fails unless the base64 signature $3 over the file $2 verifies under the PEM public key $1.
@@ -272,9 +272,9 @@ skopeo --policy containers/policy.json copy --preserve-digests --remove-signatur
 # The registry keeps the signature of the image under latest alone. A delete by tag removes the tag,
 # and ECR deletes an attachment that no tag names. The log names a tag that a call left, and the
 # next build removes it.
-other_signature_tags=$(aws ecr list-images --repository-name "$REPOSITORY" --filter tagStatus=TAGGED --query "imageIds[?starts_with(imageTag, '$signature_prefix') && imageTag != '$signature_tag'].imageTag" --output text)
+other_signature_tags=$(aws ecr list-images --repository-name "$IMAGE_REPOSITORY_NAME" --filter tagStatus=TAGGED --query "imageIds[?starts_with(imageTag, '$signature_prefix') && imageTag != '$signature_tag'].imageTag" --output text)
 for other_signature_tag in $other_signature_tags; do
-    aws ecr batch-delete-image --repository-name "$REPOSITORY" --image-ids "imageTag=$other_signature_tag" --query 'failures[].[imageId.imageTag, failureCode]' --output text
+    aws ecr batch-delete-image --repository-name "$IMAGE_REPOSITORY_NAME" --image-ids "imageTag=$other_signature_tag" --query 'failures[].[imageId.imageTag, failureCode]' --output text
 done
 
 # The image installs itself onto the instance's second volume, which becomes the VM AMI's
