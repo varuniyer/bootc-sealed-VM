@@ -1,5 +1,5 @@
-// Command build-image runs as root on a build instance, from the repository's clone. It ends every older build and
-// waits for the verdict of the run's test instance.
+// Command build-image runs as root on a build instance, from the repository's clone. It ends every older build,
+// imports the builder, and waits for the verdict of the run's test instance.
 package main
 
 import (
@@ -16,10 +16,10 @@ import (
 
 // build holds what the steps of one build share.
 type build struct {
-	settings             map[string]string
-	logBucket            string
-	buildRun, instanceID string
-	goVersion            string
+	settings                 map[string]string
+	logBucket, builderBucket string
+	buildRun, instanceID     string
+	goVersion                string
 }
 
 // terminateOlderBuilds ends every older build, whose release would otherwise follow this one's. EC2 reports launch
@@ -84,9 +84,10 @@ func newBuild() (*build, error) {
 		return nil, err
 	}
 	b := &build{settings: settings, goVersion: strings.TrimSpace(string(goVersion)),
-		logBucket: os.Getenv("BUILD_LOG_BUCKET")}
-	if b.logBucket == "" {
-		return nil, errors.New("BUILD_LOG_BUCKET is unset")
+		logBucket:     os.Getenv("BUILD_LOG_BUCKET"),
+		builderBucket: os.Getenv("BUILDER_BUCKET")}
+	if b.logBucket == "" || b.builderBucket == "" {
+		return nil, errors.New("BUILD_LOG_BUCKET or BUILDER_BUCKET is unset")
 	}
 	fetchMetadata, ok := instanceMetadata()
 	if !ok {
@@ -112,6 +113,9 @@ func main() {
 	}
 	if err == nil {
 		err = b.terminateOlderBuilds()
+	}
+	if err == nil {
+		err = b.importBuilder()
 	}
 	if err == nil {
 		err = b.waitForVerdict()
