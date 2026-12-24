@@ -137,8 +137,8 @@ var commandTable = []command{
 	}},
 	{name: "deprovision", summary: "Remove everything provision made, the VM and its data included, once the operator confirms", run: noArguments(environment.deprovision)},
 	{name: "provision", summary: "Create the deployment and its VM while no VM exists", run: noArguments(environment.provision)},
-	{name: "region", summary: "Print the AWS region that containers/policy.json names", run: func(arguments []string) string {
-		// region lets a shell that runs the AWS CLI take the region from containers/policy.json alone.
+	{name: "region", summary: "Print the AWS region that settings.json names", run: func(arguments []string) string {
+		// region lets a shell that runs the AWS CLI take the region from settings.json alone.
 		if len(arguments) > 0 {
 			return noArgumentsFailure
 		}

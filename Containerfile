@@ -97,16 +97,15 @@ COPY seal.sh /seal.sh
 # build-vm-resources.sh builds the vm-resources-binary stage as its own target and writes the
 # binary out of it. go.sum pins every module, and the checksum database checks each module the compile downloads.
 FROM registry.access.redhat.com/ubi10/go-toolset:latest AS vm-resources-compile
-# The tests read settings.json, infrastructure.yaml, and the registry policy from beside the module, as
+# The tests read settings.json and infrastructure.yaml from beside the module, as
 # in the checkout, and go.mod's replace finds commands/ beside it. The image's GOPATH lies in its source
 # directory, where ./... would read it.
 COPY --chown=1001:0 vm-resource-commands/ /opt/app-root/src/vm-resource-commands/
 COPY --chown=1001:0 commands/ /opt/app-root/src/commands/
 COPY --chown=1001:0 settings.json infrastructure.yaml /opt/app-root/src/
-COPY --chown=1001:0 containers/policy.json /opt/app-root/src/containers/
 WORKDIR /opt/app-root/src/vm-resource-commands
 ENV GOPATH=/tmp/go
-RUN ! gofmt -l . | grep . && go vet ./... && go test ./... && CGO_ENABLED=0 go build -mod=readonly -trimpath -o /tmp/vm-resources ./cmd/vm-resources
+RUN go vet ./... && go test ./... && CGO_ENABLED=0 go build -mod=readonly -trimpath -o /tmp/vm-resources ./cmd/vm-resources
 
 FROM scratch AS vm-resources-binary
 COPY --from=vm-resources-compile /tmp/vm-resources /

@@ -17,28 +17,21 @@ import (
 func useRunAccount(t *testing.T, account *fakeAccount) {
 	t.Helper()
 	directory := t.TempDir()
-	if err := os.Mkdir(filepath.Join(directory, "containers"), 0700); err != nil {
+	content, err := os.ReadFile("settings.json")
+	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"settings.json", "containers/policy.json"} {
-		content, err := os.ReadFile(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if name == "settings.json" {
-			var settings map[string]any
-			if err := json.Unmarshal(content, &settings); err != nil {
-				t.Fatal(err)
-			}
-			settings["DOMAIN"] = account.settings.Domain
-			content, err = json.Marshal(settings)
-			if err != nil {
-				t.Fatal(err)
-			}
-		}
-		if err := os.WriteFile(filepath.Join(directory, name), content, 0600); err != nil {
-			t.Fatal(err)
-		}
+	var settings map[string]any
+	if err := json.Unmarshal(content, &settings); err != nil {
+		t.Fatal(err)
+	}
+	settings["DOMAIN"] = account.settings.Domain
+	content, err = json.Marshal(settings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "settings.json"), content, 0600); err != nil {
+		t.Fatal(err)
 	}
 	t.Chdir(directory)
 	account.environment()

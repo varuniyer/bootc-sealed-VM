@@ -4,7 +4,7 @@ Under `/bootc-vm/` in Parameter Store, `./vm-resources provision` records the pr
 
 ## 1. Prepare the Machine, Accounts, and Settings
 
-Install Podman, git, the AWS CLI, and Tailscale, and sign the AWS CLI in as an identity that can create IAM roles. Run `./build-vm-resources.sh`, which compiles `./vm-resources` in Red Hat's Go image once `gofmt`, `go vet`, and the module's tests pass. It pulls the image under `containers/base-image-policy.json`, which accepts it only when its sigstore signature verifies against Red Hat's release key 3. `vm-resource-commands/go.sum` pins every module, and Go's checksum database checks each one the compile downloads. The commands take the AWS sign-in in `~/.aws` and the tailnet connection from the machine.
+Install Podman, git, the AWS CLI, and Tailscale, and sign the AWS CLI in as an identity that can create IAM roles. Run `./build-vm-resources.sh`, which compiles `./vm-resources` in Red Hat's Go image once `go vet` and the module's tests, one of which checks formatting, pass. It pulls the image under `containers/base-image-policy.json`, which accepts it only when its sigstore signature verifies against Red Hat's release key 3. `vm-resource-commands/go.sum` pins every module, and Go's checksum database checks each one the compile downloads. The commands take the AWS sign-in in `~/.aws` and the tailnet connection from the machine.
 
 `./vm-resources provision` places the VM in the account's default VPC.
 
@@ -28,7 +28,8 @@ The command allocates an Elastic IP address tagged `bootc-ip` while none exists,
 
 EC2 blocks outbound TCP 25, so solomail sends every message for another domain through [Amazon SES](https://aws.amazon.com/ses/)'s SMTP interface on port 465, and SES's servers deliver it. `./vm-resources create-ses-identity` creates the SES identity of `<DOMAIN>` with Easy DKIM and the MAIL FROM domain `bounce.<DOMAIN>`, and publishes its three DKIM CNAME records and the MAIL FROM domain's MX and SPF records through deSEC. A rerun changes nothing. Once SES shows the identity as verified, `./vm-resources request-ses-production-access` asks AWS to lift the sandbox's limits, because a sandbox account sends only to verified recipients. AWS answers within 96 hours, and the command asks once, while no request is pending or denied. MX stays with the VM, so SES handles only outbound mail.
 
-Then edit these settings in `settings.json`, and the registry's region in `containers/policy.json`:
+Then edit these settings in `settings.json`:
+- `REGION` is the AWS region of the deployment's resources.
 - `VM_INSTANCE_TYPE` and `VM_BOOT_VOLUME_SIZE` set the VM's instance type and the size of its EBS boot volume in GiB. The root partition takes the 30 GiB that `build-and-publish.sh` passes to `bootc install`, and `/var` takes the rest. The image is arm64, so `VM_INSTANCE_TYPE` must be a Graviton type, and one that AWS lists for precision time placement groups (see [Clock](hardening.md#host)).
 - `TEST_INSTANCE_TYPE` sets the Graviton instance type of the test instances (see [Tests](architecture.md)).
 - `BUILD_INSTANCE_TYPE` and `BUILD_FEDORA_RELEASE` set the Graviton instance type of the build instances and the Fedora release whose newest arm64 cloud AMI they boot. The image itself follows Rawhide (see [Rawhide](architecture.md)). The kernel follows that release too (see [Kernel](architecture.md)).
@@ -40,7 +41,7 @@ Then edit these settings in `settings.json`, and the registry's region in `conta
 - `MTA_STS_MODE` sets the MTA-STS policy's mode, which is `enforce`, `testing`, or `none`, and `MTA_STS_MAX_AGE` sets the seconds a sender keeps the policy.
 - `WEBSITE_REPOSITORY` is the name of the website's CodeCommit repository (see [Site](architecture.md)).
 - `CONFINED_REPOSITORY`, `DAVID_REPOSITORY`, `SOLOMAIL_REPOSITORY`, `GOLOGDB_REPOSITORY`, and `PHC_CLOCK_SYNC_REPOSITORY` are the names of the CodeCommit repositories of the five projects (see [Project Sources](architecture.md)).
-- In `containers/policy.json`, the `*.dkr.ecr.<REGION>.amazonaws.com` key names the region of the registry whose images the VM accepts. The `vm-resources` commands read the region from it.
+- In `containers/policy.json`, the `*.dkr.ecr.<REGION>.amazonaws.com` key names the region of the registry whose images the VM accepts, the same region as `REGION`.
 - `REPOSITORY` is the name of this repository's CodeCommit repository, and `IMAGE_REPOSITORY_NAME` the name of its ECR repository.
 - `GITHUB_REPOSITORY` is the GitHub repository, as `<owner>/<name>`, on which each build publishes its release (see [Releases](architecture.md)).
 - `GITHUB_TOKEN_PARAMETER` is the name, under `BUILD_PARAMETER_PATH`, of the parameter that holds the GitHub token.
@@ -49,7 +50,7 @@ Write `DOMAIN` and each alias domain as two or more labels of ASCII letters, dig
 
 `./vm-resources apply-settings` applies the settings a running deployment can take (see [How do I change a setting?](faq.md#how-do-i-change-a-setting)), and every other setting takes a new VM (see [Reprovisioning](reprovisioning.md)).
 
-The AWS CLI commands these pages run in your shell take the region from `./vm-resources region`, which prints the region in `containers/policy.json`. Set it in the repository root before them:
+The AWS CLI commands these pages run in your shell take the region from `./vm-resources region`, which prints `REGION`. Set it in the repository root before them:
 ```bash
 AWS_DEFAULT_REGION=$(./vm-resources region)
 export AWS_DEFAULT_REGION

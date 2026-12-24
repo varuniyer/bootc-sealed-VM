@@ -16,7 +16,7 @@ You need an AWS account, a domain on deSEC, and a Tailscale tailnet with MagicDN
    ```bash
    ./build-vm-resources.sh
    ```
-2. Edit `settings.json`, and the registry's region in `containers/policy.json`, then commit the change. [Deployment & Configuration](docs/deployment.md#1-prepare-the-machine-accounts-and-settings) describes each setting.
+2. Edit `settings.json`, then commit the change. [Deployment & Configuration](docs/deployment.md#1-prepare-the-machine-accounts-and-settings) describes each setting.
 3. Reserve the VM's address:
    ```bash
    ./vm-resources reserve-address

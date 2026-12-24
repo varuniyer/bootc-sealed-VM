@@ -1,4 +1,5 @@
 {
+    "REGION": "us-east-2",
     "VM_INSTANCE_TYPE": "m9g.medium",
     "VM_BOOT_VOLUME_SIZE": 150,
     "BUILD_INSTANCE_TYPE": "m9g.large",

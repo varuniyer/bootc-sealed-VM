@@ -12,6 +12,7 @@ import (
 
 // Settings takes settings.json's keys, which are also the shell variables build-and-publish.sh sets.
 type Settings struct {
+	Region                 string
 	VMInstanceType         string
 	VMBootVolumeSize       int
 	BuildInstanceType      string
@@ -179,6 +180,8 @@ func Load(path string) (Settings, string) {
 		at := entry.Start
 		failure := ""
 		switch key {
+		case "REGION":
+			settings.Region, failure = readText(content, at, key, settings.Region)
 		case "VM_INSTANCE_TYPE":
 			settings.VMInstanceType, failure = readText(content, at, key, settings.VMInstanceType)
 		case "VM_BOOT_VOLUME_SIZE":
@@ -252,6 +255,7 @@ func Load(path string) (Settings, string) {
 	}
 	// The checks run in the order of the fields, and the first failure is the one reported.
 	for _, failure := range []string{
+		textFailure("REGION", settings.Region),
 		textFailure("VM_INSTANCE_TYPE", settings.VMInstanceType),
 		countFailure("VM_BOOT_VOLUME_SIZE", settings.VMBootVolumeSize),
 		textFailure("BUILD_INSTANCE_TYPE", settings.BuildInstanceType),
