@@ -14,7 +14,7 @@
 - `build-and-publish.sh` is the build that each build instance runs (see [Builds](architecture.md)).
 - `publish-release.sh` publishes each build's GitHub release (see [Releases](architecture.md)).
 - `compile-projects.sh` is the script of the `projects-compile` stage (see [Project Sources](architecture.md)).
-- `test-projects.sh` runs each project's `check.sh` on a test instance, and `sources-hash.sh` names the sources of its verdict for that script and `build-and-publish.sh` (see [Tests](architecture.md)).
+- `commands/test-projects` runs each project's `./check` on a test instance. `commands/sources` names the sources of its verdict, as `sources-hash.sh` does for `build-and-publish.sh` (see [Tests](architecture.md)).
 - `seal.sh` prepares and attaches the Secure Boot and PCR signatures inside the sealing-tools image (see [Signing Keys](hardening.md#boot-chain-and-disk)).
 - `docs/` holds the documentation pages that `README.md` indexes.
 - `AGENTS.md` holds the rules for work on this repository, and `test-checklist.md` lists the untested claims of `AGENTS.md`.

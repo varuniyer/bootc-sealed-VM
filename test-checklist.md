@@ -22,7 +22,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - The stack accepts the launch template's version number. The next stack update by provision or apply-settings must succeed.
 - The `bootc-build` role changes only EC2 resources that carry the build's tags. The first build must snapshot the volume and register the VM AMI under the role's tag conditions, which passed the IAM policy simulator.
 - The whole image builds, with `vm-setup image` and `bootc container lint` passing on a tree without PostgreSQL, Stalwart, WireGuard, and NetworkManager. No full `podman build` has run these files. The first build must finish.
-- The test instance runs each project's check.sh to a passed verdict, the build waits for it, and a failing check stops the build before the push. The test instance is untested on EC2.
+- The test instance runs each project's `./check` to a passed verdict, the build waits for it, and a failing check stops the build before the push. The test instance is untested on EC2.
 - The confined-configuration stage and the generator step of caddy-compile finish. generate-configuration has run over copies of the sources outside `podman build`, and the stages have not run. Both take the generator from the `main` of confined's CodeCommit repository.
 - The projects-compile stage passes on the five CodeCommit sources, and fetch-release.sh takes Tailscale's newest release. The first build must finish them.
 

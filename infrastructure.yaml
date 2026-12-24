@@ -463,29 +463,45 @@ Resources:
                 Value: !Ref TestInstanceName
         UserData:
           Fn::Base64: !Sub |
-            #!/usr/bin/env bash
-            # The instance terminates when it powers off, at the latest after two and a half hours.
-            shutdown -h +150
-            export HOME=/root
-            (
-                set -euo pipefail
-                dnf install -y -q git-core awscli2
-                git config --global credential.helper '!aws codecommit credential-helper $@'
-                git config --global credential.UseHttpPath true
-                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/bootc-sealed-vm
-                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${ConfinedRepository} /root/project-sources/confined
-                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${DavidRepository} /root/project-sources/david
-                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${SolomailRepository} /root/project-sources/solomail
-                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${GologdbRepository} /root/project-sources/gologdb
-                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${PhcClockSyncRepository} /root/project-sources/phc-clock-sync
-                build_run=$(curl -q -sf -X PUT -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' http://169.254.169.254/latest/api/token |
-                    sed 's/.*/header = "X-aws-ec2-metadata-token: &"/' | curl -q -sf -K - http://169.254.169.254/latest/meta-data/tags/instance/BuildRun)
-                cd /root/bootc-sealed-vm
-                AWS_DEFAULT_REGION=${AWS::Region} bash test-projects.sh ${BuildLogBucket} "$build_run"
-            ) > /root/test.log 2>&1
-            echo "The test run exited with status $?." >> /root/test.log
-            aws s3 cp --quiet /root/test.log "s3://${BuildLogBucket}/test.log"
-            shutdown -h now
+            #cloud-config
+            # cloud-init writes the unit and reboots, and systemd runs each of its commands as an argument list, stopping
+            # at the first failure.
+            write_files:
+              - path: /etc/systemd/system/multi-user.target.d/test.conf
+                content: |
+                  [Unit]
+                  Wants=test.service
+              - path: /etc/systemd/system/test.service
+                content: |
+                  [Unit]
+                  Wants=network-online.target
+                  After=network-online.target
+                  [Service]
+                  Type=oneshot
+                  Environment=HOME=/root CGO_ENABLED=0
+                  WorkingDirectory=-/root/bootc-sealed-vm
+                  StandardOutput=append:/root/test.log
+                  # The instance terminates when it powers off, at the latest after two and a half hours. The state machine terminates it if this unit fails to start.
+                  ExecStart=shutdown -h +150
+                  ExecStart=dnf install -y -q git-core awscli2 podman
+                  ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/bootc-sealed-vm
+                  # install-go fills an empty go-version with go.dev's newest release, and the go-release stage takes that.
+                  ExecStart=touch go-version
+                  ExecStart=mkdir -p /root/.config/containers/registries.d
+                  ExecStart=cp containers/sigstore-attachments.yaml /root/.config/containers/registries.d/
+                  ExecStart=podman pull -q --signature-policy containers/base-image-policy.json registry.access.redhat.com/ubi10/go-toolset:latest
+                  ExecStart=podman build -q --layers=false --pull=never -f Containerfile.go-build --target go-release -t localhost/go-release .
+                  ExecStart=podman create --name go-release localhost/go-release true
+                  ExecStart=podman cp go-release:/go /go
+                  ExecStart=podman cp go-release:/go-version .
+                  ExecStart=/go/bin/go -C commands run ./test-projects ${AWS::Region} ${BuildLogBucket} \
+                      project-sources/confined=${ConfinedRepository} project-sources/david=${DavidRepository} project-sources/solomail=${SolomailRepository} \
+                      project-sources/gologdb=${GologdbRepository} project-sources/phc-clock-sync=${PhcClockSyncRepository}
+                  ExecStopPost=-echo "The run ended with $SERVICE_RESULT."
+                  ExecStopPost=-aws s3 cp --quiet /root/test.log "s3://${BuildLogBucket}/test.log"
+                  ExecStopPost=shutdown -h now
+            power_state:
+              mode: reboot
 
   BuildStateMachineRole:
     Type: AWS::IAM::Role
