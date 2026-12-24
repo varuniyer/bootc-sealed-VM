@@ -11,7 +11,7 @@ import (
 )
 
 // The variables of this file are the program's contact with the outside apart from the files under its working
-// directory, fetch's downloads, and the requests of github, and the tests replace them.
+// directory, fetch's downloads, and the requests of sendGitHub, and the tests replace them.
 
 var run = func(commandLine ...string) error {
 	command := exec.Command(commandLine[0], commandLine[1:]...)

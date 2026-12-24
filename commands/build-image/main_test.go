@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/base64"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"math/big"
@@ -207,6 +208,33 @@ func TestWaitForVerdict(t *testing.T) {
 	}
 }
 
+func TestPublishMovesLatestLast(t *testing.T) {
+	m := installFakeMachine(t)
+	if err := testBuild().publish(4); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"image", "kernel", "signed-pcr-policy"} {
+		line := m.lines[m.index(t, "--key releases/4/"+file)]
+		if !strings.HasSuffix(line, "--if-none-match *") {
+			t.Errorf("replaces objects: %q", line)
+		}
+	}
+	if last := m.lines[len(m.lines)-1]; !strings.Contains(last, "--key latest ") {
+		t.Errorf("the last command is %q", last)
+	}
+}
+
+func TestPublishStopsBeforeLatest(t *testing.T) {
+	m := installFakeMachine(t)
+	m.fails = "releases/4/kernel"
+	if err := testBuild().publish(4); err == nil {
+		t.Fatal("publish passed")
+	}
+	if slices.ContainsFunc(m.lines, func(line string) bool { return strings.Contains(line, "--key latest") }) {
+		t.Errorf("moved latest: %q", m.lines)
+	}
+}
+
 // prepareRelease makes what makeRelease reads under the working directory, with one test key as the KMS keys.
 func prepareRelease(t *testing.T, m *fakeMachine) {
 	t.Helper()
@@ -328,5 +356,93 @@ func TestTerminateOlderBuilds(t *testing.T) {
 	}
 	if last := m.lines[len(m.lines)-1]; last != "aws ec2 terminate-instances --instance-ids i-0 i-1" {
 		t.Errorf("ran %q", last)
+	}
+}
+
+func TestGitHubReleaseInputs(t *testing.T) {
+	m := installFakeMachine(t)
+	m.answers["tailscale version"] = "1.106.7\n  commit: x"
+	b := testBuild()
+	b.caddyTag, b.newest = "v2.11.9", versions{kernel: "7.3.11", llvm: "23.1.8", refpolicy: "2.20260922", selinux: "3.12.1"}
+	if err := b.publishReleaseOfBuild(); err != nil {
+		t.Fatal(err)
+	}
+	inputs, err := os.ReadFile("inputs.txt")
+	want := "dependency Go go1.27.5\ndependency Caddy v2.11.9\ndependency Tailscale 1.106.7\ndependency Linux 7.3.11\n" +
+		"dependency LLVM 23.1.8\ndependency refpolicy 2.20260922\ndependency SELinux 3.12.1\n"
+	if err != nil || string(inputs) != want {
+		t.Errorf("inputs.txt holds %q (%v)", inputs, err)
+	}
+}
+
+func TestPublishRelease(t *testing.T) {
+	m := installFakeMachine(t)
+	saved := sendGitHub
+	t.Cleanup(func() { sendGitHub = saved })
+	var requests, bodies []string
+	sendGitHub = func(token, method, url, contentType string, body []byte) (int, []byte, error) {
+		requests, bodies = append(requests, method+" "+url), append(bodies, string(body))
+		if token != "secret" {
+			t.Errorf("GitHub got the token %q", token)
+		}
+		switch method + " " + url {
+		case "GET https://api.github.com/repos/o/r/releases/latest":
+			return 200, []byte(`{"tag_name":"v4","assets":[{"name":"inputs.txt","url":"https://api.github.com/repos/o/r/releases/assets/7"}]}`), nil
+		case "GET https://api.github.com/repos/o/r/releases/assets/7":
+			return 200, []byte("dependency Linux 7.3.10\ndependency gone 1\nrepository clone old\n"), nil
+		case "POST https://api.github.com/repos/o/r/releases":
+			return 201, []byte(`{"url":"https://api.github.com/repos/o/r/releases/8","upload_url":"https://uploads.github.com/repos/o/r/releases/8/assets{?name,label}"}`), nil
+		case "POST https://uploads.github.com/repos/o/r/releases/8/assets?name=inputs.txt":
+			return 201, []byte(`{}`), nil
+		case "PATCH https://api.github.com/repos/o/r/releases/8":
+			return 200, []byte(`{}`), nil
+		}
+		return 500, []byte("unexpected"), nil
+	}
+	m.answers["rev-parse HEAD"], m.answers["log --no-merges"] = "new", "clone: a <b> & @c (new)"
+	if err := errors.Join(os.Mkdir("clone", 0o755), os.WriteFile("inputs.txt", []byte("dependency Linux 7.3.11\n"), 0o644)); err != nil {
+		t.Fatal(err)
+	}
+	if err := publishGitHubRelease("secret", "o/r", []string{"clone"}); err != nil {
+		t.Fatal(err)
+	}
+	// The new release stays a draft until GitHub holds its asset.
+	want := []string{
+		"GET https://api.github.com/repos/o/r/releases/latest",
+		"GET https://api.github.com/repos/o/r/releases/assets/7",
+		"POST https://api.github.com/repos/o/r/releases",
+		"POST https://uploads.github.com/repos/o/r/releases/8/assets?name=inputs.txt",
+		"PATCH https://api.github.com/repos/o/r/releases/8",
+	}
+	if !slices.Equal(requests, want) {
+		t.Fatalf("sent %q", requests)
+	}
+	var release struct {
+		Draft  bool
+		Tag    string `json:"tag_name"`
+		Target string `json:"target_commitish"`
+		Body   string
+	}
+	if err := json.Unmarshal([]byte(bodies[2]), &release); err != nil {
+		t.Fatal(err)
+	}
+	notes := "- clone: a &lt;b> &amp; &#64;c (new)\n" +
+		"- Linux changed from 7.3.10 to 7.3.11 ([changelog](https://cdn.kernel.org/pub/linux/kernel/v7.x/ChangeLog-7.3.11)).\n" +
+		"- The image no longer includes gone 1.\n"
+	if !release.Draft || release.Tag != "v5" || release.Target != "new" || release.Body != notes {
+		t.Errorf("created %+v", release)
+	}
+	if !strings.Contains(bodies[3], "repository clone new\n") {
+		t.Errorf("uploaded %q", bodies[3])
+	}
+	if slices.ContainsFunc(m.lines, func(line string) bool { return strings.Contains(line, "secret") }) {
+		t.Error("a command line holds the token")
+	}
+}
+
+func TestPublishReleaseWithoutAToken(t *testing.T) {
+	m := installFakeMachine(t)
+	if err := testBuild().publishReleaseOfBuild(); err != nil || slices.ContainsFunc(m.lines, func(line string) bool { return strings.HasPrefix(line, "git ") }) {
+		t.Errorf("returned %v after %q", err, m.lines)
 	}
 }

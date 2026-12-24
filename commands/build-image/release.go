@@ -98,6 +98,20 @@ func releaseTool(commandLine ...string) error {
 	return releaseContainer(stageImage("release-tools"), []string{"--mount", "type=image,source=" + stageImage("rootfs") + ",destination=" + treeMount}, commandLine...)
 }
 
+// secureBootCertificate returns the DER of the certificate that the firmware trusts, which the release directory
+// holds as secureboot.crt.
+func secureBootCertificate() ([]byte, error) {
+	encoded, err := os.ReadFile(releaseDirectory + "/secureboot.crt")
+	if err != nil {
+		return nil, err
+	}
+	block, _ := pem.Decode(encoded)
+	if block == nil {
+		return nil, errors.New("secureboot.crt holds no PEM block")
+	}
+	return block.Bytes, nil
+}
+
 // makeRelease writes the release's image, signed kernel, signed PCR policy, manifest, and latest object to the
 // release directory. Each signature is checked before the build publishes it.
 func (b *build) makeRelease(release int) error {
@@ -153,15 +167,15 @@ func (b *build) makeRelease(release int) error {
 	if err := os.WriteFile(releaseDirectory+"/secureboot.crt", []byte(certificate+"\n"), 0o644); err != nil {
 		return err
 	}
-	block, _ := pem.Decode([]byte(certificate))
-	if block == nil {
-		return errors.New("secureboot.crt holds no PEM block")
+	der, err := secureBootCertificate()
+	if err != nil {
+		return err
 	}
 	image, err := os.ReadFile(releaseDirectory + "/Image")
 	if err != nil {
 		return err
 	}
-	signed, err := authenticode.Sign(image, block.Bytes, func(attributes []byte) ([]byte, error) {
+	signed, err := authenticode.Sign(image, der, func(attributes []byte) ([]byte, error) {
 		if err := os.WriteFile(releaseDirectory+"/Image.sattrs", attributes, 0o644); err != nil {
 			return nil, err
 		}

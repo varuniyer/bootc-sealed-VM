@@ -131,7 +131,7 @@ func (b *build) compilePrograms(rpmCache *cache) error {
 	}
 	// Caddy's release tag fixes its source and the Go release that compile-caddy takes, so the tag, the compile's files,
 	// and the generator that derives its system call filter make its key.
-	latest, err := fetch.Text("https://api.github.com/repos/" + caddyRepository + "/releases/latest")
+	latest, err := fetch.Text(githubAPI + caddyRepository + "/releases/latest")
 	if err != nil {
 		return err
 	}
@@ -139,8 +139,8 @@ func (b *build) compilePrograms(rpmCache *cache) error {
 	if !ok {
 		return errors.New("GitHub's answer names no latest release of Caddy")
 	}
-	caddyTag := strings.TrimSpace(tag)
-	tagObject, err := capture("git", "ls-remote", "https://github.com/"+caddyRepository, "refs/tags/"+caddyTag)
+	b.caddyTag = strings.TrimSpace(tag)
+	tagObject, err := capture("git", "ls-remote", "https://github.com/"+caddyRepository, "refs/tags/"+b.caddyTag)
 	if err != nil {
 		return err
 	}
@@ -154,5 +154,5 @@ func (b *build) compilePrograms(rpmCache *cache) error {
 		return err
 	}
 	return rpmCache.compileProgram("go/caddy/"+keyHash+".tar", "caddy-compile", caddyBinary, caddyBinary,
-		[]string{"./caddy", "./caddy-system-calls.list"}, "--build-arg", "caddy_tag="+caddyTag)
+		[]string{"./caddy", "./caddy-system-calls.list"}, "--build-arg", "caddy_tag="+b.caddyTag)
 }

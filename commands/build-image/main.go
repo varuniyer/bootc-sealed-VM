@@ -1,5 +1,5 @@
 // Command build-image runs as root on a build instance, from the repository's clone (see infrastructure.yaml). It
-// builds and signs a release of the VM's image.
+// builds a release of the VM's image, publishes it to the release bucket, and replaces the VM AMI.
 package main
 
 import (
@@ -31,7 +31,7 @@ type build struct {
 	releaseBucket, rpmBucket, logBucket string
 	builderBucket                       string
 	buildRun, instanceID                string
-	goVersion                           string
+	goVersion, caddyTag                 string
 	newest                              versions
 }
 
@@ -108,7 +108,7 @@ func headCommit(clone string) (string, error) {
 	return capture("git", "-C", clone, "rev-parse", "HEAD")
 }
 
-func (b *build) buildRelease() error {
+func (b *build) buildAndPublish() error {
 	if err := run("podman", "build", "--layers=false", "-o", "site", "/root/website"); err != nil {
 		return err
 	}
@@ -150,7 +150,16 @@ func (b *build) buildRelease() error {
 	if err != nil {
 		return err
 	}
-	return b.makeRelease(release)
+	if err := b.makeRelease(release); err != nil {
+		return err
+	}
+	if err := b.publish(release); err != nil {
+		return err
+	}
+	if err := b.replaceAMI(); err != nil {
+		return err
+	}
+	return b.publishReleaseOfBuild()
 }
 
 func newBuild() (*build, error) {
@@ -198,7 +207,7 @@ func main() {
 		err = b.terminateOlderBuilds()
 	}
 	if err == nil {
-		err = b.buildRelease()
+		err = b.buildAndPublish()
 	}
 	if err != nil {
 		os.Stderr.WriteString("build-image: " + err.Error() + "\n")
