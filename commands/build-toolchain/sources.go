@@ -19,7 +19,7 @@ import (
 )
 
 // source is one upstream release: index lists releases, listed's first group matches a version, address fills in url,
-// keys names a file of signing-keys, signature is an extension or "tar", and topDirectory
+// keys names a file of signing-keys, signature is an extension, "tar", "checksums", or "tag", and topDirectory
 // is set for an archive whose top directory differs from the name and version.
 type source struct {
 	name, index, listed, url, keys, signature string
@@ -99,6 +99,7 @@ var sources = []source{
 	githubSource("zlib", "madler/zlib", "v", "zlib-{version}.tar.xz", "zlib.asc", ".asc"),
 	indexedSource("bzip2", "https://sourceware.org/pub/bzip2/", listedPattern("bzip2-{version}.tar.gz"), "bzip2-{version}.tar.gz", "bzip2.asc", ".sig"),
 	githubSource("zstd", "facebook/zstd", "v", "zstd-{version}.tar.gz", "zstd.asc", ".sig"),
+	{name: "perl", index: "https://fastapi.metacpan.org/v1/release/perl", keys: "cpan.asc", signature: "checksums"},
 	githubSource("openssl", "openssl/openssl", "openssl-", "openssl-{version}.tar.gz", "openssl.asc", ".asc"),
 	{name: "python", index: "https://www.python.org/ftp/python/", listed: `href="(3\.13\.[0-9]+)/"`,
 		url: "https://www.python.org/ftp/python/{version}/Python-{version}.tar.xz", keys: "python.asc", signature: ".asc", topDirectory: new("Python-{version}")},
@@ -113,6 +114,8 @@ var sources = []source{
 	githubSource("policycoreutils", "SELinuxProject/selinux", "v", "policycoreutils-{version}.tar.gz", "selinux.asc", ".asc"),
 	indexedSource("pkg-config", "https://pkgconfig.freedesktop.org/releases/", listedPattern("pkg-config-{version}.tar.gz"), "pkg-config-{version}.tar.gz",
 		"pkg-config.asc", ".asc"),
+	indexedSource("erofs-utils", "https://git.kernel.org/pub/scm/linux/kernel/git/xiang/erofs-utils.git", `refs/tags/v(`+releaseNumber+`)\n`,
+		"", "erofs-utils.asc", "tag"),
 	githubSource("dosfstools", "dosfstools/dosfstools", "v", "dosfstools-{version}.tar.gz", "dosfstools.asc", ".sig"),
 	{name: "curl", index: "https://curl.se/download.html", listed: listedPattern("curl-{version}.tar.xz"),
 		url: "https://curl.se/download/curl-{version}.tar.xz", keys: "curl.asc", signature: ".asc"},
@@ -167,6 +170,35 @@ func (s source) address(version string) string {
 	return strings.NewReplacer("{version}", version, "{major}", major, "{series}", major+"."+minor).Replace(s.url)
 }
 
+// taggedCommit returns the commit that a tag object of the name tags.
+func taggedCommit(text, tag string) (string, bool) {
+	header, _, _ := strings.Cut(text, "\n\n")
+	match := regexp.MustCompile(`\Aobject ([0-9a-f]{40})\ntype commit\ntag ` + regexp.QuoteMeta(tag) + `\n`).FindStringSubmatch(header + "\n")
+	if match == nil {
+		return "", false
+	}
+	return match[1], true
+}
+
+var perlDownload = regexp.MustCompile(`"download_url" *: *"https://cpan\.metacpan\.org/authors/id/([A-Z])/([A-Z]{2})/([A-Z]+)/perl-(5\.[0-9]*[02468]\.[0-9]+)\.tar\.gz"`)
+
+// checkCPANEntry fails unless CPAN's checksum list states the file's SHA-256 under its name and author.
+func checkCPANEntry(list, author, name, file string) error {
+	_, entry, found := strings.Cut(list, "\n  '"+name+"' => {\n")
+	entry, _, closed := strings.Cut(entry, "\n  }")
+	if !found || !closed || !strings.Contains(entry, "'cpan_path' => '"+author+"'") {
+		return errors.New("the signed CHECKSUMS lacks " + name + " of " + author)
+	}
+	sum, err := signed.SHA256(file)
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(entry, "'sha256' => '"+sum+"'") {
+		return errors.New(name + " differs from the hash in the signed CHECKSUMS")
+	}
+	return nil
+}
+
 // fetchSources downloads and unpacks the newest release of each source as outputDirectory/<name>. A
 // signature covers only the contents, so the archive must hold the directory of its release.
 func fetchSources(keysDirectory, outputDirectory string) error {
@@ -180,23 +212,85 @@ func fetchSources(keysDirectory, outputDirectory string) error {
 			return err
 		}
 		keyFile := filepath.Join(keysDirectory, s.keys)
-		answer, err := fetch.Text(s.index)
+		var answer string
+		if s.signature == "tag" {
+			answer, err = execute.Output(exec.Command("git", "ls-remote", "--tags", "--refs", s.url))
+		} else {
+			answer, err = fetch.Text(s.index)
+		}
 		if err != nil {
 			return err
 		}
-		version, ok := s.newestVersion(answer)
-		if !ok {
-			return errors.New(s.index + " must name a release of " + s.name)
-		}
-		url := s.address(version)
-		var archive string
-		switch s.signature {
-		case "tar":
-			archive, err = signed.Tar(keyFile, url, work)
-		default:
-			archive = filepath.Join(work, filepath.Base(url))
-			if err = fetch.ToDirectory(work, url, url+s.signature); err == nil {
-				err = signed.Detached(keyFile, archive+s.signature, archive)
+		var version, archive string
+		if s.signature == "checksums" {
+			// The answer names a release's upload to a PAUSE account. PAUSE signs the CHECKSUMS of every account, so the
+			// list vouches for the upload, and the release managers' accounts here vouch for the uploader.
+			match := perlDownload.FindStringSubmatch(answer)
+			if match == nil || !slices.Contains([]string{"BOOK", "HAARG", "LEONT", "PEVANS", "SHAY"}, match[3]) {
+				return errors.New("MetaCPAN must name a stable Perl of a release manager")
+			}
+			author := match[1] + "/" + match[2] + "/" + match[3]
+			version = match[4]
+			name := "perl-" + version + ".tar.gz"
+			base := "https://www.cpan.org/authors/id/" + author + "/"
+			archive = filepath.Join(work, name)
+			list, checked := filepath.Join(work, "CHECKSUMS"), filepath.Join(work, "checked")
+			if err := fetch.ToDirectory(work, base+name, base+"CHECKSUMS"); err != nil {
+				return err
+			}
+			if err := signed.Cleartext(keyFile, list, checked); err != nil {
+				return err
+			}
+			content, err := os.ReadFile(checked)
+			if err != nil {
+				return err
+			}
+			if err := checkCPANEntry(string(content), author, name, archive); err != nil {
+				return err
+			}
+		} else {
+			var ok bool
+			if version, ok = s.newestVersion(answer); !ok {
+				return errors.New(s.index + " must name a release of " + s.name)
+			}
+			url := s.address(version)
+			switch s.signature {
+			case "tar":
+				archive, err = signed.Tar(keyFile, url, work)
+			case "tag":
+				clone, tag := filepath.Join(work, "clone"), "v"+version
+				if err := execute.Run(exec.Command("git", "clone", "-q", "--depth", "1", "--branch", tag, url, clone)); err != nil {
+					return err
+				}
+				object, err := execute.Output(exec.Command("git", "-C", clone, "cat-file", "tag", tag))
+				if err != nil {
+					return err
+				}
+				const begin = "-----BEGIN PGP SIGNATURE-----"
+				text, armor, found := strings.Cut(object, begin)
+				if !found {
+					return errors.New("the tag " + tag + " must carry a signature")
+				}
+				payload := filepath.Join(work, "tag")
+				if err := errors.Join(os.WriteFile(payload, []byte(text), 0o644), os.WriteFile(payload+".asc", []byte(begin+armor), 0o644)); err != nil {
+					return err
+				}
+				if err := signed.Detached(keyFile, payload+".asc", payload); err != nil {
+					return err
+				}
+				commit, ok := taggedCommit(text, tag)
+				if !ok {
+					return errors.New("the signed tag must be the tag " + tag + " of a commit")
+				}
+				archive = filepath.Join(work, s.name+"-"+version+".tar")
+				if err := execute.Run(exec.Command("git", "-C", clone, "archive", "--prefix="+s.name+"-"+version+"/", "-o", archive, commit)); err != nil {
+					return err
+				}
+			default:
+				archive = filepath.Join(work, filepath.Base(url))
+				if err = fetch.ToDirectory(work, url, url+s.signature); err == nil {
+					err = signed.Detached(keyFile, archive+s.signature, archive)
+				}
 			}
 		}
 		if err != nil {
