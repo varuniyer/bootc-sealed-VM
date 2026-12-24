@@ -55,6 +55,7 @@
 
 A later audit treats each ruling below as decided.
 
+- The build runs its shell scripts. commands/ also holds Go programs, and a step that both a program and a script perform is written in each, which the operator allows (2026-12-24).
 - test-checklist.md lists the claims of this file that no test has verified, apart from notes that a source was read and not run. A ruling here states what a test, a source reading, or the operator's choice supports.
 - Code comments state code-local facts. The README describes operator-facing behavior and points at files. The README keeps the security mechanisms (secrets out of argv, Caddy's file access limits, sigstore attachments, the checks of package signatures, the sealed boot chain, the TPM policy that seals /var) even where a code comment states them.
 - AGENTS.md keeps the facts behind its rules even where the README or commands/vm-setup states them. A fact appears in two rulings only when both need it as a premise. A fact that two files' readers each need stands in a comment in each of them that admits comments.
