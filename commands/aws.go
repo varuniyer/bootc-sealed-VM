@@ -27,25 +27,30 @@ func send(purpose string, request *http.Request) (string, bool) {
 	return body, true
 }
 
-// awsAPI calls the action target of the AWS service whose endpoint prefix is service with the JSON
-// request, as the VM's instance role, and returns the response.
-var awsAPI = func(service string, target string, request string) (string, bool) {
+// InstanceMetadata returns a function that reads a path under IMDS's meta-data with one session token.
+func InstanceMetadata() (func(path string) (string, bool), bool) {
 	tokenRequest, err := http.NewRequest("PUT", imdsURL+"/api/token", nil)
 	if err != nil {
-		return "", false
+		return nil, false
 	}
 	tokenRequest.Header.Set("X-aws-ec2-metadata-token-ttl-seconds", "60")
 	token, ok := send("The request for an IMDS token", tokenRequest)
-	if !ok {
-		return "", false
-	}
-	fetchMetadata := func(path string) (string, bool) {
+	return func(path string) (string, bool) {
 		metadataRequest, err := http.NewRequest("GET", imdsURL+"/meta-data/"+path, nil)
 		if err != nil {
 			return "", false
 		}
 		metadataRequest.Header.Set("X-aws-ec2-metadata-token", token)
 		return send("The IMDS request for "+path, metadataRequest)
+	}, ok
+}
+
+// awsAPI calls the action target of the AWS service whose endpoint prefix is service with the JSON
+// request, as the VM's instance role, and returns the response.
+var awsAPI = func(service string, target string, request string) (string, bool) {
+	fetchMetadata, ok := InstanceMetadata()
+	if !ok {
+		return "", false
 	}
 	region, ok := fetchMetadata("placement/region")
 	if !ok {
