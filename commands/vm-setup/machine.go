@@ -47,8 +47,6 @@ func onlyMatch(pattern string) (string, error) {
 	return paths[0], nil
 }
 
-var readFile = os.ReadFile
-
 // deviceNumbers returns the major and minor numbers of the device file at path.
 var deviceNumbers = func(path string) (uint64, uint64, error) {
 	var status syscall.Stat_t

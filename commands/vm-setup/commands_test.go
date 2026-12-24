@@ -60,12 +60,9 @@ func installFakeMachine(t *testing.T) *fakeMachine {
 		m.replaced = append([]string{name}, arguments...)
 		return nil
 	}
-	readFile = func(path string) ([]byte, error) {
+	readFile = func(path string) (string, bool) {
 		content, ok := m.files[path]
-		if !ok {
-			return nil, &fs.PathError{Op: "open", Path: path, Err: fs.ErrNotExist}
-		}
-		return []byte(content), nil
+		return content, ok
 	}
 	deviceNumbers = func(path string) (uint64, uint64, error) {
 		if path != "/dev/nvme0n1p2" {

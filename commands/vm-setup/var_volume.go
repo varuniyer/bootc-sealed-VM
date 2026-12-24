@@ -21,12 +21,12 @@ const pcrDirectory = "/run/systemd.pre-switch-root"
 // rootDisk returns the kernel's name of the disk that holds the root partition. The root mount is
 // composefs, backed by no block device, so the partition is the source of /sysroot's mount.
 func rootDisk() (string, error) {
-	mounts, err := readFile("/proc/self/mountinfo")
-	if err != nil {
-		return "", err
+	mounts, ok := readFile("/proc/self/mountinfo")
+	if !ok {
+		return "", errors.New("/proc/self/mountinfo could not be read")
 	}
 	source, mounted := "", false
-	for _, line := range strings.Split(string(mounts), "\n") {
+	for _, line := range strings.Split(mounts, "\n") {
 		// The mount point is the fifth field, and the source is the second field after the "-".
 		// A later line's mount covers an earlier one at the same point.
 		fields := strings.Fields(line)
@@ -47,8 +47,8 @@ func rootDisk() (string, error) {
 		return "", err
 	}
 	// Only a partition's directory in sysfs holds the file partition, and it lies in its disk's directory.
-	if _, err := readFile(device + "/partition"); err != nil {
-		return "", fmt.Errorf("%s, the source of /sysroot, is not a partition: %w", source, err)
+	if _, ok := readFile(device + "/partition"); !ok {
+		return "", fmt.Errorf("%s, the source of /sysroot, must be a partition", source)
 	}
 	return filepath.Base(filepath.Dir(device)), nil
 }
@@ -104,11 +104,11 @@ func repartVar() error {
 		return err
 	}
 	// systemd-repart adds fixate-volume-key= to the crypttab only for a volume it formatted in this run.
-	entries, err := readFile(crypttab)
-	if err != nil {
-		return err
+	entries, ok := readFile(crypttab)
+	if !ok {
+		return errors.New(crypttab + " could not be read")
 	}
-	keyIDs := regexp.MustCompile(`(?m)^var .*fixate-volume-key=([0-9a-f]{64})$`).FindAllSubmatch(entries, -1)
+	keyIDs := regexp.MustCompile(`(?m)^var .*fixate-volume-key=([0-9a-f]{64})$`).FindAllStringSubmatch(entries, -1)
 	if len(keyIDs) != 1 {
 		return fmt.Errorf("%s holds %d entries of var with a fixate-volume-key=, not one", crypttab, len(keyIDs))
 	}
