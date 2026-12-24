@@ -81,5 +81,8 @@ func makeVarDirectories() error {
 	if err := chownTree("/var/lib/caddy", caddyID, caddyID); err != nil {
 		return err
 	}
-	return runTool("", "restorecon", "-R", "/var")
+	if !relabelTrees("/var") {
+		return errors.New("relabeling /var failed")
+	}
+	return nil
 }

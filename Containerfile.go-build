@@ -151,7 +151,7 @@ COPY --from=go-release /go /go
 COPY project-sources/ /sources/project-sources/
 COPY commands/ /sources/commands/
 COPY caddy-binary/caddy-system-calls.list /sources/caddy-binary/
-COPY confined.json /sources/
+COPY confined.go-build.json /sources/confined.json
 COPY --from=commands-compile /usr/local/bin/generate-confined-configuration /usr/local/bin/
 RUN ["generate-confined-configuration"]
 
@@ -176,4 +176,4 @@ COPY --chown=0:0 --from=confined-configuration /confined.json /etc/confined.json
 # erofs-verity-image reads the image and PCR keys' public halves and the release bucket's name here.
 COPY erofs-verity-image/ /etc/erofs-verity-image/
 
-RUN ["/usr/libexec/vm-setup", "image"]
+RUN ["/usr/libexec/vm-setup", "rootfs-image"]

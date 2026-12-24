@@ -18,6 +18,7 @@ func main() {
 	}{
 		{"enable-phc", 0, func([]string) error { return enablePHC() }},
 		{"image", 0, func([]string) error { return setUpImage() }},
+		{"rootfs-image", 0, func([]string) error { return setUpRootfs() }},
 		{"repart-var", 0, func([]string) error { return repartVar() }},
 		{"unlock-var", 0, func([]string) error { return unlockVar() }},
 		{"var-directories", 0, func([]string) error { return makeVarDirectories() }},
