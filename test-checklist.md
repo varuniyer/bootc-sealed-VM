@@ -9,7 +9,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - The RPM cache reads and writes through S3 and KMS. A second build with unchanged sources and versions must restore every package, project, and Caddy from the bucket and run no fedora-rpms, projects-compile or caddy-compile stage.
 - A compose of every rebuilt package passes both of compose.sh's checks. The first build's compose must pass them.
 - The RPM bucket's second policy statement denies `s3:PutObject` and `s3:DeleteObject` to every principal other than the `bootc-build` role. A write from another principal must fail on the RPM bucket. The IAM policy simulator accepted the statement.
-- A commit to one project must compile that project alone, and a new Go release must recompile all five.
+- A commit to one project must compile that project alone, and a new Go release must recompile each.
 - The test of Caddy's Go version accepts the latest Caddy release. The first build's caddy-compile stage must pass it. It must run on a build instance.
 - The publish sequence works against ECR. After the first build, `aws ecr describe-images` must list `latest` and `candidate` for one image. The tag `sha256-<digest>.sig` must name the same attachment before and after skopeo copies the image to `latest`.
 - The build publishes its GitHub release. With a token stored, the first build must create release `v1` with `inputs.txt`, and the second must create `v2`, whose notes list the commits and versions changed since `v1`. publish-release.sh is untested against GitHub.
