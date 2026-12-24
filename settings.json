@@ -21,7 +21,6 @@
     "EROFS_VERITY_IMAGE_REPOSITORY": "EROFS-verity-image",
     "VM_AMI_NAME": "bootc-vm",
     "REPOSITORY": "bootc-sealed-VM",
-    "IMAGE_REPOSITORY_NAME": "bootc-sealed-vm",
     "GITHUB_REPOSITORY": "varuniyer/bootc-sealed-VM",
     "GITHUB_TOKEN_PARAMETER": "github-token",
     "SECUREBOOT_KEY": "alias/bootc-secureboot",

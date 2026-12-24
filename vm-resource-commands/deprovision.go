@@ -131,8 +131,7 @@ func (env environment) deprovision() string {
 			return failure
 		}
 	}
-	// CloudFormation deletes only an empty bucket. The stack's ECR repository sets EmptyOnDelete. The RPM and release
-	// buckets' policies let the build instances' role alone delete an object, so each policy goes before its objects.
+	// CloudFormation deletes only an empty bucket.
 	described, stackListed, failure := machine.DescribeStack(stack.Name)
 	if failure != "" {
 		return failure

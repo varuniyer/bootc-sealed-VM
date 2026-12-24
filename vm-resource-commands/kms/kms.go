@@ -22,10 +22,10 @@ type SigningKey struct {
 // SigningKeys returns the four signing keys that settings name.
 func SigningKeys(deploymentSettings settings.Settings) []SigningKey {
 	return []SigningKey{
-		{deploymentSettings.SecurebootKey, "RSA_2048", "Signs systemd-boot and each UKI for Secure Boot", true},
-		{deploymentSettings.PCRKey, "RSA_2048", "Signs the PCR 11 policy of each UKI", true},
-		{deploymentSettings.ImageKey, "ECC_NIST_P256", "Signs each published image", true},
-		{deploymentSettings.RPMCacheKey, "ECC_NIST_P256", "Signs each entry of the build's cache of rebuilt packages", false},
+		{deploymentSettings.SecurebootKey, "RSA_2048", "Signs each release's kernel for Secure Boot", true},
+		{deploymentSettings.PCRKey, "RSA_2048", "Signs the PCR policy of each release", true},
+		{deploymentSettings.ImageKey, "ECC_NIST_P256", "Signs each release's manifest", true},
+		{deploymentSettings.RPMCacheKey, "ECC_NIST_P256", "Signs each entry in the RPM bucket", false},
 	}
 }
 

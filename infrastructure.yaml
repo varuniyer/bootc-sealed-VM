@@ -9,8 +9,6 @@ Parameters:
     Type: String
   WebsiteRepository:
     Type: String
-  ImageRepositoryName:
-    Type: String
   ConfinedRepository:
     Type: String
   DavidRepository:
@@ -53,20 +51,6 @@ Parameters:
     Type: String
 
 Resources:
-  # Each build pushes its image under candidate, moves latest once the registry holds the signature,
-  # and removes every other signature tag. ECR expires images that are untagged when it evaluates
-  # the lifecycle rule and are more than one day old, measured from the push.
-  ImageRepository:
-    Type: AWS::ECR::Repository
-    Properties:
-      RepositoryName: !Ref ImageRepositoryName
-      EmptyOnDelete: true
-      LifecyclePolicy:
-        LifecyclePolicyText: |
-          {"rules": [
-            {"rulePriority": 1, "selection": {"tagStatus": "untagged", "countType": "sinceImagePushed", "countUnit": "days", "countNumber": 1}, "action": {"type": "expire"}}
-          ]}
-
   BuildLogBucket:
     Type: AWS::S3::Bucket
     Properties:
@@ -199,21 +183,6 @@ Resources:
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${GologdbRepository}
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${PhcClockSyncRepository}
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${ErofsVerityImageRepository}
-              - Effect: Allow
-                Action: ecr:GetAuthorizationToken
-                Resource: '*'
-              - Effect: Allow
-                Action:
-                  - ecr:ListImages
-                  - ecr:BatchCheckLayerAvailability
-                  - ecr:BatchGetImage
-                  - ecr:GetDownloadUrlForLayer
-                  - ecr:InitiateLayerUpload
-                  - ecr:UploadLayerPart
-                  - ecr:CompleteLayerUpload
-                  - ecr:PutImage
-                  - ecr:BatchDeleteImage
-                Resource: !GetAtt ImageRepository.Arn
               # vm-resources provision creates the four signing keys, and a provision after deprovision
               # moves each alias to a new key.
               - Effect: Allow
@@ -803,15 +772,6 @@ Resources:
                 Resource:
                   - !Sub ${ReleaseBucket.Arn}/latest
                   - !Sub ${ReleaseBucket.Arn}/releases/*
-              - Effect: Allow
-                Action: ecr:GetAuthorizationToken
-                Resource: '*'
-              - Effect: Allow
-                Action:
-                  - ecr:BatchCheckLayerAvailability
-                  - ecr:BatchGetImage
-                  - ecr:GetDownloadUrlForLayer
-                Resource: !GetAtt ImageRepository.Arn
   VmInstanceProfile:
     Type: AWS::IAM::InstanceProfile
     Properties:
