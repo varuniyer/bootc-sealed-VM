@@ -1,6 +1,7 @@
 package commands
 
 import (
+	"maps"
 	"math/big"
 	"math/rand"
 	"slices"
@@ -123,6 +124,45 @@ func TestIsSecretStoreKey(t *testing.T) {
 	}
 }
 
+func TestSettings(t *testing.T) {
+	cases := []struct {
+		name string
+		text string
+		want map[string]string
+		ok   bool
+	}{
+		{"strings", `{"A":"x","B_1":"it's\ny"}`, map[string]string{"A": "x", "B_1": "it's\ny"}, true},
+		{"numbers", `{"A":5,"B":5.0,"C":50e-1,"D":0,"E":999999999999999999}`, map[string]string{"A": "5", "B": "5", "C": "5", "D": "0", "E": "999999999999999999"}, true},
+		{"list", `{"A":["x","y z"],"B":[]}`, map[string]string{"A": "x, y z", "B": ""}, true},
+		{"empty", `{}`, map[string]string{}, true},
+		{"repeated name", `{"A":"1","A":"2"}`, map[string]string{"A": "2"}, true},
+		{"lowercase name", `{"a":"x"}`, nil, false},
+		{"name with a dash", `{"A-B":"x"}`, nil, false},
+		{"name with a leading digit", `{"1A":"x"}`, nil, false},
+		{"empty name", `{"":"x"}`, nil, false},
+		{"negative number", `{"A":-1}`, nil, false},
+		{"fraction", `{"A":0.5}`, nil, false},
+		{"too large", `{"A":1000000000000000000}`, nil, false},
+		{"exponent too large", `{"A":1e400}`, nil, false},
+		{"nested object", `{"A":{"B":"x"}}`, nil, false},
+		{"list of numbers", `{"A":[1]}`, nil, false},
+		{"true", `{"A":true}`, nil, false},
+		{"null", `{"A":null}`, nil, false},
+		{"not an object", `["x"]`, nil, false},
+		{"invalid JSON", `{"A":"x"`, nil, false},
+		{"trailing text", `{"A":"x"} x`, nil, false},
+		{"invalid UTF-8", "{\"A\":\"\xff\"}", nil, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, ok := Settings(c.text)
+			if ok != c.ok || !maps.Equal(got, c.want) {
+				t.Errorf("Settings(%q) = %q, %v, want %q, %v", c.text, got, ok, c.want, c.ok)
+			}
+		})
+	}
+}
+
 func TestSettingAssignments(t *testing.T) {
 	cases := []struct {
 		name string
@@ -134,7 +174,7 @@ func TestSettingAssignments(t *testing.T) {
 		{"numbers", `{"A":5,"B":5.0,"C":50e-1,"D":0,"E":999999999999999999}`, "A='5'\nB='5'\nC='5'\nD='0'\nE='999999999999999999'\n", true},
 		{"list", `{"A":["x","y z"],"B":[]}`, "A='x, y z'\nB=''\n", true},
 		{"empty", `{}`, "", true},
-		{"repeated name", `{"A":"1","A":"2"}`, "A='1'\nA='2'\n", true},
+		{"repeated name", `{"A":"1","A":"2"}`, "A='2'\n", true},
 		{"newline in a string", `{"A":"x\ny"}`, "A='x\ny'\n", true},
 		{"lowercase name", `{"a":"x"}`, "", false},
 		{"name with a dash", `{"A-B":"x"}`, "", false},

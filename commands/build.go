@@ -1,37 +1,35 @@
 package commands
 
 import (
+	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 )
 
-// settingName is an uppercase shell variable name.
-var settingName = regexp.MustCompile(`\A[A-Z][A-Z0-9_]*\z`)
-
 // integerText matches at most 18 digits, so strconv.Atoi returns the exact value of each match.
 var integerText = regexp.MustCompile(`\A[0-9]{1,18}\z`)
 
-// SettingAssignments returns a bash assignment of each member of settings, the JSON object of
-// settings.json, on a line of its own, like REPOSITORY='bootc-sealed-VM'.
-func SettingAssignments(settings string) (string, bool) {
-	start, ok := DocumentStart(settings)
+// Settings returns each member of document, the JSON object of settings.json, as text: a string as it is, an integer
+// from 0 to 999999999999999999 in decimal digits, and an array of strings joined by ", ".
+func Settings(document string) (map[string]string, bool) {
+	start, ok := DocumentStart(document)
 	if !ok {
-		return "", false
+		return nil, false
 	}
-	entries, ok := ReadEntries(settings, start)
+	entries, ok := ReadEntries(document, start)
 	if !ok {
-		return "", false
+		return nil, false
 	}
-	var out strings.Builder
+	members := map[string]string{}
 	for _, entry := range entries {
-		// A setting is a string's text, a number's decimal digits when it is an integer from 0 to
-		// 999999999999999999, or an array of strings joined by ", ".
 		var value string
-		valid := settingName.MatchString(entry.Key)
-		if byteAt(settings, entry.Start) == '[' {
-			items, ok := ItemStarts(settings, entry.Start)
+		// A setting's name is uppercase letters, digits, and underscores, and begins with a letter.
+		valid := regexp.MustCompile(`\A[A-Z][A-Z0-9_]*\z`).MatchString(entry.Key)
+		if byteAt(document, entry.Start) == '[' {
+			items, ok := ItemStarts(document, entry.Start)
 			valid = valid && ok
 			var texts []string
 			for _, itemStart := range items {
@@ -39,23 +37,37 @@ func SettingAssignments(settings string) (string, bool) {
 					break
 				}
 				var item string
-				item, valid = StringAt(settings, itemStart)
+				item, valid = StringAt(document, itemStart)
 				texts = append(texts, item)
 			}
 			value = strings.Join(texts, ", ")
-		} else if scalar, ok := ReadScalar(settings, entry.Start); ok && scalar.Kind == '0' {
+		} else if scalar, ok := ReadScalar(document, entry.Start); ok && scalar.Kind == '0' {
 			n, ok := ParseInteger(scalar.Text)
 			valid = valid && ok
 			value = strconv.Itoa(n)
 		} else {
 			var ok bool
-			value, ok = StringAt(settings, entry.Start)
+			value, ok = StringAt(document, entry.Start)
 			valid = valid && ok
 		}
 		if !valid {
-			return "", false
+			return nil, false
 		}
-		out.WriteString(entry.Key + "='" + strings.ReplaceAll(value, "'", `'\''`) + "'\n")
+		members[entry.Key] = value
+	}
+	return members, true
+}
+
+// SettingAssignments returns a bash assignment of each member of document, the JSON object of
+// settings.json, on a line of its own, like REPOSITORY='bootc-sealed-VM'.
+func SettingAssignments(document string) (string, bool) {
+	members, ok := Settings(document)
+	if !ok {
+		return "", false
+	}
+	var out strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(members)) {
+		out.WriteString(name + "='" + strings.ReplaceAll(members[name], "'", `'\''`) + "'\n")
 	}
 	return out.String(), true
 }
