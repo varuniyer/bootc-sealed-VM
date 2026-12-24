@@ -52,7 +52,7 @@ func build(ctx context.Context) error {
 		return err
 	}
 	// podman build also commits the stage as an image, which this removes.
-	image, err := execute.Output(exec.CommandContext(ctx, "podman", "build", "-q", "--layers=false", "--pull=never", "--target", "vm-resources-binary", "--output", root, "-f", "Containerfile.go-build", "."))
+	image, err := execute.Output(exec.CommandContext(ctx, "podman", "build", "-q", "--layers=false", "--pull=never", "--target", "vm-resources-binary", "--output", root, "-f", "Containerfile", "."))
 	if err != nil {
 		return err
 	}

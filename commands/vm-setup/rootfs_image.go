@@ -2,7 +2,7 @@ package main
 
 import "os"
 
-// setUpRootfs applies the build-time mutations of Containerfile.go-build's rootfs stage.
+// setUpRootfs applies the build-time mutations of the Containerfile's rootfs stage.
 func setUpRootfs() error {
 	roots := []string{"/usr", "/etc"}
 	if err := removeGroupAndOtherWrite(roots); err != nil {

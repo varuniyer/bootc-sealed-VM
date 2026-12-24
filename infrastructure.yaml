@@ -412,7 +412,7 @@ Resources:
                   ExecStart=mkdir -p /root/.config/containers/registries.d
                   ExecStart=cp containers/sigstore-attachments.yaml /root/.config/containers/registries.d/
                   ExecStart=podman pull -q --signature-policy containers/base-image-policy.json registry.access.redhat.com/ubi10/go-toolset:latest
-                  ExecStart=podman build -q --layers=false --pull=never -f Containerfile.go-build --target go-release -t localhost/go-release .
+                  ExecStart=podman build -q --layers=false --pull=never --target go-release -t localhost/go-release .
                   ExecStart=podman create --name go-release localhost/go-release true
                   ExecStart=podman cp go-release:/go /go
                   ExecStart=podman cp go-release:/go-version .
@@ -519,7 +519,7 @@ Resources:
                   ExecStart=mkdir -p /root/.config/containers/registries.d
                   ExecStart=cp containers/sigstore-attachments.yaml /root/.config/containers/registries.d/
                   ExecStart=podman pull -q --signature-policy containers/base-image-policy.json registry.access.redhat.com/ubi10/go-toolset:latest
-                  ExecStart=podman build -q --layers=false --pull=never -f Containerfile.go-build --target go-release -t localhost/go-release .
+                  ExecStart=podman build -q --layers=false --pull=never --target go-release -t localhost/go-release .
                   ExecStart=podman create --name go-release localhost/go-release true
                   ExecStart=podman cp go-release:/go /go
                   ExecStart=podman cp go-release:/go-version .
@@ -736,7 +736,7 @@ Resources:
                 Action: states:StartExecution
                 Resource: !Ref BuildStateMachine
   # The daily build includes the latest package updates. The VM fetches it within an hour
-  # of its publication, as confined.go-build.json's update service runs.
+  # of its publication, as confined.json's update service runs.
   DailyBuild:
     Type: AWS::Events::Rule
     Properties:
