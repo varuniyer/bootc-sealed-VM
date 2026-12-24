@@ -26,7 +26,7 @@ Each build pins the root's composefs digest in a unified kernel image (UKI) when
 
 Fedora CoreOS signs its packages and OS updates, and its boot chain verifies up to the kernel. On GCE it boots through a shim that Microsoft's UEFI CA signs, which the firmware's default keys trust ([fedora-coreos-tracker#346](https://github.com/coreos/fedora-coreos-tracker/issues/346)). GRUB then loads the initramfs from `/boot` outside any signature ([Unified Kernel Support](https://fedoraproject.org/wiki/Changes/Unified_Kernel_Support_Phase_1)), and the boot checks no digest of its composefs root ([Composefs](https://docs.fedoraproject.org/en-US/fedora-coreos/composefs/)). Its TPM2 encryption of the root binds to no PCR by default and to PCR 7 at most, because the kernel command line changes with every update ([Storage](https://docs.fedoraproject.org/en-US/fedora-coreos/storage/)). Someone holding the disk can therefore change the initramfs, and the TPM still unlocks the root.
 
-The seal closes each of these gaps: the firmware's keys, the initramfs, the root's digest, and the PCR binding. The comparison holds because the image's bootc enforces that digest (see [Digest Enforcement](hardening.md#boot-chain-and-disk)). Fedora CoreOS plans the same sealed images ([fedora-coreos-tracker#1719](https://github.com/coreos/fedora-coreos-tracker/issues/1719)).
+The seal closes each of these gaps: the firmware's keys, the initramfs, the root's digest, and the PCR binding. The comparison holds because the image's bootc enforces that digest (see [OS Integrity](hardening.md#boot-chain-and-disk)). Fedora CoreOS plans the same sealed images ([fedora-coreos-tracker#1719](https://github.com/coreos/fedora-coreos-tracker/issues/1719)).
 
 ### Services in pure Go
 

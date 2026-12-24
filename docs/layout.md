@@ -37,6 +37,6 @@
 
 ## Configuration
 - `setup-root-conf.toml` configures the initramfs's `/etc` and `/var` mounts (see [Stateless Configuration](architecture.md)).
-- `kernel-arguments.toml` holds the kernel arguments that the build puts on the UKI's command line.
+- `kernel-command-line` holds the kernel arguments that the build puts on the UKI's command line.
 - `modules-load.d/` holds the one list of the modules loaded at boot, from which the build generates the blocklist of every other module (see [Kernel](hardening.md#kernel)).
 - `containers/` holds the signature policy for image updates. `policy.json` accepts local `containers-storage` images, so the build can install the image it just built. `sigstore-attachments.yaml` turns on sigstore attachments, so the VM reads image signatures from the registry. `sigpolicy.toml` asks `bootc install` to record the image as signed, which bootc's composefs backend honors from bootc 1.17.7 on (bootc#2734), and `policy.json` checks each update's signature as bootc fetches it. `base-image-policy.json` and `SIGSTORE-redhat-release3` are the signature policy and key for Red Hat's Go image (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)).
