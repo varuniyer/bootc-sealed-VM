@@ -488,17 +488,35 @@ Resources:
               - Effect: Allow
                 Action: ssm:GetParameters
                 Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BuildParameterPath}build-instance-ami-id
-  # One execution starts a test instance and a build instance, which share the execution's name. The daily rule, the push rule, and vm-resources
-  # provision all start builds through this state machine. RunInstances takes a launch template's
-  # default version unless the request names one, so each launch names the latest.
+              # A run ends its own instances, found by their BuildRun tag.
+              - Effect: Allow
+                Action: ec2:DescribeInstances
+                Resource: '*'
+              - Effect: Allow
+                Action: ec2:TerminateInstances
+                Resource: !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:instance/*
+                Condition:
+                  StringEquals:
+                    ec2:ResourceTag/Name:
+                      - !Ref BuildInstanceName
+                      - !Ref TestInstanceName
+  # A run of this machine terminates whichever of its instances still runs after 38 waits of five minutes, because user
+  # data may omit its own timer. RunInstances takes a launch template's default version unless the request names one,
+  # so each launch names the latest.
   BuildStateMachine:
     Type: AWS::StepFunctions::StateMachine
     Properties:
       StateMachineName: bootc-build
       RoleArn: !GetAtt BuildStateMachineRole.Arn
       Definition:
-        StartAt: RunTestInstance
+        StartAt: StartTimer
         States:
+          StartTimer:
+            Type: Pass
+            Result:
+              waits: 0
+            ResultPath: $.timer
+            Next: RunTestInstance
           RunTestInstance:
             Type: Task
             Resource: arn:aws:states:::aws-sdk:ec2:runInstances
@@ -513,7 +531,11 @@ Resources:
                   Tags:
                     - Key: BuildRun
                       Value.$: $$.Execution.Name
-            ResultPath: $.TestInstance
+            ResultPath: $.testInstance
+            Catch:
+              - ErrorEquals: [States.ALL]
+                ResultPath: $.launchFailure
+                Next: WaitForInstances
             Next: RunBuildInstance
           RunBuildInstance:
             Type: Task
@@ -529,7 +551,80 @@ Resources:
                   Tags:
                     - Key: BuildRun
                       Value.$: $$.Execution.Name
-            End: true
+            ResultPath: $.buildInstance
+            Catch:
+              - ErrorEquals: [States.ALL]
+                ResultPath: $.launchFailure
+                Next: WaitForInstances
+            Next: WaitForInstances
+          WaitForInstances:
+            Type: Wait
+            Seconds: 300
+            Next: FindInstances
+          # The retries outlast the instances' limit, so a transient EC2 failure delays the termination until a retry succeeds.
+          FindInstances:
+            Type: Task
+            Resource: arn:aws:states:::aws-sdk:ec2:describeInstances
+            Parameters:
+              Filters:
+                - Name: tag:BuildRun
+                  Values.$: States.Array($$.Execution.Name)
+                - Name: instance-state-name
+                  Values: [pending, running, stopping, stopped]
+            ResultSelector:
+              ids.$: $.Reservations[*].Instances[*].InstanceId
+            ResultPath: $.found
+            Retry:
+              - ErrorEquals: [States.ALL]
+                IntervalSeconds: 10
+                BackoffRate: 2
+                MaxDelaySeconds: 300
+                MaxAttempts: 100
+            Next: CheckInstances
+          CheckInstances:
+            Type: Choice
+            Choices:
+              - Variable: $.found.ids[0]
+                IsPresent: false
+                Next: CheckLaunches
+              - Variable: $.launchFailure
+                IsPresent: true
+                Next: TerminateInstances
+              - Variable: $.timer.waits
+                NumericGreaterThanEquals: 37
+                Next: TerminateInstances
+            Default: CountWait
+          CountWait:
+            Type: Pass
+            Parameters:
+              waits.$: States.MathAdd($.timer.waits, 1)
+            ResultPath: $.timer
+            Next: WaitForInstances
+          TerminateInstances:
+            Type: Task
+            Resource: arn:aws:states:::aws-sdk:ec2:terminateInstances
+            Parameters:
+              InstanceIds.$: $.found.ids
+            ResultPath: $.terminated
+            Retry:
+              - ErrorEquals: [States.ALL]
+                IntervalSeconds: 10
+                BackoffRate: 2
+                MaxDelaySeconds: 300
+                MaxAttempts: 100
+            Next: CheckLaunches
+          CheckLaunches:
+            Type: Choice
+            Choices:
+              - Variable: $.launchFailure
+                IsPresent: true
+                Next: LaunchFailed
+            Default: InstancesEnded
+          LaunchFailed:
+            Type: Fail
+            Error: LaunchFailed
+          InstancesEnded:
+            Type: Succeed
 
   BuildRuleRole:
     Type: AWS::IAM::Role

@@ -16,6 +16,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - The build removes old signature tags from ECR. After the second build, the ECR repository's tags must be `latest`, `candidate`, and one signature tag.
 - The build checks each signature it attaches. The first build's log must show `Signature verification OK` twice. It must also show `Verified OK` after the PCR policy's signature and after the image payload's signature.
 - `vm-setup image`'s `lsinitrd` check passes on the built initramfs. The first build must pass it.
+- AGENTS.md has the state machine end each run's instances. A run in the deployment's account whose instances omit their timer, and one whose second launch fails, both end with the instances terminated, the first after 190 minutes.
 - The state machine launches a build under its role's policy, which denies `ec2:RunInstances` on an AMI that Fedora's account does not own. The first build must start.
 - `vm-resources provision` reports a failed execution it started before a build instance or VM AMI appears. The fake account verified failure reporting and delayed visibility of both executions and instances. In a test account, check the same wait with the operator's `states:DescribeExecution` permission and a launch that fails.
 - The stack accepts the launch template's version number. The next stack update by provision or apply-settings must succeed.

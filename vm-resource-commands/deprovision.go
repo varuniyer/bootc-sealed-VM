@@ -85,8 +85,8 @@ func (env environment) deprovision() string {
 		return failure
 	}
 
-	// A build execution ends once its instance launches, so terminating the instances stops each
-	// build, which would otherwise register a VM AMI after the deletion.
+	// A run of the build state machine launches both instances at its start, so terminating them stops each build,
+	// which would otherwise register a VM AMI after the deletion. The run then ends within its five-minute wait.
 	instanceIDs := buildAndTestInstances
 	if vmFound {
 		instanceIDs = append(instanceIDs, vmInstanceID)
