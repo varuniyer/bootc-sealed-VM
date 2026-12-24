@@ -469,7 +469,7 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 			status = cloudformationtypes.StackStatusCreateComplete
 		}
 		account.stack = &fakeStack{status: status, template: changeSet.template, parameters: changeSet.parameters, outputs: map[string]string{
-			"BuildLogBucket": "bootc-build-logs-" + fakeAccountID, "BuildRpmBucket": "bootc-build-rpms-" + fakeAccountID, "BuildStateMachineArn": "arn:aws:states:us-east-2:" + fakeAccountID + ":stateMachine:bootc-build", "VmInterface": "eni-1", "VmPlacementGroup": "bootc-vm",
+			"BuildLogBucket": "bootc-build-logs-" + fakeAccountID, "BuildRpmBucket": "bootc-build-rpms-" + fakeAccountID, "ReleaseBucket": "bootc-releases-" + fakeAccountID, "BuildStateMachineArn": "arn:aws:states:us-east-2:" + fakeAccountID + ":stateMachine:bootc-build", "VmInterface": "eni-1", "VmPlacementGroup": "bootc-vm",
 		}}
 		account.rpmBucketPolicy = true
 		return &cloudformation.ExecuteChangeSetOutput{}, nil
