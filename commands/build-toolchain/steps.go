@@ -60,6 +60,16 @@ func concatenate(destination string, files ...string) error {
 	return os.WriteFile(destination, content, 0o644)
 }
 
+// removeLibtoolArchives removes the .la files under directory, which would name the sysroot's directories.
+func removeLibtoolArchives(directory string) error {
+	return filepath.WalkDir(directory, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".la") {
+			return err
+		}
+		return os.Remove(path)
+	})
+}
+
 // readCounted returns the file's content, and fails unless it holds the text count times.
 func readCounted(file, text string, count int) (string, error) {
 	content, err := os.ReadFile(file)
@@ -335,7 +345,7 @@ func (b *builder) crossSteps() []step {
 		{"make", "make", b.autotools()},
 		{"sed", "sed", b.autotools()},
 		{"tar", "tar", b.autotools()},
-		{"xz", "xz", b.autotools("--disable-static")},
+		{"xz", "xz", b.withoutStatic()},
 		{"e2fsprogs", "e2fsprogs", b.e2fsprogs},
 		{"binutils", "binutils", b.binutils},
 		{"gcc", "gcc", b.gcc},
@@ -390,13 +400,7 @@ func (b *builder) cross() error {
 	if err := os.RemoveAll(b.crossPrefix()); err != nil {
 		return err
 	}
-	// The libtool archives would name the sysroot's directories.
-	return filepath.WalkDir(b.sysroot+"/usr/lib", func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || !strings.HasSuffix(path, ".la") {
-			return err
-		}
-		return os.Remove(path)
-	})
+	return removeLibtoolArchives(b.sysroot + "/usr/lib")
 }
 
 // runSteps runs the steps in order. A step's stamp in the work directory records that it has run, so a later run skips it.
