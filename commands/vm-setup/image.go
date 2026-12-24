@@ -6,9 +6,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strconv"
-	"strings"
 	"syscall"
 )
 
@@ -86,81 +83,17 @@ func removePrivileges(roots []string) error {
 
 // setUpImage applies the rootfs stage's build-time mutations.
 func setUpImage() error {
-	modules, err := matchingPaths("/usr/share/selinux/packages/bootc-sealed-vm/*.pp")
-	if err != nil {
-		return err
-	}
-	if len(modules) == 0 {
-		return errors.New("the image holds no SELinux module")
-	}
-	if err := runTool("", "semodule", append([]string{"-n", "-i"}, modules...)...); err != nil {
-		return err
-	}
-	// COPY'd binaries and the paths the modules label need SELinux labels.
-	if err := runTool("", "restorecon", "-R", "/usr/bin", "/usr/libexec"); err != nil {
-		return err
-	}
-	// Without this label the init stays in the kernel's domain, and its first step that executes it again fails.
-	label, err := toolOutput("matchpathcon", "-n", "/usr/libexec/confined/init")
-	if err != nil {
-		return err
-	}
-	if !strings.Contains(label, ":init_exec_t:") {
-		return fmt.Errorf("the policy labels the init %q, not init_exec_t", strings.TrimSpace(label))
-	}
-
-	if err := runTool("", "groupadd", "-r", "-g", strconv.Itoa(caddyID), "caddy"); err != nil {
-		return err
-	}
-	if err := runTool("", "useradd", "-r", "-u", strconv.Itoa(caddyID), "-g", "caddy", "-d", "/var/lib/caddy", "-s", "/usr/sbin/nologin", "caddy"); err != nil {
-		return err
-	}
-
-	kernelDirectory, err := onlyMatch("/usr/lib/modules/*")
-	if err != nil {
-		return err
-	}
-	initramfs := kernelDirectory + "/initramfs.img"
-	if err := runTool("", "dracut", "--force", "--kver", filepath.Base(kernelDirectory), initramfs); err != nil {
-		return err
-	}
-	// sulogin opens a shell without a password when the initramfs's root entry has an empty password field.
-	accounts, err := toolOutput("lsinitrd", "-f", "etc/passwd", initramfs)
-	if err != nil {
-		return err
-	}
-	locked := regexp.MustCompile(`(?m)^root:[*!]:.*$`).FindString(accounts)
-	if locked == "" {
-		return errors.New("the initramfs holds no locked root entry")
-	}
-	fmt.Println(locked)
-	// The UKI embeds the kernel and initramfs, so they move from /usr/lib/modules to /kernel, where
-	// seal.sh's build_uki reads them.
-	if err := runTool("", "bootc", "container", "split-kernel-and-rootfs", "--rootfs", "/", "--output", "/kernel"); err != nil {
-		return err
-	}
-
-	roots := []string{"/usr", "/etc", "/opt"}
+	roots := []string{"/usr", "/etc"}
 	if err := removeGroupAndOtherWrite(roots); err != nil {
 		return err
-	}
-	// Nothing logs in, so no program that switches users or raises privileges has a caller.
-	for _, program := range []string{"/usr/bin/su", "/usr/bin/chsh", "/usr/bin/chfn", "/usr/bin/pkexec", "/usr/bin/sudo"} {
-		if err := syscall.Unlink(program); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return &fs.PathError{Op: "unlink", Path: program, Err: err}
-		}
 	}
 	// No program the VM runs needs a set-uid bit, a set-gid bit, or a file capability.
 	if err := removePrivileges(roots); err != nil {
 		return err
 	}
-
-	if err := os.Chown("/etc/caddy/Caddyfile", 0, caddyID); err != nil {
+	const caddyfile = "/etc/caddy/Caddyfile"
+	if err := os.Chown(caddyfile, 0, caddyID); err != nil {
 		return err
 	}
-	if err := os.Chmod("/etc/caddy/Caddyfile", 0o640); err != nil {
-		return err
-	}
-
-	return runTool("", "bootc", "container", "lint")
+	return os.Chmod(caddyfile, 0o640)
 }

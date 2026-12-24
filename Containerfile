@@ -176,4 +176,4 @@ COPY --chown=0:0 --from=confined-configuration /confined.json /etc/confined.json
 # erofs-verity-image reads the image and PCR keys' public halves and the release bucket's name here.
 COPY erofs-verity-image/ /etc/erofs-verity-image/
 
-RUN ["/usr/libexec/vm-setup", "rootfs-image"]
+RUN ["/usr/libexec/vm-setup", "image"]

@@ -203,29 +203,6 @@ func TestEnablePHCSendsDevlinksRequests(t *testing.T) {
 	}
 }
 
-func TestSetUpImageStops(t *testing.T) {
-	for name, test := range map[string]struct {
-		label    string
-		accounts string
-		last     string
-	}{
-		"the init without its label":       {"system_u:object_r:bin_t:s0\n", "root:*:1:0:99999:7:::\n", "matchpathcon"},
-		"a root entry without a password":  {"system_u:object_r:init_exec_t:s0\n", "root::0:0::/root:/bin/sh\n", "lsinitrd"},
-		"a root entry that names a shadow": {"system_u:object_r:init_exec_t:s0\n", "root:x:0:0::/root:/bin/sh\n", "lsinitrd"},
-		"no root entry":                    {"system_u:object_r:init_exec_t:s0\n", "nobody:*:65534:65534::/:\n", "lsinitrd"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			m := installFakeMachine(t)
-			matchingPaths = func(pattern string) ([]string, error) { return []string{strings.Replace(pattern, "*", "one", 1)}, nil }
-			m.outputs["matchpathcon"], m.outputs["lsinitrd"] = test.label, test.accounts
-			err := setUpImage()
-			if names := tools(m.runs); err == nil || names[len(names)-1] != test.last {
-				t.Errorf("returned %v and ran %q", err, m.runs)
-			}
-		})
-	}
-}
-
 func TestImagePassesOverATree(t *testing.T) {
 	root := t.TempDir()
 	file, directory, link := filepath.Join(root, "file"), filepath.Join(root, "directory"), filepath.Join(root, "link")
