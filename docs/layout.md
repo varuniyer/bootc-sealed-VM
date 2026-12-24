@@ -2,41 +2,37 @@
 
 ## Build & Provisioning
 - `Containerfile` defines the multi-stage build.
-- `scripts/` holds the scripts that the rootfs stage copies to `/opt/scripts`: `imds.sh` holds the IMDS session and metadata lookup that `aws-api.sh` and `build-and-publish.sh` source. The other scripts belong to the files that name them below.
-- `commands/build-vm-resources` compiles the `vm-resources` binary from `vm-resource-commands/` and writes it to `./vm-resources` (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)).
+- `commands/build-vm-resources/` compiles the `vm-resources` binary from `vm-resource-commands/` and writes it to `./vm-resources` (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)).
 - `vm-resource-commands/` holds the Go source of `vm-resources`, whose commands `./vm-resources help` lists (see [Deployment & Configuration](deployment.md)), with `machine/`, which holds every call that leaves the program.
-- `commands/` holds the Go module of the commands that the VM and the build run (see [Commands](architecture.md)). Its `vm-setup/` holds the `vm-setup` binary, whose `image` command applies the rootfs stage's build-time mutations.
-- `settings.json` holds the deployment settings (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)), and the names the `vm-resources` commands share with `build-and-publish.sh` or the stack: the VM AMI, this repository's ECR and CodeCommit repositories, the website's and the projects' CodeCommit repositories, the key aliases, the build instances' name, the build log's key, and the two parameter paths.
-- `fetch-url.sh` holds the download with retries, and the lookup of a GitHub repository's latest release tag, that the build's scripts source.
-- `install-go.sh` and `google-linux-signing-key.pub` download a Go release from go.dev, which the script accepts only under Google's GPG signature (see [Caddy](architecture.md) and [Compiling Commands](architecture.md)).
-- `rebuild-rpm.sh` holds the `rebuild_rpm` function that `bootc/build.sh` and `fedora/rebuild-packages.sh` source.
+- `commands/` holds the Go module of the commands that the VM and the build run (see [Commands](architecture.md)). Its `build-image/` holds the build (see [Builds](architecture.md)), `start-build/` and `test-projects/` are the first programs of the build and test instances, `install-go/`, `build-toolchain/`, `fetch-llvm/`, `build-kernel/`, `compile-selinux-policy/`, `compile-projects/`, `fetch-tailscale-release/`, `compile-caddy/`, `generate-confined-configuration/`, and `make-image-data/` serve the stages that their names or `Containerfile` give them, `fetch/`, `golang/`, `signed/`, `kconfig/`, `execute/`, `codecommit/`, `sources/`, and `stdio/` hold what these programs share, `authenticode/` and `uefivars/` write the Secure Boot signature and the AMI's UEFI variable store, and `vm-setup/` holds the `vm-setup` binary, whose `image` command applies the rootfs stage's build-time mutations.
+- `settings.json` holds the deployment settings (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)), and the names the `vm-resources` commands share with the build or the stack: the region, the VM AMI, this repository's CodeCommit repository, the website's and the six projects' CodeCommit repositories, the key aliases, the build instances' name, the build log's key, and the two parameter paths.
+- `builder-signing-key.pub`, once committed, is the public key under which the build accepts a builder (see [Source Builder](architecture.md)).
+- `commands/golang/` and `google-linux-signing-key.pub` download a Go release from go.dev, which the build accepts only under Google's GPG signature (see [Caddy](architecture.md) and [Compiling Commands](architecture.md)).
 - `infrastructure.yaml` is the CloudFormation template for the deployment's resources outside the VM (see [Provision the VM](deployment.md#2-provision-the-vm)).
-- `build-and-publish.sh` is the build that each build instance runs (see [Builds](architecture.md)).
-- `publish-release.sh` publishes each build's GitHub release.
-- `compile-projects.sh` is the script of the `projects-compile` stage (see [Project Sources](architecture.md)).
-- `commands/test-projects` runs each project's `./check` on a test instance. `commands/sources` names the sources of its verdict, as `sources-hash.sh` does for `build-and-publish.sh` (see [Tests](architecture.md)).
-- `seal.sh` prepares and attaches the Secure Boot and PCR signatures inside the sealing-tools image (see [Signing Keys](hardening.md#boot-chain-and-disk)).
+- `commands/build-image/github.go` publishes each build's GitHub release (see [GitHub Releases](architecture.md)).
+- `commands/compile-projects/` is the program of the `projects-compile` stage (see [Project Sources](architecture.md)).
+- `commands/test-projects/` builds each project's `./check` with `go build` and runs it on a test instance, and `commands/sources/` names the sources of its verdict for that program and `build-image` (see [Tests](architecture.md)).
 - `docs/` holds the documentation pages that `README.md` indexes.
 - `AGENTS.md` holds the rules for work on this repository, and `test-checklist.md` lists the untested claims of `AGENTS.md`.
-- `fedora/` holds the base's recipe (see [Base Image](architecture.md)). `install-builder.sh` and `builder.rpmmacros` install the builder, and `fedora.repo` is the package repository that the builder installs from. `download-source-rpms.sh` and `verify-source-rpm.sh` serve the `fedora-source-rpms` stage. `rebuild-packages.sh` is the `fedora-rpms` stage's script, and `rebuilt/` holds one directory for each package it rebuilds. `rebuilt.repo`, `manifest.yaml`, `dracut.conf`, `postprocess.sh`, and `compose.sh` serve the `fedora-compose` stage.
+- `kernel/config-fragment` holds the deployment's kernel options (see [Kernel](architecture.md)).
+- `selinux/` holds confined's SELinux module (see [SELinux](hardening.md#host)).
+- `ca-bundle/` writes the image's CA certificates (see [CA Certificates](architecture.md)).
+- `signing-keys/` holds the public keys that the build checks the kernel's, LLVM's, the reference policy's, and SELinux's releases against, and each release that the `source-builder` stage takes (see [Source Builder](architecture.md)).
+- `etc/` holds the image's `passwd`, `group`, `hosts`, and `selinux/config`.
 
 ## VM Boot and Update Files
-- `confined.json` holds the init's steps and services (see [Init](architecture.md)), and `confined.te` and `confined.fc` hold the init's SELinux module.
+- `confined.json` holds the init's steps and services (see [Init](architecture.md)).
 - `commands/vm-boot/` is the `vm-boot` binary, whose boot-configuration service runs as root on each boot and renders configuration files from Parameter Store and the secret store (see [Secret Handling](hardening.md#secrets)).
-- `scripts/aws-api.sh` calls AWS as the VM's instance role for `scripts/ecr-login.sh`.
-- `scripts/bootc-update.sh` and `scripts/ecr-login.sh` check for updates and obtain the registry password, and `scripts/lsblk-by-blkid.sh` is the `lsblk` that the update runs (see [Automatic Updates](architecture.md)).
-- The `vm-boot` binary's tailscale-up service joins the tailnet and publishes DAVid and SoloMail's ports (see [Access](access.md)).
-- `vm-setup repart-var` and `vm-setup unlock-var` create and unlock `/var`, with `var/50-var.conf`, its `systemd-repart` definition (see [Disk Encryption](hardening.md#boot-chain-and-disk)).
+- The `vm-boot` binary's tailscale-up service joins the tailnet and publishes the ports of DAVid, SoloMail, and GoLogDB (see [Access](access.md)).
+- `erofs-verity-image` creates and unlocks `/var`, updates the VM, and checks each boot (see [Releases on the VM](architecture.md)).
 - `vm-setup enable-phc` turns the clock on (see [Clock](hardening.md#host)).
 - `vm-setup var-directories` makes the directories and links under `/var` and the services' directories at each boot (see [Init](architecture.md)).
 
 ## Service Directories
-- `caddy/` holds `Caddyfile` (static, with `{$VAR}` placeholders filled from Parameter Store), and `build.sh` with `allowed_signers`, the keys it checks Caddy's release tag against (see [Caddy](architecture.md)).
-- `tailscale/` holds `fetch-release.sh`, which downloads and checks Tailscale's release, and `distsign-roots.pem`, the two root keys of Tailscale's release signatures (see [Tailscale](architecture.md)).
-- `bootc/build.sh` builds bootc's package from its attested release archives.
+- `caddy/` holds `Caddyfile` (static, with `{$VAR}` placeholders filled from Parameter Store), and `allowed_signers`, the keys that `commands/compile-caddy/` checks Caddy's release tag against (see [Caddy](architecture.md)).
+- `tailscale/` holds `distsign-roots.pem`, the two root keys of Tailscale's release signatures (see [Tailscale](architecture.md)).
 
 ## Configuration
-- `setup-root-conf.toml` configures the initramfs's `/etc` and `/var` mounts (see [Stateless Configuration](architecture.md)).
-- `kernel-command-line` holds the kernel arguments that the build puts on the UKI's command line.
-- `modules-load.d/` holds the one list of the modules loaded at boot, from which the build generates the blocklist of every other module (see [Kernel](hardening.md#kernel)).
-- `containers/` holds the signature policy for image updates. `policy.json` accepts local `containers-storage` images, so the build can install the image it just built. `sigstore-attachments.yaml` turns on sigstore attachments, so the VM reads image signatures from the registry. `sigpolicy.toml` asks `bootc install` to record the image as signed, which bootc's composefs backend honors from bootc 1.17.7 on (bootc#2734), and `policy.json` checks each update's signature as bootc fetches it. `base-image-policy.json` and `SIGSTORE-redhat-release3` are the signature policy and key for Red Hat's Go image (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)).
+- `kernel-command-line` holds the deployment's kernel arguments (see [Kernel Arguments](hardening.md#kernel)).
+- `modules-load.d/` holds the one list of the modules loaded at boot (see [Kernel](hardening.md#kernel)).
+- `containers/` holds what `build-vm-resources` verifies Red Hat's Go image with. `base-image-policy.json` is the signature policy, `SIGSTORE-redhat-release3` is its key, and `sigstore-attachments.yaml` turns on sigstore attachments, so the pull reads the signature from the registry (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)).
