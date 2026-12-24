@@ -1,6 +1,9 @@
 package signed
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,4 +30,18 @@ func Tar(keys, url, directory string) (string, error) {
 		return "", err
 	}
 	return tar, nil
+}
+
+// SHA256 returns the file's SHA-256 in hex, as a signed checksum list states it.
+func SHA256(file string) (string, error) {
+	opened, err := os.Open(file)
+	if err != nil {
+		return "", err
+	}
+	defer opened.Close()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, opened); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(hash.Sum(nil)), nil
 }
