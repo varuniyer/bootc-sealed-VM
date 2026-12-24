@@ -1,5 +1,0 @@
-# bootc applies policy.json on each fetch. From 1.17.7 on (bootc#2734), its composefs backend
-# records the image as ostree-image-signed under this setting, and each update then refuses
-# a policy.json whose default is insecureAcceptAnything.
-[install]
-enforce-container-sigpolicy = true

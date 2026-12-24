@@ -1,7 +1,0 @@
-# Fedora's kernel spec merges this file over its configuration. kCFI checks the type of every
-# indirect call's target, and the kernel's Rust code selects the integer normalization under it.
-CONFIG_CFI=y
-CONFIG_CFI_ICALL_NORMALIZE_INTEGERS=y
-# CONFIG_CFI_PERMISSIVE is not set
-# The spec checks every architecture's configuration, and x86_64's asks this under CFI.
-CONFIG_CFI_AUTO_DEFAULT=y
