@@ -336,3 +336,16 @@ func ModuleBlocklist(kernelDirectory string, loadDirectory string) (string, bool
 	sort.Strings(refused)
 	return strings.Join(refused, ""), true
 }
+
+// NewestKernel returns latest_stable's version in releases, kernel.org's releases.json.
+func NewestKernel(releases string) (string, bool) {
+	start, ok := DocumentStart(releases)
+	if !ok {
+		return "", false
+	}
+	latest, ok := memberValue(releases, start, "latest_stable")
+	if !ok {
+		return "", false
+	}
+	return memberText(releases, latest, "version")
+}
