@@ -1,0 +1,13 @@
+initcall_blacklist=algif_aead_init
+console=ttyS0
+debugfs=off
+ipv6.disable=1
+hash_pointers=always
+init_on_alloc=1
+init_on_free=1
+init=/usr/libexec/confined/init
+lockdown=confidentiality
+page_alloc.shuffle=1
+oops=panic
+panic=10
+proc_mem.force_override=ptrace
