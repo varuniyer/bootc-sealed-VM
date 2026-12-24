@@ -10,46 +10,47 @@ import (
 	"vm-resources/machine"
 )
 
-// Settings takes settings.json's keys, which are also the shell variables build-and-publish.sh sets.
+// Settings takes settings.json's keys, which the build reads too.
 type Settings struct {
-	Region                 string
-	VMInstanceType         string
-	VMBootVolumeSize       int
-	BuildInstanceType      string
-	TestInstanceType       string
-	BuildFedoraRelease     int
-	Domain                 string
-	ACMEEmail              string
-	WebsiteAliasDomains    []string
-	MailUser               string
-	MailAliasDomains       []string
-	MTASTSMode             string
-	MTASTSMaxAge           int
-	WebsiteRepository      string
-	ConfinedRepository     string
-	DavidRepository        string
-	SolomailRepository     string
-	GologdbRepository      string
-	PHCClockSyncRepository string
-	VMAMIName              string
-	Repository             string
-	ImageRepositoryName    string
-	GitHubRepository       string
-	GitHubTokenParameter   string
-	SecurebootKey          string
-	PCRKey                 string
-	ImageKey               string
-	RPMCacheKey            string
-	BuildInstanceName      string
-	BuildLog               string
-	TestInstanceName       string
-	BuildParameterPath     string
-	VMParameterPath        string
+	Region                     string
+	VMInstanceType             string
+	VMBootVolumeSize           int
+	BuildInstanceType          string
+	TestInstanceType           string
+	BuildFedoraRelease         int
+	Domain                     string
+	ACMEEmail                  string
+	WebsiteAliasDomains        []string
+	MailUser                   string
+	MailAliasDomains           []string
+	MTASTSMode                 string
+	MTASTSMaxAge               int
+	WebsiteRepository          string
+	ConfinedRepository         string
+	DavidRepository            string
+	SolomailRepository         string
+	GologdbRepository          string
+	PHCClockSyncRepository     string
+	ErofsVerityImageRepository string
+	VMAMIName                  string
+	Repository                 string
+	ImageRepositoryName        string
+	GitHubRepository           string
+	GitHubTokenParameter       string
+	SecurebootKey              string
+	PCRKey                     string
+	ImageKey                   string
+	RPMCacheKey                string
+	BuildInstanceName          string
+	BuildLog                   string
+	TestInstanceName           string
+	BuildParameterPath         string
+	VMParameterPath            string
 }
 
 // CodeCommitRepositories returns the names of the CodeCommit repositories whose main each build clones.
 func (s Settings) CodeCommitRepositories() []string {
-	return []string{s.Repository, s.WebsiteRepository, s.ConfinedRepository, s.DavidRepository, s.SolomailRepository, s.GologdbRepository, s.PHCClockSyncRepository}
+	return []string{s.Repository, s.WebsiteRepository, s.ConfinedRepository, s.DavidRepository, s.SolomailRepository, s.GologdbRepository, s.PHCClockSyncRepository, s.ErofsVerityImageRepository}
 }
 
 // jsonType names the type of the JSON value that starts with c.
@@ -218,6 +219,8 @@ func Load(path string) (Settings, string) {
 			settings.GologdbRepository, failure = readText(content, at, key, settings.GologdbRepository)
 		case "PHC_CLOCK_SYNC_REPOSITORY":
 			settings.PHCClockSyncRepository, failure = readText(content, at, key, settings.PHCClockSyncRepository)
+		case "EROFS_VERITY_IMAGE_REPOSITORY":
+			settings.ErofsVerityImageRepository, failure = readText(content, at, key, settings.ErofsVerityImageRepository)
 		case "VM_AMI_NAME":
 			settings.VMAMIName, failure = readText(content, at, key, settings.VMAMIName)
 		case "REPOSITORY":
@@ -274,6 +277,7 @@ func Load(path string) (Settings, string) {
 		textFailure("SOLOMAIL_REPOSITORY", settings.SolomailRepository),
 		textFailure("GOLOGDB_REPOSITORY", settings.GologdbRepository),
 		textFailure("PHC_CLOCK_SYNC_REPOSITORY", settings.PHCClockSyncRepository),
+		textFailure("EROFS_VERITY_IMAGE_REPOSITORY", settings.ErofsVerityImageRepository),
 		textFailure("VM_AMI_NAME", settings.VMAMIName),
 		textFailure("REPOSITORY", settings.Repository),
 		textFailure("IMAGE_REPOSITORY_NAME", settings.ImageRepositoryName),

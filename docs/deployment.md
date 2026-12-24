@@ -40,7 +40,7 @@ Then edit these settings in `settings.json`:
 - `MAIL_ALIAS_DOMAINS` lists the domains, possibly none, whose mail solomail delivers to the same mailbox as `<DOMAIN>`'s.
 - `MTA_STS_MODE` sets the MTA-STS policy's mode, which is `enforce`, `testing`, or `none`, and `MTA_STS_MAX_AGE` sets the seconds a sender keeps the policy.
 - `WEBSITE_REPOSITORY` is the name of the website's CodeCommit repository (see [Site](architecture.md)).
-- `CONFINED_REPOSITORY`, `DAVID_REPOSITORY`, `SOLOMAIL_REPOSITORY`, `GOLOGDB_REPOSITORY`, and `PHC_CLOCK_SYNC_REPOSITORY` are the names of the CodeCommit repositories of the projects (see [Project Sources](architecture.md)).
+- `CONFINED_REPOSITORY`, `DAVID_REPOSITORY`, `SOLOMAIL_REPOSITORY`, `GOLOGDB_REPOSITORY`, `PHC_CLOCK_SYNC_REPOSITORY`, and `EROFS_VERITY_IMAGE_REPOSITORY` are the names of the CodeCommit repositories of the projects (see [Project Sources](architecture.md)).
 - In `containers/policy.json`, the `*.dkr.ecr.<REGION>.amazonaws.com` key names the region of the registry whose images the VM accepts, the same region as `REGION`.
 - `REPOSITORY` is the name of this repository's CodeCommit repository, and `IMAGE_REPOSITORY_NAME` the name of its ECR repository.
 - `GITHUB_REPOSITORY` is the GitHub repository, as `<owner>/<name>`, on which each build publishes its release (see [Releases](architecture.md)).

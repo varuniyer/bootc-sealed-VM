@@ -18,6 +18,7 @@
     "SOLOMAIL_REPOSITORY": "SoloMail",
     "GOLOGDB_REPOSITORY": "GoLogDB",
     "PHC_CLOCK_SYNC_REPOSITORY": "PHC-clock-sync",
+    "EROFS_VERITY_IMAGE_REPOSITORY": "EROFS-verity-image",
     "VM_AMI_NAME": "bootc-vm",
     "REPOSITORY": "bootc-sealed-VM",
     "IMAGE_REPOSITORY_NAME": "bootc-sealed-vm",

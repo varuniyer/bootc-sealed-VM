@@ -73,6 +73,7 @@ func fixedStackParameters(s settings.Settings) []fixedStackParameter {
 		{parameter: "BuildParameterPath", setting: "BUILD_PARAMETER_PATH", value: s.BuildParameterPath},
 		{parameter: "ConfinedRepository", setting: "CONFINED_REPOSITORY", value: s.ConfinedRepository},
 		{parameter: "DavidRepository", setting: "DAVID_REPOSITORY", value: s.DavidRepository},
+		{parameter: "ErofsVerityImageRepository", setting: "EROFS_VERITY_IMAGE_REPOSITORY", value: s.ErofsVerityImageRepository},
 		{parameter: "GologdbRepository", setting: "GOLOGDB_REPOSITORY", value: s.GologdbRepository},
 		{parameter: "ImageKey", setting: "IMAGE_KEY", value: s.ImageKey},
 		{parameter: "ImageRepositoryName", setting: "IMAGE_REPOSITORY_NAME", value: s.ImageRepositoryName},

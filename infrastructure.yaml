@@ -21,6 +21,8 @@ Parameters:
     Type: String
   PhcClockSyncRepository:
     Type: String
+  ErofsVerityImageRepository:
+    Type: String
   SecurebootKey:
     Type: String
   PcrKey:
@@ -196,6 +198,7 @@ Resources:
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${SolomailRepository}
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${GologdbRepository}
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${PhcClockSyncRepository}
+                  - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${ErofsVerityImageRepository}
               - Effect: Allow
                 Action: ecr:GetAuthorizationToken
                 Resource: '*'
@@ -424,6 +427,7 @@ Resources:
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${SolomailRepository}
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${GologdbRepository}
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${PhcClockSyncRepository}
+                  - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${ErofsVerityImageRepository}
               - Effect: Allow
                 Action: s3:PutObject
                 Resource:
@@ -734,6 +738,7 @@ Resources:
           - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${SolomailRepository}
           - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${GologdbRepository}
           - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${PhcClockSyncRepository}
+          - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${ErofsVerityImageRepository}
         detail:
           event:
             - referenceCreated
