@@ -335,7 +335,7 @@ func (env environment) provision() string {
 			return failure
 		}
 		// The VM takes its firmware keys from the VM AMI. The role lets the VM read its parameters and
-		// pull its image, and a hop limit of 1 keeps the role's credentials from anything behind a NAT.
+		// the releases, and a hop limit of 1 keeps the role's credentials from anything behind a NAT.
 		networkInterface, failure := stack.FetchOutputValue("VmInterface")
 		if failure != "" {
 			return failure

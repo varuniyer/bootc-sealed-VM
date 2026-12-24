@@ -19,11 +19,11 @@ const (
 
 const caddyRepository = "caddyserver/caddy"
 
-// stageImage returns the name of the image that the Containerfile's stage builds.
+// stageImage returns the name of the image that Containerfile.go-build's stage builds.
 func stageImage(target string) string { return "localhost/" + target }
 
 func stage(target string, arguments ...string) error {
-	return run(append([]string{"podman", "build", "--layers=false", "--pull=never", "-f", "Containerfile", "--target", target, "-t", stageImage(target)}, append(arguments, ".")...)...)
+	return run(append([]string{"podman", "build", "--layers=false", "--pull=never", "-f", "Containerfile.go-build", "--target", target, "-t", stageImage(target)}, append(arguments, ".")...)...)
 }
 
 func (b *build) llvmArguments() []string {

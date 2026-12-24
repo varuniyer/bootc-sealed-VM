@@ -1,7 +1,7 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
   This template defines the deployment's AWS resources, apart from the VM and those that
-  build-and-publish.sh and the vm-resources commands create outside the stack. vm-resources
+  the build and the vm-resources commands create outside the stack. vm-resources
   provision and apply-settings deploy it as the bootc stack.
 
 Parameters:
@@ -83,7 +83,7 @@ Resources:
             Prefix: test-verdicts/
             ExpirationInDays: 7
 
-  # build-and-publish.sh keeps each rebuilt Fedora package and each compiled Go program here, under a digest of
+  # The build keeps the built kernel tree and each compiled Go program here, under a digest of
   # what shapes its build, with the RPM cache key's signature in the object's metadata. A build remakes an
   # expired entry that it still needs.
   BuildRpmBucket:
@@ -226,9 +226,8 @@ Resources:
                       - !Ref PcrKey
                       - !Ref ImageKey
                       - !Ref RpmCacheKey
-              # ukify embeds the PCR key's public half in the UKI, the image carries the image key's,
-              # and the build checks the signature of each entry in the RPM bucket against the RPM cache
-              # key's.
+              # The image has the public halves of the PCR and image keys, and the build checks the signature
+              # of each entry in the RPM bucket against the RPM cache key's.
               - Effect: Allow
                 Action: kms:GetPublicKey
                 Resource: !Sub arn:aws:kms:${AWS::Region}:${AWS::AccountId}:key/*
@@ -246,6 +245,12 @@ Resources:
               - Effect: Allow
                 Action: s3:PutObject
                 Resource: !Sub ${BuildLogBucket.Arn}/${BuildLog}
+              # The build's tools come from the builder that the confined-ci stack publishes.
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:GetObjectVersion
+                Resource: !Sub arn:aws:s3:::confined-ci-releases-${AWS::AccountId}/*
               - Effect: Allow
                 Action: s3:ListBucket
                 Resource:
@@ -267,7 +272,7 @@ Resources:
                   - ec2:DescribeSnapshots
                 Resource: '*'
               # The launch template tags a build instance's volumes with the instance's name, and
-              # build-and-publish.sh tags the snapshot and the AMI it creates with the VM AMI's name. A
+              # the build tags the snapshot and the AMI it creates with the VM AMI's name. A
               # build snapshots only such a volume, and registers and deletes only what has that name.
               - Effect: Allow
                 Action: ec2:CreateSnapshot
@@ -340,9 +345,9 @@ Resources:
           FromPort: 443
           ToPort: 443
           CidrIp: 0.0.0.0/0
-  # Each build runs on its own instance, whose Fedora cloud AMI has the cgroups v2 that Podman 6 and
-  # bootc's composefs install need. A hop limit of 1 keeps the role's credentials from the build's
-  # containers. vm-resources records the AMI to boot under the build-instance-ami-id parameter.
+  # Each build runs on its own instance, whose Fedora cloud AMI has the cgroups v2 that Podman 6 needs.
+  # A hop limit of 1 keeps the role's credentials from the build's containers. vm-resources records the
+  # AMI to boot under the build-instance-ami-id parameter.
   BuildLaunchTemplate:
     Type: AWS::EC2::LaunchTemplate
     Properties:
@@ -364,7 +369,7 @@ Resources:
             Ebs:
               VolumeSize: 60
               VolumeType: gp3
-          # build-and-publish.sh installs the image onto this volume and snapshots it.
+          # The build writes the VM's first disk to this volume and snapshots it.
           - DeviceName: /dev/sdf
             Ebs:
               VolumeSize: 32
@@ -380,26 +385,45 @@ Resources:
                 Value: !Ref BuildInstanceName
         UserData:
           Fn::Base64: !Sub |
-            #!/usr/bin/env bash
-            # The instance terminates when it powers off, which it does once the build ends and at
-            # the latest after three hours.
-            shutdown -h +180
-            export HOME=/root
-            {
-                dnf install -y -q git-core awscli2 &&
-                git config --global credential.helper '!aws codecommit credential-helper $@' && git config --global credential.UseHttpPath true &&
-                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/bootc-sealed-vm &&
-                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${WebsiteRepository} /root/website &&
-                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${ConfinedRepository} /root/project-sources/confined &&
-                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${DavidRepository} /root/project-sources/david &&
-                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${SolomailRepository} /root/project-sources/solomail &&
-                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${GologdbRepository} /root/project-sources/gologdb &&
-                git clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${PhcClockSyncRepository} /root/project-sources/phc-clock-sync &&
-                cd /root/bootc-sealed-vm && RPM_BUCKET=${BuildRpmBucket} BUILD_LOG_BUCKET=${BuildLogBucket} bash build-and-publish.sh
-                echo "The build exited with status $?."
-            } > /root/build.log 2>&1
-            aws s3 cp --quiet /root/build.log "s3://${BuildLogBucket}/${BuildLog}"
-            shutdown -h now
+            #cloud-config
+            # cloud-init writes the unit and reboots, and systemd runs each of its commands as an argument list, stopping
+            # at the first failure.
+            write_files:
+              - path: /etc/systemd/system/multi-user.target.d/build.conf
+                content: |
+                  [Unit]
+                  Wants=build.service
+              - path: /etc/systemd/system/build.service
+                content: |
+                  [Unit]
+                  Wants=network-online.target
+                  After=network-online.target
+                  [Service]
+                  Type=oneshot
+                  Environment=HOME=/root CGO_ENABLED=0 RELEASE_BUCKET=${ReleaseBucket} RPM_BUCKET=${BuildRpmBucket} BUILD_LOG_BUCKET=${BuildLogBucket} BUILDER_BUCKET=confined-ci-releases-${AWS::AccountId}
+                  WorkingDirectory=-/root/bootc-sealed-vm
+                  StandardOutput=append:/root/build.log
+                  # The instance terminates when it powers off, which it does once the build ends and at the latest after three hours. The state machine terminates it if this unit fails to start.
+                  ExecStart=shutdown -h +180
+                  ExecStart=dnf install -y -q git-core awscli2 podman
+                  ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/bootc-sealed-vm
+                  # install-go fills an empty go-version with go.dev's newest release, and the go-release stage takes that.
+                  ExecStart=touch go-version
+                  ExecStart=mkdir -p /root/.config/containers/registries.d
+                  ExecStart=cp containers/sigstore-attachments.yaml /root/.config/containers/registries.d/
+                  ExecStart=podman pull -q --signature-policy containers/base-image-policy.json registry.access.redhat.com/ubi10/go-toolset:latest
+                  ExecStart=podman build -q --layers=false --pull=never -f Containerfile.go-build --target go-release -t localhost/go-release .
+                  ExecStart=podman create --name go-release localhost/go-release true
+                  ExecStart=podman cp go-release:/go /go
+                  ExecStart=podman cp go-release:/go-version .
+                  ExecStart=/go/bin/go -C commands run ./start-build ${AWS::Region} website=${WebsiteRepository} \
+                      project-sources/confined=${ConfinedRepository} project-sources/david=${DavidRepository} project-sources/solomail=${SolomailRepository} \
+                      project-sources/gologdb=${GologdbRepository} project-sources/phc-clock-sync=${PhcClockSyncRepository} project-sources/erofs-verity-image=${ErofsVerityImageRepository}
+                  ExecStopPost=-echo "The run ended with $SERVICE_RESULT."
+                  ExecStopPost=-aws s3 cp --quiet /root/build.log "s3://${BuildLogBucket}/${BuildLog}"
+                  ExecStopPost=shutdown -h now
+            power_state:
+              mode: reboot
 
   # A test instance runs third-party test code, so it takes a role apart from the build instances'.
   TestRole:
@@ -482,6 +506,7 @@ Resources:
                   After=network-online.target
                   [Service]
                   Type=oneshot
+                  # The steps up to go-version repeat build.service's, because each launch template's user data stands alone.
                   Environment=HOME=/root CGO_ENABLED=0
                   WorkingDirectory=-/root/bootc-sealed-vm
                   StandardOutput=append:/root/test.log
@@ -500,7 +525,7 @@ Resources:
                   ExecStart=podman cp go-release:/go-version .
                   ExecStart=/go/bin/go -C commands run ./test-projects ${AWS::Region} ${BuildLogBucket} \
                       project-sources/confined=${ConfinedRepository} project-sources/david=${DavidRepository} project-sources/solomail=${SolomailRepository} \
-                      project-sources/gologdb=${GologdbRepository} project-sources/phc-clock-sync=${PhcClockSyncRepository}
+                      project-sources/gologdb=${GologdbRepository} project-sources/phc-clock-sync=${PhcClockSyncRepository} project-sources/erofs-verity-image=${ErofsVerityImageRepository}
                   ExecStopPost=-echo "The run ended with $SERVICE_RESULT."
                   ExecStopPost=-aws s3 cp --quiet /root/test.log "s3://${BuildLogBucket}/test.log"
                   ExecStopPost=shutdown -h now
@@ -711,7 +736,7 @@ Resources:
                 Action: states:StartExecution
                 Resource: !Ref BuildStateMachine
   # The daily build includes the latest package updates. The VM fetches it within an hour
-  # of its publication, as confined.json's bootc-update service runs.
+  # of its publication, as confined.go-build.json's update service runs.
   DailyBuild:
     Type: AWS::Events::Rule
     Properties:
