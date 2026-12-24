@@ -51,6 +51,23 @@
 - **Kernel Modules**: `modules-load.d/` lists the modules the VM loads, and the build refuses every other module of the kernel through `install` lines in `/etc/modprobe.d/unused-modules.conf`, which `script-utils module-blocklist` generates from the kernel's `modules.dep`, so a module for a protocol outside the VM's use, IPsec and kernel TLS among them, stays unloaded. A step of `confined.json` loads the listed modules, and `confined` then stops the kernel from loading any further module until the next boot, before it starts the first service. `modules-load.d/vfat.conf` loads the ESP's filesystem in that step, so bootc can still write an update's UKI.
 - **Writable Storage**: `confined.json` mounts `/var`, `/tmp`, `/run`, and `/dev/shm` with `nosuid` and `noexec`, so no file that a service writes there runs as a program. `scripts/bootc-update.sh` mounts one directory that only root enters and that allows execution, for the copy of itself that `bootc` runs.
 
+## Kernel Configuration Fragment
+
+`build-kernel` merges `kernel/config-fragment` over upstream's `defconfig`, `virt.config`, and `hardening.config`.
+
+- **Boot Image**: The firmware starts `arch/arm64/boot/Image` itself, so the fragment turns the EFI zboot wrapper off.
+- **Modules**: Each release relinks the kernel tree. Its modules carry signatures of a key that the build deletes, made with ML-DSA-87. A relink for Rust modules would need the Rust toolchain, so Rust is off.
+- **Tree Size**: Debug information is off, which keeps the tree small enough for the RPM bucket.
+- **Recorded Configuration**: `erofs-verity-image pcr-policy` reads the configuration that the kernel file records, which `IKCONFIG` provides. It refuses a kernel that reads a boot loader's initramfs, so boot configuration and ACPI table upgrades are off.
+- **Serial Console**: The Graviton VM's console, `ttyS0`, is an 8250 UART on PCI, and its console option also selects `earlycon`.
+- **Security Modules**: The policy's labels, confined's services, and the boot arguments use the security modules that the fragment lists, in the order of `CONFIG_LSM`.
+- **Added Hardening**: The fragment adds hardening options to those of upstream's files, among them a 48-bit address space, list and stack-end checks, and a higher `mmap` floor. Its lockdown mode matches the `lockdown=` argument under [Kernel](#kernel).
+- **One Kernel**: The VM boots the kernel of its signed image from a fresh state. The fragment therefore compiles out the kexec code and hibernation.
+- **confined's Interfaces**: confined writes the sysctls of the subsystems that the fragment turns on, and its services use the namespaces, cgroups, and packet filter hooks.
+- **Root and Data Filesystems**: The root is EROFS under dm-verity with SELinux labels, `/var` is ext4 under dm-crypt, and the ESP is vfat.
+- **EC2 Devices**: The fragment builds drivers for the NVMe disk, the ENA network device with its PTP hardware clock, and the NitroTPM. The NitroTPM's driver is built in, because `unlock-var` reads the TPM before the modules of `modules-load.d/` load.
+- **Unused Code**: Upstream's `defconfig` builds in platforms, subsystems, and drivers that a Graviton VM leaves unused, and the fragment turns them off.
+
 ## Secrets
 
 - **Secret Handling**: Secrets reach the VM in one encrypted parameter that its instance role reads, and leave Parameter Store once the VM has stored them (see [Verify the First Boot](deployment.md#3-verify-the-first-boot)). The boot-configuration service stores the pending secrets in the secret store, `/var/lib/boot-configuration`, which only root can enter, on the encrypted `/var`. On every boot it copies each secret to a file under `/run` that only its service's user can read, and the Tailscale auth key to one that only root can read. A key that `pending-secrets` lacks keeps its stored value. The VM's only registry credential is a twelve-hour password: before each update check, `ecr-login.sh` obtains one as the instance role and renders it root-only into `/etc/ostree/auth.json`.
