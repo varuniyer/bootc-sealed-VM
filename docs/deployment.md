@@ -1,6 +1,6 @@
 # Deployment & Configuration
 
-Under `/bootc-vm/` in Parameter Store, `./vm-resources provision` records the primary domain, website and mail alias domains, ACME email address, MTA-STS mode and maximum age, mail user, DKIM selector and public key, relay username and host, and deSEC token ID. It sends the secrets in the encrypted `pending-secrets` parameter: the hashes of the mail and gologdb administrative passwords, the DKIM private key, the relay password, the VM's deSEC token, the Tailscale auth key, and a boot request token. The command removes `pending-secrets` once the VM has stored it (see [Verify the First Boot](#3-verify-the-first-boot) and [Secret Handling](hardening.md#secrets)).
+Under `/bootc-vm/` in Parameter Store, `./vm-resources provision` records the primary domain, website and mail alias domains, ACME email address, MTA-STS mode and maximum age, mail user, DKIM selector and public key, relay username and host, and deSEC token ID. It sends the secrets in the encrypted `pending-secrets` parameter: the hashes of the mail and GoLogDB administrative passwords, the DKIM private key, the relay password, the VM's deSEC token, the Tailscale auth key, and a boot request token. The command removes `pending-secrets` once the VM has stored it (see [Verify the First Boot](#3-verify-the-first-boot) and [Secret Handling](hardening.md#secrets)).
 
 ## 1. Prepare the Machine, Accounts, and Settings
 
@@ -26,18 +26,18 @@ Reserve the VM's address before provisioning:
 ```
 The command allocates an Elastic IP address tagged `bootc-ip` while none exists, and a rerun changes nothing. The address stays the account's across reprovisioning, so the DNS records never name an address that AWS could give another account.
 
-EC2 blocks outbound TCP 25, so solomail sends every message for another domain through [Amazon SES](https://aws.amazon.com/ses/)'s SMTP interface on port 465, and SES's servers deliver it. `./vm-resources create-ses-identity` creates the SES identity of `<DOMAIN>` with Easy DKIM and the MAIL FROM domain `bounce.<DOMAIN>`, and publishes its three DKIM CNAME records and the MAIL FROM domain's MX and SPF records through deSEC. A rerun changes nothing. Once SES shows the identity as verified, `./vm-resources request-ses-production-access` asks AWS to lift the sandbox's limits, because a sandbox account sends only to verified recipients. AWS answers within 96 hours, and the command asks once, while no request is pending or denied. MX stays with the VM, so SES handles only outbound mail.
+EC2 blocks outbound TCP 25, so SoloMail sends every message for another domain through [Amazon SES](https://aws.amazon.com/ses/)'s SMTP interface on port 465, and SES's servers deliver it. `./vm-resources create-ses-identity` creates the SES identity of `<DOMAIN>` with Easy DKIM and the MAIL FROM domain `bounce.<DOMAIN>`, and publishes its three DKIM CNAME records and the MAIL FROM domain's MX and SPF records through deSEC. A rerun changes nothing. Once SES shows the identity as verified, `./vm-resources request-ses-production-access` asks AWS to lift the sandbox's limits, because a sandbox account sends only to verified recipients. AWS answers within 96 hours, and the command asks once, while no request is pending or denied. MX stays with the VM, so SES handles only outbound mail.
 
 Then edit these settings in `settings.json`:
 - `REGION` is the AWS region of the deployment's resources.
 - `VM_INSTANCE_TYPE` and `VM_BOOT_VOLUME_SIZE` set the VM's instance type and the size of its EBS boot volume in GiB. The root partition takes the 30 GiB that `build-and-publish.sh` passes to `bootc install`, and `/var` takes the rest. The image is arm64, so `VM_INSTANCE_TYPE` must be a Graviton type, and one that AWS lists for precision time placement groups (see [Clock](hardening.md#host)).
 - `TEST_INSTANCE_TYPE` sets the Graviton instance type of the test instances (see [Tests](architecture.md)).
 - `BUILD_INSTANCE_TYPE` and `BUILD_FEDORA_RELEASE` set the Graviton instance type of the build instances and the Fedora release whose newest arm64 cloud AMI they boot. The image itself follows Rawhide (see [Rawhide](architecture.md)). The kernel follows that release too (see [Kernel](architecture.md)).
-- `DOMAIN` is the primary domain, which Caddy serves and solomail receives mail for, and it fills `{$DOMAIN}` in the Caddyfile.
+- `DOMAIN` is the primary domain, which Caddy serves and SoloMail receives mail for, and it fills `{$DOMAIN}` in the Caddyfile.
 - `ACME_EMAIL` is the email address for Caddy's ACME account.
 - `WEBSITE_ALIAS_DOMAINS` lists at least one domain that permanently redirects to the same path on `https://<DOMAIN>`. Each redirect carries the site's HSTS header, which covers subdomains, so a browser that visited one of these domains refuses plain HTTP for its subdomains for a year.
-- `MAIL_USER` is the local part of the one mailbox, which also takes every other address at the mail domains. It is also david's user name.
-- `MAIL_ALIAS_DOMAINS` lists the domains, possibly none, whose mail solomail delivers to the same mailbox as `<DOMAIN>`'s.
+- `MAIL_USER` is the local part of the one mailbox, which also takes every other address at the mail domains. It is also DAVid's user name.
+- `MAIL_ALIAS_DOMAINS` lists the domains, possibly none, whose mail SoloMail delivers to the same mailbox as `<DOMAIN>`'s.
 - `MTA_STS_MODE` sets the MTA-STS policy's mode, which is `enforce`, `testing`, or `none`, and `MTA_STS_MAX_AGE` sets the seconds a sender keeps the policy.
 - `WEBSITE_REPOSITORY` is the name of the website's CodeCommit repository (see [Site](architecture.md)).
 - `CONFINED_REPOSITORY`, `DAVID_REPOSITORY`, `SOLOMAIL_REPOSITORY`, `GOLOGDB_REPOSITORY`, `PHC_CLOCK_SYNC_REPOSITORY`, and `EROFS_VERITY_IMAGE_REPOSITORY` are the names of the CodeCommit repositories of the projects (see [Project Sources](architecture.md)).
@@ -57,8 +57,8 @@ export AWS_DEFAULT_REGION
 ```
 
 `./vm-resources provision` prompts for these secrets without echoing them, in this order:
-- solomail and david both check the mail password.
-- The administrative password is gologdb's.
+- SoloMail and DAVid both check the mail password.
+- The administrative password is GoLogDB's.
 - The auth key is Tailscale's, for one use.
 - The command sends the deSEC token-management token only to deSEC.
 
@@ -89,15 +89,15 @@ KMS creates each of the four keys whose alias is missing: `alias/bootc-secureboo
 
 Every run sets these records through deSEC's API before it creates the VM, and writes only the ones whose values differ. Each write replaces the whole record list of its name and type, so no stale value stays beside a new one. An SPF write replaces only the `v=spf1` value of its TXT set, which keeps its other values, such as site verifications.
 - The A records of `<DOMAIN>`, `mail.<DOMAIN>`, `mta-sts.<DOMAIN>`, every `WEBSITE_ALIAS_DOMAINS` domain, and `mta-sts.` under every `MAIL_ALIAS_DOMAINS` domain hold the `bootc-ip` address.
-- CAA records let only Let's Encrypt issue certificates for those names, through the HTTP-01 and TLS-ALPN-01 challenges that Caddy answers, and for `mail.<DOMAIN>` through the DNS-01 challenges that solomail answers.
+- CAA records let only Let's Encrypt issue certificates for those names, through the HTTP-01 and TLS-ALPN-01 challenges that Caddy answers, and for `mail.<DOMAIN>` through the DNS-01 challenges that SoloMail answers.
 - `<DOMAIN>` and every `MAIL_ALIAS_DOMAINS` domain each get an MX record naming `mail.<DOMAIN>`.
 - `<DOMAIN>` gets the DKIM key's public half at `mail._domainkey.<DOMAIN>` and the SPF value `v=spf1 include:amazonses.com -all`, which names SES's servers as the domain's only senders.
 - Every `MAIL_ALIAS_DOMAINS` domain gets `v=spf1 -all`, so it receives mail and authorizes no sender.
 - Every `WEBSITE_ALIAS_DOMAINS` domain outside `MAIL_ALIAS_DOMAINS` gets a null MX and `v=spf1 -all`, so it refuses mail and authorizes no sender.
 - `<DOMAIN>` and every `MAIL_ALIAS_DOMAINS` domain each get an `_mta-sts` TXT record whose id hashes the MTA-STS policy that `MTA_STS_MODE` and `MTA_STS_MAX_AGE` define, so senders fetch the policy again whenever it changes. Caddy serves the policy under every `mta-sts.` name, and its `mx` line names `mail.<DOMAIN>`.
-- The command deletes the `_25._tcp.mail.<DOMAIN>` TLSA record, because the new VM's solomail makes a new certificate key.
+- The command deletes the `_25._tcp.mail.<DOMAIN>` TLSA record, because the new VM's SoloMail makes a new certificate key.
 
-solomail obtains its certificate for `mail.<DOMAIN>` from Let's Encrypt through DNS-01 and publishes the `_25._tcp.mail.<DOMAIN>` TLSA record of that certificate's key for DANE. It writes both through a deSEC token named `solomail`, which `provision` creates with the token-management token and sends through `pending-secrets`. The token's policies deny every record but the TXT set at `_acme-challenge.mail.<DOMAIN>` and the TLSA set at `_25._tcp.mail.<DOMAIN>`, and deSEC accepts it only from the `bootc-ip` address. Parameter Store records the token's ID, and a run makes a new token when Parameter Store records no ID, deSEC lacks that token, or the token's policies or address differ.
+SoloMail obtains its certificate for `mail.<DOMAIN>` from Let's Encrypt through DNS-01 and publishes the `_25._tcp.mail.<DOMAIN>` TLSA record of that certificate's key for DANE. It writes both through a deSEC token named `solomail`, which `provision` creates with the token-management token and sends through `pending-secrets`. The token's policies deny every record but the TXT set at `_acme-challenge.mail.<DOMAIN>` and the TLSA set at `_25._tcp.mail.<DOMAIN>`, and deSEC accepts it only from the `bootc-ip` address. Parameter Store records the token's ID, and a run makes a new token when Parameter Store records no ID, deSEC lacks that token, or the token's policies or address differ.
 
 The commands leave `_dmarc` and `_smtp._tls` records alone, so DMARC and TLS reports keep going to the addresses those records name.
 

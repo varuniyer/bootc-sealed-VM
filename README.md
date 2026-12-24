@@ -1,8 +1,8 @@
 # bootc-sealed-VM
 
-This repository builds a sealed bootc image of Fedora that runs personal mail, calendar, contact, file, key-value, and web services on one AWS Graviton VM. PID 1 is [confined](https://github.com/varuniyer/confined), an init that confines each service it starts, and [david](https://github.com/varuniyer/DAVid), [solomail](https://github.com/varuniyer/SoloMail), and [gologdb](https://github.com/varuniyer/GoLogDB) are the servers. All four are written in Go, and each of their binaries holds its own code and Go's standard library alone (see [Project Sources](docs/architecture.md)). Caddy and Tailscale come from their upstream projects.
+This repository builds a sealed bootc image of Fedora that runs personal mail, calendar, contact, file, key-value, and web services on one AWS Graviton VM. PID 1 is [confined](https://github.com/varuniyer/confined), an init that confines each service it starts, and [DAVid](https://github.com/varuniyer/DAVid), [SoloMail](https://github.com/varuniyer/SoloMail), and [GoLogDB](https://github.com/varuniyer/GoLogDB) are the servers. All four are written in Go, and each of their binaries holds its own code and Go's standard library alone (see [Project Sources](docs/architecture.md)). Caddy and Tailscale come from their upstream projects.
 
-Caddy serves the public static site on port 443, and it proxies the MTA-STS policy at `mta-sts.<DOMAIN>` and at the same name under each mail alias domain. solomail receives mail on port 25 and sends the mailbox's outbound mail, signed with its own DKIM key, through Amazon SES's SMTP interface. IMAP, submission, CalDAV, CardDAV, WebDAV, and gologdb answer only the machines of your tailnet. Every boot renders its configuration from AWS Parameter Store and the VM's secret store (see [Secret Handling](docs/hardening.md#secrets)), and `./vm-resources provision` puts every deployment-specific setting and secret that the VM needs into Parameter Store.
+Caddy serves the public static site on port 443, and it proxies the MTA-STS policy at `mta-sts.<DOMAIN>` and at the same name under each mail alias domain. SoloMail receives mail on port 25 and sends the mailbox's outbound mail, signed with its own DKIM key, through Amazon SES's SMTP interface. IMAP, submission, CalDAV, CardDAV, WebDAV, and GoLogDB answer only the machines of your tailnet. Every boot renders its configuration from AWS Parameter Store and the VM's secret store (see [Secret Handling](docs/hardening.md#secrets)), and `./vm-resources provision` puts every deployment-specific setting and secret that the VM needs into Parameter Store.
 
 ## Why
 
@@ -42,7 +42,7 @@ You need an AWS account, a domain on deSEC, and a Tailscale tailnet with MagicDN
 - [Design Choices](docs/design.md) explains why the VM runs a sealed bootc image and compares the choice with other tools.
 - [Architecture](docs/architecture.md) describes how the build composes, signs, and publishes the image, what the VM runs, and how it updates itself.
 - [Deployment & Configuration](docs/deployment.md) covers the settings, the secrets, and what `provision` creates.
-- [Access](docs/access.md) covers the tailnet, mail, calendars, contacts, files, and gologdb.
+- [Access](docs/access.md) covers the tailnet, mail, calendars, contacts, files, and GoLogDB.
 - [Reprovisioning](docs/reprovisioning.md) covers `deprovision` and the steps to a new VM.
 - [FAQ](docs/faq.md) answers recovery questions and how-tos.
 - [Hardening](docs/hardening.md) describes the boot chain, the network, the services, the kernel, and the handling of secrets.

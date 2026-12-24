@@ -10,7 +10,7 @@ The tailscale-up service retries until Tailscale accepts the auth key, and the c
 
 ## What if a password was mistyped?
 
-`./vm-resources change-mail-password` replaces the mail password. gologdb's administrative password is set only by `provision`, so changing it takes a reprovision (see [Reprovisioning](reprovisioning.md)). The administrative credential changes each project's password while the server runs.
+`./vm-resources change-mail-password` replaces the mail password. GoLogDB's administrative password is set only by `provision`, so changing it takes a reprovision (see [Reprovisioning](reprovisioning.md)). The administrative credential changes each project's password while the server runs.
 
 ## How do I start a build or read its log?
 
@@ -33,7 +33,7 @@ It also deploys `infrastructure.yaml` with `BUILD_INSTANCE_TYPE` and `TEST_INSTA
 
 ## How do I change the mail password?
 
-Run `./vm-resources change-mail-password` from a machine on the tailnet. It changes nothing while solomail accepts the typed password over IMAP and no hash from a stopped run is pending. Otherwise it sends the VM the password's hashes for solomail and david through `pending-secrets` and reboots the VM.
+Run `./vm-resources change-mail-password` from a machine on the tailnet. It changes nothing while SoloMail accepts the typed password over IMAP and no hash from a stopped run is pending. Otherwise it sends the VM the password's hashes for SoloMail and DAVid through `pending-secrets` and reboots the VM.
 
 ## How do I change the relay password?
 

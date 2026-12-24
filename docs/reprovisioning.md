@@ -1,6 +1,6 @@
 # Reprovisioning
 
-`./vm-resources deprovision` removes what `provision` made, and `provision` creates a new VM only after it. It terminates the VM, which deletes its EBS boot volume, and with it everything under `/var`: gologdb's data, mail, calendars, contacts, files, Caddy's and solomail's certificates, and the VM's Tailscale state. Copy off anything you need first.
+`./vm-resources deprovision` removes what `provision` made, and `provision` creates a new VM only after it. It terminates the VM, which deletes its EBS boot volume, and with it everything under `/var`: GoLogDB's data, mail, calendars, contacts, files, Caddy's and SoloMail's certificates, and the VM's Tailscale state. Copy off anything you need first.
 
 It also stops every build, deletes the VM AMI with its snapshots, the build log, the rebuilt packages and compiled Go programs, the stack, whose ECR repository CloudFormation empties, the IAM user `bootc-ses-smtp`, and every parameter `provision` set, and schedules each signing key's deletion after KMS's 7-day minimum. It deletes the `solomail` deSEC token, the TLSA record, and the DNS records `provision` set, except the MX records and `mail.<DOMAIN>`'s A record, so senders keep retrying mail sent before the new VM runs. It keeps the `bootc-ip` address, this repository's, the website's, and the projects' CodeCommit repositories, and the SES identity with its records.
 
