@@ -10,6 +10,15 @@ import (
 	"strings"
 )
 
+// GoDirectory holds the programs of the Go release that go-version names.
+const GoDirectory = "/go/bin"
+
+// GoEnvironment is the environment in which that release builds static programs with its own toolchain, with the
+// variables added.
+func GoEnvironment(variables ...string) []string {
+	return append(append(os.Environ(), "PATH="+GoDirectory+":"+os.Getenv("PATH"), "GOTOOLCHAIN=local", "CGO_ENABLED=0"), variables...)
+}
+
 // Run is a variable so that tests can record a command in place of running it.
 var Run = func(command *exec.Cmd) error {
 	if command.Stdout == nil {

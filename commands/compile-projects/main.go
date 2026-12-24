@@ -23,7 +23,7 @@ var (
 func goBuild(directory string, arguments ...string) error {
 	command := exec.Command("/go/bin/go", append([]string{"build"}, arguments...)...)
 	command.Dir = directory
-	command.Env = append(os.Environ(), "PATH=/go/bin:"+os.Getenv("PATH"), "GOTOOLCHAIN=local", "CGO_ENABLED=0", "GOPROXY=off", "GOFLAGS=-trimpath -buildvcs=false")
+	command.Env = execute.GoEnvironment("GOPROXY=off", "GOFLAGS=-trimpath -buildvcs=false")
 	return execute.Run(command)
 }
 

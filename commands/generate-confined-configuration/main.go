@@ -13,12 +13,11 @@ import (
 const (
 	sources            = "/sources"
 	generatorDirectory = "/generator"
-	goDirectory        = "/go/bin"
 )
 
 func generate() (err error) {
-	environment := append(os.Environ(), "PATH="+goDirectory+":"+os.Getenv("PATH"), "GOTOOLCHAIN=local", "CGO_ENABLED=0")
-	build := exec.Command(goDirectory+"/go", "-C", sources+"/project-sources/confined/generator", "build", "-o", generatorDirectory+"/",
+	environment := execute.GoEnvironment()
+	build := exec.Command(execute.GoDirectory+"/go", "-C", sources+"/project-sources/confined/generator", "build", "-o", generatorDirectory+"/",
 		"./go-system-calls", "./allowed-system-calls", "./go-accesses", "./generate-configuration")
 	build.Env = environment
 	if err := execute.Run(build); err != nil {

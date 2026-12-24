@@ -118,7 +118,7 @@ func compile(tag string) error {
 	if err := golang.Install(goVersion, "/google-linux-signing-key.pub"); err != nil {
 		return err
 	}
-	environment := append(os.Environ(), "PATH=/go/bin:"+os.Getenv("PATH"), "CGO_ENABLED=0", "GOTOOLCHAIN=local")
+	environment := execute.GoEnvironment()
 	// Caddy's release builds a module that requires Caddy at the tag, inside the checkout, which stamps the commit
 	// into the binary. Caddy's .gitignore lists caddy-build, so Go stamps the checkout as unmodified.
 	moduleDirectory := checkout + "/" + buildModule
