@@ -29,7 +29,7 @@ aws s3 cp "s3://bootc-build-logs-$account_id/build.log" -
 
 Edit `settings.json` and run `./vm-resources apply-settings`. It writes a changed `ACME_EMAIL`, `WEBSITE_ALIAS_DOMAINS`, `MAIL_ALIAS_DOMAINS`, `MTA_STS_MODE`, or `MTA_STS_MAX_AGE` to the VM's parameters. When it changed a parameter, it reboots the VM (see [Stateless Configuration](architecture.md)) and waits as [Verify the First Boot](deployment.md#3-verify-the-first-boot) describes. It then writes the DNS records, so senders fetch the MTA-STS policy again only once the VM serves it, and deletes the records of each alias domain the settings no longer name.
 
-It also deploys `infrastructure.yaml` with `BUILD_INSTANCE_TYPE` and `TEST_INSTANCE_TYPE`, points the build instances at the newest Fedora cloud AMI of `BUILD_FEDORA_RELEASE`, puts the key policy on each signing key whose policy differs, and makes the RPM cache key while no key carries its alias. The next build uses that key while the VM keeps running. It names and refuses a changed `DOMAIN`, `MAIL_USER`, `VM_INSTANCE_TYPE`, `VM_BOOT_VOLUME_SIZE`, or resource name, and a missing Secure Boot, PCR, or image key, which only a new VM takes (see [Reprovisioning](reprovisioning.md)). It looks for those three keys before it changes any key policy. A rerun with unchanged settings changes nothing.
+It also deploys `infrastructure.yaml` with `BUILD_INSTANCE_TYPE` and `TEST_INSTANCE_TYPE`, points the build and test instances at the newest Fedora cloud AMI of `BUILD_FEDORA_RELEASE`, puts the key policy on each signing key whose policy differs, and makes the RPM cache key while no key carries its alias. The next build uses that key while the VM keeps running. It names and refuses a changed `DOMAIN`, `MAIL_USER`, `VM_INSTANCE_TYPE`, `VM_BOOT_VOLUME_SIZE`, or resource name, and a missing Secure Boot, PCR, or image key, which only a new VM takes (see [Reprovisioning](reprovisioning.md)). It looks for those three keys before it changes any key policy. A rerun with unchanged settings changes nothing.
 
 ## How do I change the mail password?
 
@@ -41,10 +41,10 @@ Run `./vm-resources change-relay-password`. It gives the IAM user `bootc-ses-smt
 
 ## How do I rotate the signing keys?
 
-Reprovision (see [Reprovisioning](reprovisioning.md)), which replaces the Secure Boot, PCR, image, and RPM cache keys and the Secure Boot certificate. A running VM cannot take a new key: EC2 sets an instance's firmware keys from its AMI at launch, so the firmware would reject an update signed with a new Secure Boot key, and a UKI whose policy the new PCR key signed would leave `/var` locked.
+Reprovision (see [Reprovisioning](reprovisioning.md)), which replaces the Secure Boot, PCR, image, and RPM cache keys and the Secure Boot certificate. A running VM cannot take a new Secure Boot, PCR, or image key: EC2 sets an instance's firmware keys from its AMI at launch, so the firmware would reject a kernel signed with a new Secure Boot key, a release whose TPM policy a new PCR key signed would leave `/var` locked, and the running image holds the image key's public half.
 
 Reprovision also after a build you no longer trust. Such a build could sign with every key while its credentials lasted (see [Signing Keys](hardening.md#boot-chain-and-disk)), and the entries it added to the RPM bucket stay in use (see [RPM Cache](architecture.md)). Reprovisioning empties the RPM bucket and makes new keys.
 
 ## What if an update fails to boot?
 
-bootc's composefs backend keeps the previous deployment as a second boot entry. The entries carry no boot counter, so systemd-boot keeps choosing the failed one. Only its boot menu selects the other, and nothing reaches the menu. An update that fails in the initramfs, or in a step of the init, restarts the VM again and again (see [Failed Boots](hardening.md#boot-chain-and-disk)). Read the console output to find the cause, fix it in the repository, and reprovision.
+A new release boots on trial. When it fails before its boot check passes, the VM returns to the previous release, and after three tries it passes over the new one (see [Failed Boots](hardening.md#boot-chain-and-disk)). Read the console output to find the cause and fix it in the repository, and the next release installs. A release that passed its boot check and then fails restarts the VM again and again, and the fix takes a reprovision.

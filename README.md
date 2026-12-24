@@ -1,12 +1,12 @@
 # bootc-sealed-VM
 
-This repository builds a sealed bootc image of Fedora that runs personal mail, calendar, contact, file, key-value, and web services on one AWS Graviton VM. PID 1 is [confined](https://github.com/varuniyer/confined), an init that confines each service it starts, and [DAVid](https://github.com/varuniyer/DAVid), [SoloMail](https://github.com/varuniyer/SoloMail), and [GoLogDB](https://github.com/varuniyer/GoLogDB) are the servers. All four are written in Go, and each of their binaries holds its own code and Go's standard library alone (see [Project Sources](docs/architecture.md)). Caddy and Tailscale come from their upstream projects.
+This repository builds a sealed image that runs personal mail, calendar, contact, file, key-value, and web services on one AWS Graviton VM. PID 1 is [confined](https://github.com/varuniyer/confined), an init that confines each service it starts, and [DAVid](https://github.com/varuniyer/DAVid), [SoloMail](https://github.com/varuniyer/SoloMail), and [GoLogDB](https://github.com/varuniyer/GoLogDB) are the servers. All four are written in Go, and each of their binaries holds its own code and Go's standard library alone (see [Project Sources](docs/architecture.md)). Caddy and Tailscale come from their upstream projects.
 
 Caddy serves the public static site on port 443, and it proxies the MTA-STS policy at `mta-sts.<DOMAIN>` and at the same name under each mail alias domain. SoloMail receives mail on port 25 and sends the mailbox's outbound mail, signed with its own DKIM key, through Amazon SES's SMTP interface. IMAP, submission, CalDAV, CardDAV, WebDAV, and GoLogDB answer only the machines of your tailnet. Every boot renders its configuration from AWS Parameter Store and the VM's secret store (see [Secret Handling](docs/hardening.md#secrets)), and `./vm-resources provision` puts every deployment-specific setting and secret that the VM needs into Parameter Store.
 
 ## Why
 
-Nothing logs into the VM. The OS is a container image that each build signs. The VM boots only the signed OS, and `/var` unlocks only for a boot that satisfies its TPM policy (see [Boot Chain and Disk](docs/hardening.md#boot-chain-and-disk)). Only a signed image update changes the OS. The build checks a signature on each package, archive, and release the image takes from elsewhere, with the exceptions that [Design Choices](docs/design.md) names. That page also compares the design with Fedora CoreOS, NixOS, Guix, and Ansible.
+Nothing logs into the VM. The OS is one image that each build signs. The VM boots only the signed OS, and `/var` unlocks only for a boot that satisfies its TPM policy (see [Boot Chain and Disk](docs/hardening.md#boot-chain-and-disk)). Only a signed release changes the OS. The build checks a signature on each package, archive, and release the image takes from elsewhere, with the exceptions that [Design Choices](docs/design.md) names. That page also compares the design with Fedora CoreOS, NixOS, Guix, and Ansible.
 
 ## Quickstart
 
@@ -21,7 +21,7 @@ You need an AWS account, a domain on deSEC, and a Tailscale tailnet with MagicDN
    ```bash
    ./vm-resources reserve-address
    ```
-4. Create this repository's, the website's, and the projects' CodeCommit repositories and push `main` to each. The commands below push this repository, and [Deployment & Configuration](docs/deployment.md#1-prepare-the-machine-accounts-and-settings) covers the rest:
+4. Create this repository's, the website's, and the six projects' CodeCommit repositories and push `main` to each. The commands below push this repository, and [Deployment & Configuration](docs/deployment.md#1-prepare-the-machine-accounts-and-settings) covers the other seven:
    ```bash
    ./vm-resources create-codecommit-repositories
    git config credential.https://git-codecommit.<REGION>.amazonaws.com.helper '!aws codecommit credential-helper $@'
@@ -39,8 +39,8 @@ You need an AWS account, a domain on deSEC, and a Tailscale tailnet with MagicDN
 
 ## Documentation
 
-- [Design Choices](docs/design.md) explains why the VM runs a sealed bootc image and compares the choice with other tools.
-- [Architecture](docs/architecture.md) describes how the build composes, signs, and publishes the image, what the VM runs, and how it updates itself.
+- [Design Choices](docs/design.md) explains why the VM runs a sealed image and compares the choice with other tools.
+- [Architecture](docs/architecture.md) describes how the build composes, signs, and publishes each release, what the VM runs, and how it updates itself.
 - [Deployment & Configuration](docs/deployment.md) covers the settings, the secrets, and what `provision` creates.
 - [Access](docs/access.md) covers the tailnet, mail, calendars, contacts, files, and GoLogDB.
 - [Reprovisioning](docs/reprovisioning.md) covers `deprovision` and the steps to a new VM.
