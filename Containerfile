@@ -94,7 +94,7 @@ RUN dnf install -y --setopt=install_weak_deps=False systemd-ukify systemd-boot-u
 COPY seal.sh /seal.sh
 
 
-# build-vm-resources.sh builds the vm-resources-binary stage as its own target and writes the
+# commands/build-vm-resources builds the vm-resources-binary stage as its own target and writes the
 # binary out of it. go.sum pins every module, and the checksum database checks each module the compile downloads.
 FROM registry.access.redhat.com/ubi10/go-toolset:latest AS vm-resources-compile
 # The tests read settings.json and infrastructure.yaml from beside the module, as
