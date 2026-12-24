@@ -1,5 +1,5 @@
-// Command build-image runs as root on a build instance, from the repository's clone. It ends every older build,
-// imports the builder, and waits for the verdict of the run's test instance.
+// Command build-image runs as root on a build instance, from the repository's clone (see infrastructure.yaml). It
+// builds and signs a release of the VM's image.
 package main
 
 import (
@@ -14,13 +14,29 @@ import (
 	"commands/sources"
 )
 
+// These are the directories and the tree configuration's files that more than one step names, all under the working
+// directory.
+const (
+	projectSourcesDirectory = "project-sources"
+	kernelTreeDirectory     = "kernel-tree"
+	kernelModulesDirectory  = "kernel-modules"
+	treeConfiguration       = "erofs-verity-image"
+	imagePublicKeyFile      = treeConfiguration + "/image.pub"
+	pcrPublicKeyFile        = treeConfiguration + "/pcr.pub"
+)
+
 // build holds what the steps of one build share.
 type build struct {
-	settings                 map[string]string
-	logBucket, builderBucket string
-	buildRun, instanceID     string
-	goVersion                string
+	settings                            map[string]string
+	releaseBucket, rpmBucket, logBucket string
+	builderBucket                       string
+	buildRun, instanceID                string
+	goVersion                           string
+	newest                              versions
 }
+
+// key returns the KMS key alias of the setting.
+func (b *build) key(setting string) string { return b.settings[setting] }
 
 // terminateOlderBuilds ends every older build, whose release would otherwise follow this one's. EC2 reports launch
 // times to the second, so the instance ID orders builds launched in the same second.
@@ -41,10 +57,8 @@ func (b *build) terminateOlderBuilds() error {
 // the sources that this build holds.
 func (b *build) waitForVerdict() error {
 	var commits []string
-	// Glob fails only for a malformed pattern.
-	clones, _ := filepath.Glob("project-sources/*")
-	for _, clone := range append([]string{"."}, clones...) {
-		commit, err := capture("git", "-C", clone, "rev-parse", "HEAD")
+	for _, clone := range append([]string{"."}, projectClones()...) {
+		commit, err := headCommit(clone)
 		if err != nil {
 			return err
 		}
@@ -70,6 +84,75 @@ func (b *build) waitForVerdict() error {
 	return nil
 }
 
+// writeTreeConfiguration writes the files that the verity-protected image holds in /etc/erofs-verity-image: the
+// public halves of the image and PCR keys, and the release bucket's name.
+func (b *build) writeTreeConfiguration() error {
+	if err := os.Mkdir(treeConfiguration, 0o755); err != nil {
+		return err
+	}
+	for file, key := range map[string]string{imagePublicKeyFile: "IMAGE_KEY", pcrPublicKeyFile: "PCR_KEY"} {
+		if err := writePublicKey(b.key(key), file); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(treeConfiguration+"/config.json", []byte(`{"bucket":"`+b.releaseBucket+`"}`+"\n"), 0o644)
+}
+
+// projectClones returns each project's clone. Glob fails only for a malformed pattern.
+func projectClones() []string {
+	clones, _ := filepath.Glob(projectSourcesDirectory + "/*")
+	return clones
+}
+
+func headCommit(clone string) (string, error) {
+	return capture("git", "-C", clone, "rev-parse", "HEAD")
+}
+
+func (b *build) buildRelease() error {
+	if err := run("podman", "build", "--layers=false", "-o", "site", "/root/website"); err != nil {
+		return err
+	}
+	if err := run("cp", "-r", "/root/"+projectSourcesDirectory, "."); err != nil {
+		return err
+	}
+	if err := b.writeTreeConfiguration(); err != nil {
+		return err
+	}
+	if err := b.importBuilder(); err != nil {
+		return err
+	}
+	var err error
+	if b.newest, err = upstreamVersions(); err != nil {
+		return err
+	}
+	rpmCache, err := b.openCache()
+	if err != nil {
+		return err
+	}
+	if err := b.buildKernel(rpmCache); err != nil {
+		return err
+	}
+	if err := b.compilePrograms(rpmCache); err != nil {
+		return err
+	}
+	if err := run("cp", "-a", kernelTreeDirectory+"/installed/usr/lib/modules", kernelModulesDirectory); err != nil {
+		return err
+	}
+	for _, target := range []string{"rootfs", "release-tools", "kernel-toolchain"} {
+		if err := stage(target, append(b.llvmArguments(), "--build-arg", "refpolicy_version="+b.newest.refpolicy, "--build-arg", "selinux_version="+b.newest.selinux)...); err != nil {
+			return err
+		}
+	}
+	if err := b.waitForVerdict(); err != nil {
+		return err
+	}
+	release, err := b.nextRelease()
+	if err != nil {
+		return err
+	}
+	return b.makeRelease(release)
+}
+
 func newBuild() (*build, error) {
 	text, err := os.ReadFile("settings.json")
 	if err != nil {
@@ -83,11 +166,11 @@ func newBuild() (*build, error) {
 	if err != nil {
 		return nil, err
 	}
-	b := &build{settings: settings, goVersion: strings.TrimSpace(string(goVersion)),
-		logBucket:     os.Getenv("BUILD_LOG_BUCKET"),
+	b := &build{settings: settings, goVersion: strings.TrimSpace(string(goVersion)), releaseBucket: os.Getenv("RELEASE_BUCKET"),
+		rpmBucket: os.Getenv("RPM_BUCKET"), logBucket: os.Getenv("BUILD_LOG_BUCKET"),
 		builderBucket: os.Getenv("BUILDER_BUCKET")}
-	if b.logBucket == "" || b.builderBucket == "" {
-		return nil, errors.New("BUILD_LOG_BUCKET or BUILDER_BUCKET is unset")
+	if b.releaseBucket == "" || b.rpmBucket == "" || b.logBucket == "" || b.builderBucket == "" {
+		return nil, errors.New("RELEASE_BUCKET, RPM_BUCKET, BUILD_LOG_BUCKET, or BUILDER_BUCKET is unset")
 	}
 	fetchMetadata, ok := instanceMetadata()
 	if !ok {
@@ -115,10 +198,7 @@ func main() {
 		err = b.terminateOlderBuilds()
 	}
 	if err == nil {
-		err = b.importBuilder()
-	}
-	if err == nil {
-		err = b.waitForVerdict()
+		err = b.buildRelease()
 	}
 	if err != nil {
 		os.Stderr.WriteString("build-image: " + err.Error() + "\n")

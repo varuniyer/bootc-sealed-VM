@@ -22,8 +22,8 @@ import (
 const (
 	// deploymentFragment holds the deployment's options over upstream's.
 	deploymentFragment = "/kernel/config-fragment"
-	// kernelTree is the path of the built kernel tree, which each release's relink mounts at the same path.
-	kernelTree = "/kernel-tree"
+	// kernelTreeDirectory is the path of the built kernel tree, which each release's relink mounts at the same path.
+	kernelTreeDirectory = "/kernel-tree"
 	// nobody is the user and group ID of an account apart from the builder's.
 	nobody = 65534
 )
@@ -38,7 +38,7 @@ var releasePattern = regexp.MustCompile(`\A([0-9]+)\.([0-9]+)(?:\.([0-9]+))?\z`)
 func asNobody(commandLine ...string) error {
 	command := exec.Command(commandLine[0], commandLine[1:]...)
 	command.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: nobody, Gid: nobody}}
-	command.Dir = kernelTree
+	command.Dir = kernelTreeDirectory
 	command.Env = append(os.Environ(), "HOME=/nonexistent")
 	return execute.Run(command)
 }
@@ -110,31 +110,31 @@ func build(release string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Mkdir(kernelTree, 0o755); err != nil {
+	if err := os.Mkdir(kernelTreeDirectory, 0o755); err != nil {
 		return err
 	}
-	if err := execute.Run(exec.Command("tar", "-xf", tar, "-C", kernelTree, "--strip-components=1", "--no-same-owner")); err != nil {
+	if err := execute.Run(exec.Command("tar", "-xf", tar, "-C", kernelTreeDirectory, "--strip-components=1", "--no-same-owner")); err != nil {
 		return err
 	}
 	// The tar takes 1.5 GiB that the build needs.
 	if err := os.Remove(tar); err != nil {
 		return err
 	}
-	makefile, err := os.ReadFile(kernelTree + "/Makefile")
+	makefile, err := os.ReadFile(kernelTreeDirectory + "/Makefile")
 	if err != nil {
 		return err
 	}
 	if err := checkVersion(string(makefile), parts); err != nil {
 		return err
 	}
-	if err := execute.Run(exec.Command("chown", "-R", "nobody:", kernelTree)); err != nil {
+	if err := execute.Run(exec.Command("chown", "-R", "nobody:", kernelTreeDirectory)); err != nil {
 		return err
 	}
 	// virt.config leaves out the platforms of other boards, and hardening.config sets upstream's hardening options.
 	if err := asNobody(append(makeLLVM, "defconfig", "virt.config", "hardening.config")...); err != nil {
 		return err
 	}
-	configuration := kernelTree + "/.config"
+	configuration := kernelTreeDirectory + "/.config"
 	// make rewrote .config, which keeps nobody as its owner.
 	if err := kconfig.MergeFiles(configuration, deploymentFragment, configuration); err != nil {
 		return err
@@ -148,7 +148,7 @@ func build(release string) error {
 	}
 	for _, step := range [][]string{
 		append(makeLLVM, "-j"+strconv.Itoa(runtime.NumCPU()), "Image", "modules"),
-		append(makeLLVM, "INSTALL_MOD_PATH="+kernelTree+"/installed/usr", "INSTALL_MOD_STRIP=1", "modules_install"),
+		append(makeLLVM, "INSTALL_MOD_PATH="+kernelTreeDirectory+"/installed/usr", "INSTALL_MOD_STRIP=1", "modules_install"),
 		// The signing key has signed the modules, so the tree keeps the certificate alone.
 		{"openssl", "x509", "-in", "certs/signing_key.pem", "-out", "certs/certificate.pem"},
 		{"cp", "certs/certificate.pem", "certs/signing_key.pem"},

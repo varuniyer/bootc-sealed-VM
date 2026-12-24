@@ -1,17 +1,12 @@
 package main
 
 import (
-	"crypto/ecdsa"
 	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
 	"encoding/hex"
-	"encoding/pem"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"strings"
 
 	"commands"
 )
@@ -29,31 +24,9 @@ func (b *build) importBuilder() error {
 	if err := run("aws", "s3api", "get-object", "--bucket", b.builderBucket, "--key", "latest", "builder-latest"); err != nil {
 		return err
 	}
-	// The object is a line with the base64 signature over the manifest that follows it.
-	object, err := os.ReadFile("builder-latest")
+	manifest, err := signedManifest("builder-latest", builderPublicKeyFile)
 	if err != nil {
 		return err
-	}
-	encodedSignature, manifest, hasSignatureLine := strings.Cut(string(object), "\n")
-	signature, err := base64.StdEncoding.DecodeString(encodedSignature)
-	if !hasSignatureLine || err != nil {
-		return errors.New("the builder's latest object lacks a signature line")
-	}
-	publicKey, err := os.ReadFile(builderPublicKeyFile)
-	if err != nil {
-		return err
-	}
-	block, _ := pem.Decode(publicKey)
-	if block == nil {
-		return errors.New(builderPublicKeyFile + " holds no PEM block")
-	}
-	parsed, err := x509.ParsePKIXPublicKey(block.Bytes)
-	if err != nil {
-		return err
-	}
-	digest := sha256.Sum256([]byte(manifest))
-	if key, ok := parsed.(*ecdsa.PublicKey); !ok || !ecdsa.VerifyASN1(key, digest[:], signature) {
-		return errors.New("the signature of the builder's latest object does not verify under " + builderPublicKeyFile)
 	}
 	start, ok := commands.DocumentStart(manifest)
 	if !ok {
