@@ -32,7 +32,7 @@ Then edit these settings in `settings.json`:
 - `REGION` is the AWS region of the deployment's resources.
 - `VM_INSTANCE_TYPE` and `VM_BOOT_VOLUME_SIZE` set the VM's instance type and the size of its EBS boot volume in GiB. The root partition takes the 30 GiB that `build-and-publish.sh` passes to `bootc install`, and `/var` takes the rest. The image is arm64, so `VM_INSTANCE_TYPE` must be a Graviton type, and one that AWS lists for precision time placement groups (see [Clock](hardening.md#host)).
 - `TEST_INSTANCE_TYPE` sets the Graviton instance type of the test instances (see [Tests](architecture.md)).
-- `BUILD_INSTANCE_TYPE` and `BUILD_FEDORA_RELEASE` set the Graviton instance type of the build instances and the Fedora release whose newest arm64 cloud AMI they boot. The image itself follows Rawhide (see [Rawhide](architecture.md)). The kernel follows that release too (see [Kernel](architecture.md)).
+- `BUILD_INSTANCE_TYPE` and `BUILD_FEDORA_RELEASE` set the Graviton instance type of the build instances and the Fedora release whose newest arm64 cloud AMI they boot. The image itself follows Rawhide. The kernel follows that release too (see [Kernel](architecture.md)).
 - `DOMAIN` is the primary domain, which Caddy serves and SoloMail receives mail for, and it fills `{$DOMAIN}` in the Caddyfile.
 - `ACME_EMAIL` is the email address for Caddy's ACME account.
 - `WEBSITE_ALIAS_DOMAINS` lists at least one domain that permanently redirects to the same path on `https://<DOMAIN>`. Each redirect carries the site's HSTS header, which covers subdomains, so a browser that visited one of these domains refuses plain HTTP for its subdomains for a year.
@@ -43,7 +43,7 @@ Then edit these settings in `settings.json`:
 - `CONFINED_REPOSITORY`, `DAVID_REPOSITORY`, `SOLOMAIL_REPOSITORY`, `GOLOGDB_REPOSITORY`, `PHC_CLOCK_SYNC_REPOSITORY`, and `EROFS_VERITY_IMAGE_REPOSITORY` are the names of the CodeCommit repositories of the projects (see [Project Sources](architecture.md)).
 - In `containers/policy.json`, the `*.dkr.ecr.<REGION>.amazonaws.com` key names the region of the registry whose images the VM accepts, the same region as `REGION`.
 - `REPOSITORY` is the name of this repository's CodeCommit repository, and `IMAGE_REPOSITORY_NAME` the name of its ECR repository.
-- `GITHUB_REPOSITORY` is the GitHub repository, as `<owner>/<name>`, on which each build publishes its release (see [Releases](architecture.md)).
+- `GITHUB_REPOSITORY` is the GitHub repository, as `<owner>/<name>`, on which each build publishes its release.
 - `GITHUB_TOKEN_PARAMETER` is the name, under `BUILD_PARAMETER_PATH`, of the parameter that holds the GitHub token.
 
 Write `DOMAIN` and each alias domain as two or more labels of ASCII letters, digits, and inner hyphens, separated by dots. Write internationalized labels in their `xn--` form. Write `ACME_EMAIL` as an address at such a name whose local part holds only ASCII letters, digits, and the characters `._+-`. The VM's boot stops on any other form (see [Parameter Checks](hardening.md#secrets)).

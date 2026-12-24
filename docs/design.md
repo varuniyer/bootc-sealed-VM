@@ -12,7 +12,7 @@ bootc makes that image the VM's root. It fetches each update from the registry, 
 
 ### Signed sources
 
-Every input to the image enters the root, so the build or the VM checks a signature on seven links from a source to the VM. Each Fedora package repository signs its packages (see [Base Image](architecture.md)). Upstream signs the archive of each Fedora package the build rebuilds (see [Rebuilt Fedora Packages](architecture.md)). bootc's release workflow attests the archives bootc is built from (see [Rebuilt Packages](architecture.md)). A Caddy maintainer signs the release tag Caddy is built from (see [Caddy](architecture.md)). Tailscale signs the release that `tailscaled` and `tailscale` come from (see [Tailscale](architecture.md)). Google signs the Go release that compiles the commands in `commands/` and the projects (see [Compiling Commands](architecture.md)). Each build signs the published image (see [Signed Images](architecture.md)).
+Every input to the image enters the root, so the build or the VM checks a signature on seven links from a source to the VM. Each Fedora package repository signs its packages (see [Base Image](architecture.md)). Upstream signs the archive of each Fedora package the build rebuilds. bootc's release workflow attests the archives bootc is built from. A Caddy maintainer signs the release tag Caddy is built from (see [Caddy](architecture.md)). Tailscale signs the release that `tailscaled` and `tailscale` come from (see [Tailscale](architecture.md)). Google signs the Go release that compiles the commands in `commands/` and the projects (see [Compiling Commands](architecture.md)). Each build signs the published image.
 
 A rebuilt package or compiled Go program that a build keeps for later builds enters the image only under the RPM cache key's signature (see [RPM Cache](architecture.md)). The build checks no signature on the site's base images (see [Site](architecture.md)) or on the sources of the projects, which it takes from my CodeCommit repositories behind the AWS sign-in that already controls the image (see [Project Sources](architecture.md)). Each build also signs the boot chain with a Secure Boot key (see [OS Integrity](hardening.md#boot-chain-and-disk)).
 
@@ -34,7 +34,7 @@ The `confined` init and the `david`, `solomail`, and `gologdb` servers are my ow
 
 ### Operation without a login
 
-Nothing logs into the VM (see [Failed Boots](hardening.md#boot-chain-and-disk) and [Removed Services](hardening.md#services)), so the OS and its configuration change only through a signed image update (see [Signed Images](architecture.md) and [Automatic Updates](architecture.md)) or a Parameter Store change. Because `/etc` resets on every boot (see [Stateless Configuration](architecture.md)), each boot reproduces the configuration that the image, Parameter Store, and the secret store state.
+Nothing logs into the VM (see [Failed Boots](hardening.md#boot-chain-and-disk) and [Removed Services](hardening.md#services)), so the OS and its configuration change only through a signed image update (see [Automatic Updates](architecture.md)) or a Parameter Store change. Because `/etc` resets on every boot (see [Stateless Configuration](architecture.md)), each boot reproduces the configuration that the image, Parameter Store, and the secret store state.
 
 Every change to this repository, a one-line configuration edit included, takes a build. To recover from bad state, reboot the VM or reprovision it (see [FAQ](faq.md)).
 
