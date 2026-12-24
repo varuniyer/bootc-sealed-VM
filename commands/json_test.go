@@ -66,10 +66,6 @@ func TestReadersAgreeOnOneDocument(t *testing.T) {
 	if len(first) != 2 || text[first[1]] != '{' {
 		t.Errorf("ItemStarts = %v", first)
 	}
-	out, ok := appendCompact(nil, ` { "k" : [ 1.0e0 , "a\/b" ] , "k":true } `, 1)
-	if !ok || string(out) != `{"k":[1,"a/b"],"k":true}` {
-		t.Errorf("appendCompact = %q, %v", out, ok)
-	}
 }
 
 func TestAppendNumberSpellsEachValueOnceAndExactly(t *testing.T) {

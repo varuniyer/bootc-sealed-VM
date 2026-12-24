@@ -74,7 +74,6 @@ var awsAPI = func(service string, target string, request string) (string, bool) 
 		logLine("The request for " + target + " failed: " + err.Error())
 		return "", false
 	}
-	// A request's signature names the endpoint prefix's last part, ecr for api.ecr.
 	headers := [][2]string{
 		{"content-type", "application/x-amz-json-1.1"},
 		{"host", httpRequest.URL.Host},
@@ -87,7 +86,7 @@ var awsAPI = func(service string, target string, request string) (string, bool) 
 			httpRequest.Header.Set(header[0], header[1])
 		}
 	}
-	httpRequest.Header.Set("Authorization", authorization(accessKeyID, secretAccessKey, region, service[strings.LastIndex(service, ".")+1:], headers, request))
+	httpRequest.Header.Set("Authorization", authorization(accessKeyID, secretAccessKey, region, service, headers, request))
 	return send(target, httpRequest)
 }
 

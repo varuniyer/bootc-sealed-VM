@@ -214,21 +214,6 @@ func TestWaitForDefaultRoute(t *testing.T) {
 	}
 }
 
-func TestLoadModules(t *testing.T) {
-	m := installFakeBoot(t)
-	m.files["/load/b.conf"] = "# comment\n\nvfat\n"
-	m.files["/load/a.conf"] = "ena\nloop"
-	m.files["/load/c.txt"] = "other\n"
-	if !LoadModules("/load") || !slices.Equal(m.commands, []string{"modprobe -a ena loop vfat"}) {
-		t.Errorf("commands %q, logs %v", m.commands, m.logs)
-	}
-	m = installFakeBoot(t)
-	m.files["/load/a.conf"] = "# only a comment\n"
-	if LoadModules("/load") || len(m.commands) != 0 {
-		t.Errorf("no module: commands %q", m.commands)
-	}
-}
-
 func TestLinkPhc(t *testing.T) {
 	m := installFakeBoot(t)
 	m.files["/sys/class/ptp/ptp0/clock_name"] = "kvm\n"
@@ -240,14 +225,6 @@ func TestLinkPhc(t *testing.T) {
 	}
 	if !LinkPhc() || m.links["/dev/ptp_ena"] != "ptp1" {
 		t.Errorf("links %v, logs %v", m.links, m.logs)
-	}
-}
-
-func TestExtendPcr(t *testing.T) {
-	m := installFakeBoot(t)
-	// The digest is sha256sum's of "sysinit".
-	if !ExtendPcr("11", "sysinit") || !slices.Equal(m.commands, []string{"tpm2_pcrextend 11:sha256=730bb5a583ba880c277e656d2dc8aba1a314a11b14d25b05153d2bab82567a48"}) {
-		t.Errorf("commands %q", m.commands)
 	}
 }
 
@@ -287,16 +264,16 @@ func TestAwsAPI(t *testing.T) {
 		case "/latest/meta-data/iam/security-credentials/bootc-vm":
 			return 200, `{"AccessKeyId":"A","SecretAccessKey":"S","Token":"T"}`, nil
 		}
-		if body != "{}" || request.Header.Get("x-amz-target") != "Target" || !strings.Contains(request.Header.Get("Authorization"), "/us-east-2/ecr/aws4_request,") {
+		if body != "{}" || request.Header.Get("x-amz-target") != "Target" || !strings.Contains(request.Header.Get("Authorization"), "/us-east-2/ssm/aws4_request,") {
 			t.Errorf("request %v %q", request.Header, body)
 		}
 		return status, "answer", nil
 	}
-	if answer, ok := awsAPI("api.ecr", "Target", "{}"); !ok || answer != "answer" || requests[len(requests)-1] != "POST https://api.ecr.us-east-2.amazonaws.com/" {
+	if answer, ok := awsAPI("ssm", "Target", "{}"); !ok || answer != "answer" || requests[len(requests)-1] != "POST https://ssm.us-east-2.amazonaws.com/" {
 		t.Errorf("answer %q, requests %v, logs %v", answer, requests, m.logs)
 	}
 	status = 400
-	if _, ok := awsAPI("api.ecr", "Target", "{}"); ok || m.logs[len(m.logs)-1] != "Target answered HTTP status 400." {
+	if _, ok := awsAPI("ssm", "Target", "{}"); ok || m.logs[len(m.logs)-1] != "Target answered HTTP status 400." {
 		t.Errorf("a refused call: logs %q", m.logs)
 	}
 }

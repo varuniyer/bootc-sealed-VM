@@ -23,23 +23,6 @@ func WaitForDefaultRoute() bool {
 	}
 }
 
-// LoadModules loads each module that the .conf files of directory list, and fails when they list none.
-func LoadModules(directory string) bool {
-	modules, ok := listedModules(directory)
-	if !ok {
-		return false
-	}
-	command := []string{"modprobe", "-a"}
-	for _, module := range modules {
-		command = append(command, module.name)
-	}
-	if len(command) == 2 {
-		logLine(directory + " names no module.")
-		return false
-	}
-	return runCommand(command)
-}
-
 // LinkPhc waits for the clock of the network device's PTP hardware clock and links /dev/ptp_ena to
 // it. The step's time limit ends the wait.
 func LinkPhc() bool {
@@ -62,9 +45,4 @@ func LinkPhc() bool {
 		return false
 	}
 	return true
-}
-
-// ExtendPcr extends the SHA-256 bank of the PCR numbered pcr with the digest of word.
-func ExtendPcr(pcr string, word string) bool {
-	return runCommand([]string{"tpm2_pcrextend", pcr + ":sha256=" + sha256Hex(word)})
 }

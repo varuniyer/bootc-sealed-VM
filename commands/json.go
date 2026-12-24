@@ -1,11 +1,12 @@
-// Package commands holds the JSON reader and writer and the command code that script-utils runs.
+// Package commands holds what the commands of the VM and the build share: the JSON reader and writer,
+// the requests to IMDS and AWS, and the VM's boot commands.
 package commands
 
 import (
-	"bytes"
 	"encoding/json/jsontext"
 	"io"
 	"math/big"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -79,7 +80,11 @@ func memberText(s string, i int, key string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	return entryText(s, entries, key)
+	start, ok := EntryStart(entries, key)
+	if !ok {
+		return "", false
+	}
+	return StringAt(s, start)
 }
 
 // memberValue returns where the value of key's last member in the object at s[i] starts, and
@@ -247,50 +252,15 @@ func StringAt(s string, i int) (string, bool) {
 	return value.Text, ok && value.Kind == '"'
 }
 
-// appendCompact appends the value at s[i] without space, with each string as AppendQuoted and each
-// number as appendNumber writes it.
-func appendCompact(out []byte, s string, i int) ([]byte, bool) {
-	var written bytes.Buffer
-	encoder := jsontext.NewEncoder(&written, jsontext.AllowDuplicateNames(true))
-	decoder := newDecoder(s, i)
-	depth := 0
-	for {
-		token, err := decoder.ReadToken()
-		if err != nil {
-			return out, false
-		}
-		switch token.Kind() {
-		case '"':
-			err = encoder.WriteValue(AppendQuoted(nil, token.String()))
-		case '0':
-			err = encoder.WriteValue(appendNumber(nil, token.String()))
-		case '{', '[':
-			depth++
-			err = encoder.WriteToken(token)
-		case '}', ']':
-			depth--
-			err = encoder.WriteToken(token)
-		default:
-			err = encoder.WriteToken(token)
-		}
-		if err != nil {
-			return out, false
-		}
-		if depth == 0 {
-			// The encoder ends a top-level value with a newline.
-			return append(out, bytes.TrimSuffix(written.Bytes(), []byte{'\n'})...), true
-		}
-	}
-}
-
 // ParseInteger returns the value of the number literal that ReadScalar accepted, when that value
-// is an integer from 0 whose digits integerText matches. The value is the number's, as RFC 8259 reads it, so
+// is an integer from 0 of at most 18 digits. The value is the number's, as RFC 8259 reads it, so
 // 5, 5.0, 5e0, and 50e-1 each write 5.
 func ParseInteger(literal string) (int, bool) {
 	// appendNumber spells an integer of that range with its digits alone, and any other value with a
 	// sign, a point, or an exponent.
 	spelling := string(appendNumber(nil, literal))
-	if !integerText.MatchString(spelling) {
+	// strconv.Atoi is exact on so few digits.
+	if !regexp.MustCompile(`\A[0-9]{1,18}\z`).MatchString(spelling) {
 		return 0, false
 	}
 	n, _ := strconv.Atoi(spelling)

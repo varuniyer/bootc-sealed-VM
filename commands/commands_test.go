@@ -163,46 +163,6 @@ func TestSettings(t *testing.T) {
 	}
 }
 
-func TestSettingAssignments(t *testing.T) {
-	cases := []struct {
-		name string
-		text string
-		want string
-		ok   bool
-	}{
-		{"strings", `{"A":"x","B_1":"it's"}`, "A='x'\nB_1='it'\\''s'\n", true},
-		{"numbers", `{"A":5,"B":5.0,"C":50e-1,"D":0,"E":999999999999999999}`, "A='5'\nB='5'\nC='5'\nD='0'\nE='999999999999999999'\n", true},
-		{"list", `{"A":["x","y z"],"B":[]}`, "A='x, y z'\nB=''\n", true},
-		{"empty", `{}`, "", true},
-		{"repeated name", `{"A":"1","A":"2"}`, "A='2'\n", true},
-		{"newline in a string", `{"A":"x\ny"}`, "A='x\ny'\n", true},
-		{"lowercase name", `{"a":"x"}`, "", false},
-		{"name with a dash", `{"A-B":"x"}`, "", false},
-		{"name with a leading digit", `{"1A":"x"}`, "", false},
-		{"empty name", `{"":"x"}`, "", false},
-		{"negative number", `{"A":-1}`, "", false},
-		{"fraction", `{"A":0.5}`, "", false},
-		{"too large", `{"A":1000000000000000000}`, "", false},
-		{"exponent too large", `{"A":1e400}`, "", false},
-		{"nested object", `{"A":{"B":"x"}}`, "", false},
-		{"list of numbers", `{"A":[1]}`, "", false},
-		{"true", `{"A":true}`, "", false},
-		{"null", `{"A":null}`, "", false},
-		{"not an object", `["x"]`, "", false},
-		{"invalid JSON", `{"A":"x"`, "", false},
-		{"trailing text", `{"A":"x"} x`, "", false},
-		{"invalid UTF-8", "{\"A\":\"\xff\"}", "", false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got, ok := SettingAssignments(c.text)
-			if ok != c.ok || (ok && got != c.want) {
-				t.Errorf("SettingAssignments(%q) = %q, %v, want %q, %v", c.text, got, ok, c.want, c.ok)
-			}
-		})
-	}
-}
-
 func TestMemberText(t *testing.T) {
 	cases := []struct {
 		text string
@@ -223,122 +183,6 @@ func TestMemberText(t *testing.T) {
 		got, ok := MemberText(c.text, c.key)
 		if ok != c.ok || (ok && got != c.want) {
 			t.Errorf("MemberText(%q, %q) = %q, %v", c.text, c.key, got, ok)
-		}
-	}
-}
-
-func TestRawhideRelease(t *testing.T) {
-	release := func(prefix string, branch string, version string) string {
-		return `{"id_prefix":"` + prefix + `","branch":"` + branch + `","version":` + version + `}`
-	}
-	list := func(items ...string) string { return `{"releases":[` + strings.Join(items, ",") + `]}` }
-	cases := []struct {
-		name string
-		text string
-		want string
-		ok   bool
-	}{
-		{"one", list(release("FEDORA", "rawhide", `"46"`)), "46\n", true},
-		{"largest", list(release("FEDORA", "rawhide", `"9"`), release("FEDORA", "rawhide", `"46"`), release("FEDORA", "rawhide", `"45"`)), "46\n", true},
-		{"others ignored", list(release("FEDORA-EPEL", "rawhide", `"99"`), release("FEDORA", "f45", `"98"`), release("FEDORA", "rawhide", `"46"`)), "46\n", true},
-		{"none", list(release("FEDORA", "f45", `"45"`)), "", false},
-		{"empty list", list(), "", false},
-		{"number version", list(release("FEDORA", "rawhide", `46`)), "", false},
-		{"leading plus", list(release("FEDORA", "rawhide", `"+46"`)), "", false},
-		{"eighteen digits", list(release("FEDORA", "rawhide", `"999999999999999999"`)), "999999999999999999\n", true},
-		{"nineteen digits", list(release("FEDORA", "rawhide", `"1000000000000000000"`)), "", false},
-		{"not digits", list(release("FEDORA", "rawhide", `"46a"`)), "", false},
-		{"empty version", list(release("FEDORA", "rawhide", `""`)), "", false},
-		{"item is no object", `{"releases":[1]}`, "", false},
-		{"no releases", `{}`, "", false},
-		{"releases no array", `{"releases":{}}`, "", false},
-		{"not JSON", `{"releases":[`, "", false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			got, ok := RawhideRelease(c.text)
-			if ok != c.ok || (ok && got != c.want) {
-				t.Errorf("RawhideRelease = %q, %v", got, ok)
-			}
-		})
-	}
-}
-
-func TestPcrPolicyDigestAndSignature(t *testing.T) {
-	policy := `{"sha256": [ {"pcrs": [11], "pkey": "KEY", "pol": "ab12cd", "sig": "OLD"}, {"pcrs":[12], "pol":"zz", "sig":"KEEP"} ], "sha1": []}`
-	if got, ok := PcrPolicyDigest(`{"sha256":[{"pcrs":[11],"pol":"ab12cd","sig":"OLD"}]}`); !ok || got != "AB12CD" {
-		t.Errorf("PcrPolicyDigest = %q, %v", got, ok)
-	}
-	for _, text := range []string{`{}`, `{"sha256":[]}`, `{"sha256":[{"pol":"a"},{"pol":"b"}]}`, `{"sha256":[{}]}`, `{"sha256":[{"pol":1}]}`, `{"sha256":{}}`, `[`} {
-		if _, ok := PcrPolicyDigest(text); ok {
-			t.Errorf("PcrPolicyDigest accepted %q", text)
-		}
-	}
-	// Only the first item's sig changes, and every other member keeps its place and its value.
-	got, ok := PcrSignature(policy, "c2ln+/=")
-	want := `{"sha256":[{"pcrs":[11],"pkey":"KEY","pol":"ab12cd","sig":"c2ln+/="},{"pcrs":[12],"pol":"zz","sig":"KEEP"}],"sha1":[]}` + "\n"
-	if !ok || got != want {
-		t.Errorf("PcrSignature = %q, %v, want %q", got, ok, want)
-	}
-	if got, ok := PcrSignature(`{"sha256":[{"pol":"x"}]}`, `a"b`); !ok || got != `{"sha256":[{"pol":"x","sig":"a\"b"}]}`+"\n" {
-		t.Errorf("a signature with a quote gives %q, %v", got, ok)
-	}
-	for _, c := range []struct{ policy, signature string }{{`{"sha256":[]}`, "x"}, {`{"sha256":{}}`, "x"}, {`{}`, "x"}, {`{"sha256":[{"pol":"x"}]}`, "a\nb"}, {`{"sha256":[{"pol":"x"}]}`, "é"}, {`[1]`, "x"}, {`{"sha256":[{`, "x"}} {
-		if _, ok := PcrSignature(c.policy, c.signature); ok {
-			t.Errorf("PcrSignature accepted %q with %q", c.policy, c.signature)
-		}
-	}
-}
-
-func TestAttestationBundles(t *testing.T) {
-	answer := `{"attestations":[{"bundle":{"a": 1, "b":[1, 2.50]},"x":1},{"bundle":"s\u00e9"}]}`
-	got, ok := AttestationBundles(answer)
-	if !ok || got != `{"a":1,"b":[1,2.5]}`+"\n"+`"sé"`+"\n" {
-		t.Errorf("AttestationBundles = %q, %v", got, ok)
-	}
-	if got, ok := AttestationBundles(`{"attestations":[]}`); !ok || got != "" {
-		t.Errorf("no attestations gives %q, %v", got, ok)
-	}
-	for _, text := range []string{`{}`, `{"attestations":{}}`, `{"attestations":[{}]}`, `{"attestations":[1]}`, `{"attestations":[{"bundle":`, `[]`} {
-		if _, ok := AttestationBundles(text); ok {
-			t.Errorf("AttestationBundles accepted %q", text)
-		}
-	}
-}
-
-func TestAwsCredentials(t *testing.T) {
-	answer := `{"Code":"Success","AccessKeyId":"AKIA","SecretAccessKey":"s3cr+/t","Token":"tok=="}`
-	want := "user = \"AKIA:s3cr+/t\"\nheader = \"X-Amz-Security-Token: tok==\"\n"
-	if got, ok := AwsCredentials(answer); !ok || got != want {
-		t.Errorf("AwsCredentials = %q, %v", got, ok)
-	}
-	for _, field := range []string{"AccessKeyId", "SecretAccessKey", "Token"} {
-		for _, bad := range []string{`"a\"b"`, `"a\\b"`, `"a\nb"`, `"a\u0000b"`, `"é"`, `1`, `null`} {
-			text := strings.Replace(answer, `"`+field+`":"`, `"`+field+`":`+bad+`,"Ignored":"`, 1)
-			if _, ok := AwsCredentials(text); ok {
-				t.Errorf("AwsCredentials accepted %s = %s", field, bad)
-			}
-		}
-		missing := strings.Replace(answer, `"`+field+`"`, `"Other"`, 1)
-		if _, ok := AwsCredentials(missing); ok {
-			t.Errorf("AwsCredentials accepted an answer without %s", field)
-		}
-	}
-	if _, ok := AwsCredentials(`[`); ok {
-		t.Error("AwsCredentials accepted invalid JSON")
-	}
-}
-
-func TestEcrAuth(t *testing.T) {
-	answer := `{"authorizationData":[{"authorizationToken":"QUJD","proxyEndpoint":"https://123.dkr.ecr.us-east-2.amazonaws.com"},{"authorizationToken":"X","proxyEndpoint":"https://other"}]}`
-	want := `{"auths":{"123.dkr.ecr.us-east-2.amazonaws.com":{"auth":"QUJD"}}}` + "\n"
-	if got, ok := EcrAuth(answer); !ok || got != want {
-		t.Errorf("EcrAuth = %q, %v", got, ok)
-	}
-	for _, text := range []string{`{}`, `{"authorizationData":[]}`, `{"authorizationData":{}}`, `{"authorizationData":[{}]}`, `{"authorizationData":[{"proxyEndpoint":"x"}]}`,
-		`{"authorizationData":[{"authorizationToken":"x"}]}`, `{"authorizationData":[{"authorizationToken":1,"proxyEndpoint":"x"}]}`, `[`} {
-		if _, ok := EcrAuth(text); ok {
-			t.Errorf("EcrAuth accepted %q", text)
 		}
 	}
 }
@@ -434,29 +278,5 @@ func TestStorePendingSecrets(t *testing.T) {
 				}
 			}
 		}
-	}
-}
-
-func TestModuleBlocklist(t *testing.T) {
-	m := installFakeMachine(t)
-	m.files["/k/modules.dep"] = "kernel/net/a-b.ko.xz: kernel/lib/lib.ko.xz\nkernel/lib/lib.ko.xz:\nkernel/net/other.ko.xz: kernel/lib/lib.ko.xz\nkernel/fs/zzz.ko.xz:\nkernel/fs/vfat.ko.xz: kernel/fs/fat.ko.xz\nkernel/fs/fat.ko.xz:\n"
-	m.files["/k/modules.builtin"] = "kernel/fs/ext4.ko\n"
-	m.files["/load/one.conf"] = "# a comment\n\na-b\nvfat extra\next4\n"
-	m.files["/load/ignored.txt"] = "zzz\n"
-	got, ok := ModuleBlocklist("/k", "/load")
-	if want := "install other /bin/false\ninstall zzz /bin/false\n"; !ok || got != want {
-		t.Errorf("ModuleBlocklist = %q, %v, want %q", got, ok, want)
-	}
-	m.files["/load/two.conf"] = "a_b\n"
-	if again, _ := ModuleBlocklist("/k", "/load"); again != got {
-		t.Errorf("a hyphen and an underscore named two modules: %q", again)
-	}
-	m.files["/load/two.conf"] = "missing\n"
-	if _, ok := ModuleBlocklist("/k", "/load"); ok {
-		t.Error("a module that the kernel lacks was accepted")
-	}
-	delete(m.files, "/k/modules.builtin")
-	if _, ok := ModuleBlocklist("/k", "/load"); ok {
-		t.Error("a kernel without modules.builtin was accepted")
 	}
 }

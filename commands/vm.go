@@ -8,69 +8,26 @@ import (
 // vmParameterPath is the path of the VM's Parameter Store keys, which the vm-resources commands write.
 const vmParameterPath = "/bootc-vm/"
 
-// isConfigText reports whether text is printable ASCII without a quotation mark or a backslash,
-// which curl's configuration takes as written between quotation marks.
-func isConfigText(text string) bool {
-	return isPrintable(text) && !strings.ContainsAny(text, "\"\\")
-}
-
 // roleCredentials returns the role's credentials in answer, IMDS's JSON object with AccessKeyId,
-// SecretAccessKey, and Token, and fails unless each is a string that isConfigText accepts.
+// SecretAccessKey, and Token, and fails unless each is a printable string.
 func roleCredentials(answer string) (accessKeyID string, secretAccessKey string, sessionToken string, ok bool) {
 	start, ok := DocumentStart(answer)
 	if !ok {
 		return "", "", "", false
 	}
 	accessKeyID, ok = memberText(answer, start, "AccessKeyId")
-	if !ok || !isConfigText(accessKeyID) {
+	if !ok || !isPrintable(accessKeyID) {
 		return "", "", "", false
 	}
 	secretAccessKey, ok = memberText(answer, start, "SecretAccessKey")
-	if !ok || !isConfigText(secretAccessKey) {
+	if !ok || !isPrintable(secretAccessKey) {
 		return "", "", "", false
 	}
 	sessionToken, ok = memberText(answer, start, "Token")
-	if !ok || !isConfigText(sessionToken) {
+	if !ok || !isPrintable(sessionToken) {
 		return "", "", "", false
 	}
 	return accessKeyID, secretAccessKey, sessionToken, true
-}
-
-// AwsCredentials returns the lines of curl's configuration that sign a request with the role's
-// credentials in answer, IMDS's JSON object.
-func AwsCredentials(answer string) (string, bool) {
-	accessKeyID, secretAccessKey, sessionToken, ok := roleCredentials(answer)
-	if !ok {
-		return "", false
-	}
-	return "user = \"" + accessKeyID + ":" + secretAccessKey + "\"\nheader = \"X-Amz-Security-Token: " + sessionToken + "\"\n", true
-}
-
-// EcrAuth returns the auth.json that logs in to the registry of answer, ECR's answer to
-// GetAuthorizationToken, whose first authorizationData item holds the registry's proxyEndpoint
-// and its authorizationToken.
-func EcrAuth(answer string) (string, bool) {
-	start, ok := DocumentStart(answer)
-	if !ok {
-		return "", false
-	}
-	data, ok := memberValue(answer, start, "authorizationData")
-	if !ok {
-		return "", false
-	}
-	items, ok := ItemStarts(answer, data)
-	if !ok || len(items) == 0 {
-		return "", false
-	}
-	endpoint, ok := memberText(answer, items[0], "proxyEndpoint")
-	if !ok {
-		return "", false
-	}
-	token, ok := memberText(answer, items[0], "authorizationToken")
-	if !ok {
-		return "", false
-	}
-	return "{\"auths\":{" + quote(strings.TrimPrefix(endpoint, "https://")) + ":{\"auth\":" + quote(token) + "}}}\n", true
 }
 
 func readParameterValue(key string) (string, bool) {

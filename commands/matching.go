@@ -25,10 +25,9 @@ func ValuePattern(patternName string) (string, bool) {
 	return "", false
 }
 
-// MatchingValue returns sourceText as bash's command substitution gives it, and whether the
-// pattern from ValuePattern matches the whole value.
+// MatchingValue returns sourceText without its NUL bytes and the newlines at its end, and whether the pattern
+// from ValuePattern matches the whole value.
 func MatchingValue(pattern string, sourceText string) (string, bool) {
-	// Bash's command substitution drops NUL bytes and the newlines that end the text.
 	value := strings.TrimRight(strings.ReplaceAll(sourceText, "\x00", ""), "\n")
 	return value, regexp.MustCompile(`\A(?:` + pattern + `)\z`).MatchString(value)
 }
