@@ -1,5 +1,6 @@
-// Command vm-setup sets up the part of the VM that the command in its first argument names: the
-// image at its build, and /var, its directories, and the clock at each boot.
+// Command vm-setup sets up what its first argument names: the image at its build, and at each boot the SELinux
+// policy, kernel modules, sysctls, file labels, /var's directories, a network interface, or the clock.
+// No service runs it, so no service's system call filter admits the calls it makes.
 package main
 
 import (
@@ -18,8 +19,6 @@ func main() {
 	}{
 		{"enable-phc", 0, func([]string) error { return enablePHC() }},
 		{"image", 0, func([]string) error { return setUpImage() }},
-		{"repart-var", 0, func([]string) error { return repartVar() }},
-		{"unlock-var", 0, func([]string) error { return unlockVar() }},
 		{"var-directories", 0, func([]string) error { return makeVarDirectories() }},
 		{"load-policy", 0, func([]string) error { return errorUnless(loadPolicy()) }},
 		{"load-modules <directory>", 1, func(arguments []string) error { return errorUnless(loadModules(arguments[0])) }},

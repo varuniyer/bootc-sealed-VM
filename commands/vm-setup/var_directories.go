@@ -54,7 +54,6 @@ func makeVarDirectories() error {
 		{"/run/lock", 0o755, -1, -1},
 		{"/run/caddy", 0o755, -1, -1},
 		{"/var/tmp", 0o1777, -1, -1},
-		{"/var/roothome", 0o700, -1, -1},
 		{"/var/lib/boot-configuration", 0o700, -1, -1},
 		{"/run/boot-configuration", 0o700, -1, -1},
 		// tailscaled owns its state and its socket's directory, which the root scripts that connect to the

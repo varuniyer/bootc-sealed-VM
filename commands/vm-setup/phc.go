@@ -116,17 +116,23 @@ func familyID(name string) (uint16, error) {
 	return 0, fmt.Errorf("the netlink family %s has no number", name)
 }
 
+var matchingPaths = filepath.Glob
+
 // enablePHC turns on the PTP hardware clock of the ENA device, which its driver does only as it reloads.
 func enablePHC() error {
-	device, err := onlyMatch("/sys/bus/pci/drivers/ena/*:*:*")
+	const enaDevicePattern = "/sys/bus/pci/drivers/ena/*:*:*"
+	devices, err := matchingPaths(enaDevicePattern)
 	if err != nil {
 		return err
+	}
+	if len(devices) != 1 {
+		return fmt.Errorf("%d paths match %s, not one", len(devices), enaDevicePattern)
 	}
 	devlink, err := familyID("devlink")
 	if err != nil {
 		return err
 	}
-	bus, address := textAttribute(devlinkBusName, "pci"), textAttribute(devlinkDeviceName, filepath.Base(device))
+	bus, address := textAttribute(devlinkBusName, "pci"), textAttribute(devlinkDeviceName, filepath.Base(devices[0]))
 	// A flag parameter is true when its value attribute is present, and the driver reads it as it initializes.
 	_, err = netlinkExchange(genericMessage(devlink, devlinkParamSet, bus, address,
 		textAttribute(devlinkParamName, "enable_phc"),
