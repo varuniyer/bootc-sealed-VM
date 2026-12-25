@@ -129,6 +129,9 @@
         "CAP_SYS_ADMIN",
         "CAP_SYS_RESOURCE"
       ],
+      "disabled_defaults": [
+        "system_call_filter"
+      ],
       "timeout_seconds": 600
     },
     {
