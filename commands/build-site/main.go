@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -63,16 +62,9 @@ func renderAndCompress() error {
 // installTeX installs TeX Live's newest release, whose installer and packages it takes only under TeX Live's
 // signature.
 func installTeX(keyFile string) error {
-	// One mirror serves the installer, its checksum, and its signature, so they belong to one release.
-	answer, err := http.Head("https://mirror.ctan.org/systems/texlive/tlnet/")
-	if err != nil {
-		return err
-	}
-	answer.Body.Close()
-	if answer.StatusCode != http.StatusOK || answer.Request.URL.Scheme != "https" {
-		return errors.New("CTAN's redirector gave no mirror: " + answer.Status)
-	}
-	repository := strings.TrimSuffix(answer.Request.URL.String(), "/") + "/"
+	// One mirror serves the installer, its checksum, its signature, and the packages, so they belong to one release.
+	// The mirror is fixed because CTAN's redirector also picks mirrors whose certificates fail to verify.
+	const repository = "https://mirrors.rit.edu/CTAN/systems/texlive/tlnet/"
 	directory, err := os.MkdirTemp("", "texlive")
 	if err != nil {
 		return err
