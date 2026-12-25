@@ -22,7 +22,7 @@ aws stepfunctions start-execution --state-machine-arn "$build_state_machine_arn"
 Read the log of the latest build that ended with:
 ```bash
 account_id=$(aws sts get-caller-identity --query Account --output text)
-aws s3 cp "s3://bootc-build-logs-$account_id/build.log" -
+aws s3 cp "s3://sealed-go-linux-build-logs-$account_id/build.log" -
 ```
 
 ## How do I change a setting?

@@ -16,7 +16,7 @@ import (
 func TestDeprovisionNamesAnObjectThatABucketKeeps(t *testing.T) {
 	account := provisioned(t)
 	account.aws.Handle = func(call awsfake.Call) (any, error) {
-		if request, ok := call.Request.(*s3.DeleteObjectsInput); ok && aws.ToString(request.Bucket) == "bootc-build-rpms-"+fakeAccountID {
+		if request, ok := call.Request.(*s3.DeleteObjectsInput); ok && aws.ToString(request.Bucket) == "sealed-go-linux-build-rpms-"+fakeAccountID {
 			if account.rpmBucketPolicy || len(request.Delete.Objects) != 1 || aws.ToString(request.Delete.Objects[0].Key) != "openssl-4.0.3-1.fc46/0123.tar" {
 				t.Fatalf("DeleteObjects took %+v with policy present %t", request.Delete.Objects, account.rpmBucketPolicy)
 			}

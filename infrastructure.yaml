@@ -64,7 +64,7 @@ Resources:
   BuildLogBucket:
     Type: AWS::S3::Bucket
     Properties:
-      BucketName: !Sub bootc-build-logs-${AWS::AccountId}
+      BucketName: !Sub sealed-go-linux-build-logs-${AWS::AccountId}
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true
@@ -83,7 +83,7 @@ Resources:
   BuildRpmBucket:
     Type: AWS::S3::Bucket
     Properties:
-      BucketName: !Sub bootc-build-rpms-${AWS::AccountId}
+      BucketName: !Sub sealed-go-linux-build-rpms-${AWS::AccountId}
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true
@@ -129,7 +129,7 @@ Resources:
   ReleaseBucket:
     Type: AWS::S3::Bucket
     Properties:
-      BucketName: !Sub bootc-releases-${AWS::AccountId}
+      BucketName: !Sub sealed-go-linux-releases-${AWS::AccountId}
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true

@@ -140,7 +140,7 @@ func newFakeAccount(t *testing.T) *fakeAccount {
 		repositories: map[string]bool{},
 		addresses:    []ec2types.Address{{AllocationId: aws.String("eipalloc-1"), PublicIp: aws.String("192.0.2.7")}},
 		keys:         map[string]*fakeKey{}, aliases: map[string]string{}, changeSets: map[string]*fakeChangeSet{},
-		objectPaths: map[string]bool{"bootc-build-logs-" + fakeAccountID + "/" + deploymentSettings.BuildLog: true, "bootc-build-rpms-" + fakeAccountID + "/openssl-4.0.3-1.fc46/0123.tar": true},
+		objectPaths: map[string]bool{"sealed-go-linux-build-logs-" + fakeAccountID + "/" + deploymentSettings.BuildLog: true, "sealed-go-linux-build-rpms-" + fakeAccountID + "/openssl-4.0.3-1.fc46/0123.tar": true},
 		answers: map[string]string{
 			"gologdb administrative password":          "gologdb password",
 			"Tailscale one-time auth key":              "tskey-auth-fake",
@@ -504,7 +504,7 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 			status = cloudformationtypes.StackStatusCreateComplete
 		}
 		account.stack = &fakeStack{status: status, template: changeSet.template, parameters: changeSet.parameters, outputs: map[string]string{
-			"BuildLogBucket": "bootc-build-logs-" + fakeAccountID, "BuildRpmBucket": "bootc-build-rpms-" + fakeAccountID, "ReleaseBucket": "bootc-releases-" + fakeAccountID, "BuildStateMachineArn": "arn:aws:states:us-east-2:" + fakeAccountID + ":stateMachine:bootc-build", "VmInterface": "eni-1", "VmPlacementGroup": "bootc-vm",
+			"BuildLogBucket": "sealed-go-linux-build-logs-" + fakeAccountID, "BuildRpmBucket": "sealed-go-linux-build-rpms-" + fakeAccountID, "ReleaseBucket": "sealed-go-linux-releases-" + fakeAccountID, "BuildStateMachineArn": "arn:aws:states:us-east-2:" + fakeAccountID + ":stateMachine:bootc-build", "VmInterface": "eni-1", "VmPlacementGroup": "bootc-vm",
 		}}
 		account.rpmBucketPolicy = true
 		return &cloudformation.ExecuteChangeSetOutput{}, nil
@@ -537,7 +537,7 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 		if account.stack == nil {
 			return nil, &smithy.GenericAPIError{Code: "NoSuchBucket", Message: "The specified bucket does not exist"}
 		}
-		if aws.ToString(request.Bucket) == "bootc-build-rpms-"+fakeAccountID {
+		if aws.ToString(request.Bucket) == "sealed-go-linux-build-rpms-"+fakeAccountID {
 			account.rpmBucketPolicy = false
 		}
 		return &s3.DeleteBucketPolicyOutput{}, nil
@@ -546,7 +546,7 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 		// instances' role, and S3 reports a denied key in the response's Errors.
 		response := &s3.DeleteObjectsOutput{}
 		for _, object := range request.Delete.Objects {
-			if account.rpmBucketPolicy && aws.ToString(request.Bucket) == "bootc-build-rpms-"+fakeAccountID {
+			if account.rpmBucketPolicy && aws.ToString(request.Bucket) == "sealed-go-linux-build-rpms-"+fakeAccountID {
 				response.Errors = append(response.Errors, s3types.Error{Key: object.Key, Code: aws.String("AccessDenied")})
 				continue
 			}
