@@ -128,7 +128,7 @@ func newFakeAccount(t *testing.T) *fakeAccount {
 	deploymentSettings.MailAliasDomains = []string{"example.net"}
 	account := &fakeAccount{
 		t: t, desec: desecfake.New(t, "example.org", "example.net"), settings: deploymentSettings,
-		parameters:   map[string]fakeParameter{},
+		parameters:   map[string]fakeParameter{deploymentSettings.BuildParameterPath + deploymentSettings.BuilderDigestParameter: {value: "sha256:0123"}},
 		repositories: map[string]bool{},
 		addresses:    []ec2types.Address{{AllocationId: aws.String("eipalloc-1"), PublicIp: aws.String("192.0.2.7")}},
 		keys:         map[string]*fakeKey{}, aliases: map[string]string{}, changeSets: map[string]*fakeChangeSet{},

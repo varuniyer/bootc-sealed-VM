@@ -8,7 +8,7 @@
 - `commands/publish-builder/` publishes the builder image to ECR (see [Builder Publishing](architecture.md)).
 - `settings.json` holds the deployment settings (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)), and the names the `vm-resources` commands share with the build or the stack: the region, the VM AMI, this repository's CodeCommit repository, the website's and the six projects' CodeCommit repositories, the key aliases, the build and publisher instances' names, the build and publisher logs' keys, and the two parameter paths.
 - `commands/golang/` and `google-linux-signing-key.pub` download a Go release from go.dev, which the build accepts only under Google's GPG signature (see [Caddy](architecture.md) and [Compiling Commands](architecture.md)).
-- `infrastructure.yaml` is the CloudFormation template for the deployment's resources outside the VM (see [Provision the VM](deployment.md#2-provision-the-vm)).
+- `infrastructure.yaml` is the CloudFormation template for the deployment's resources outside the VM (see [Provision the VM](deployment.md#3-provision-the-vm)).
 - `commands/build-image/github.go` publishes each build's GitHub release (see [GitHub Releases](architecture.md)).
 - `commands/compile-projects/` is the program of the `projects-compile` stage (see [Project Sources](architecture.md)).
 - `commands/test-projects/` builds each project's `./check` with `go build` and runs it on a test instance, and `commands/sources/` names the sources of its verdict for that program and `build-image` (see [Tests](architecture.md)).

@@ -72,6 +72,55 @@ func (env environment) provision() string {
 	if failure != "" {
 		return failure
 	}
+	accountID, failure := machine.AccountID()
+	if failure != "" {
+		return failure
+	}
+	for _, key := range kms.SigningKeys(s) {
+		keyFailure := kms.EnsureKey(key, kms.Policy(accountID))
+		if keyFailure != "" {
+			return "provision could not configure the key " + key.Alias + ": " + keyFailure
+		}
+	}
+	failure = env.ensureBuilderKey(accountID)
+	if failure != "" {
+		return failure
+	}
+	failure = env.putBuildInstanceAMIIfChanged()
+	if failure != "" {
+		return failure
+	}
+	// The stack puts the VM's network interface in the default subnet of the first zone, by name,
+	// that offers VM_INSTANCE_TYPE.
+	zones, failure := machine.DescribeInstanceTypeZones(s.VMInstanceType)
+	if failure != "" {
+		return failure
+	}
+	subnets, failure := machine.DescribeDefaultSubnets(zones)
+	if failure != "" {
+		return failure
+	}
+	if len(zones) == 0 || len(subnets) == 0 {
+		return "no zone with a default subnet offers " + s.VMInstanceType
+	}
+	subnet := subnets[0]
+	for i := 1; i < len(subnets); i++ {
+		if subnets[i].Zone < subnet.Zone {
+			subnet = subnets[i]
+		}
+	}
+	failure = env.deployStack(subnet.ID, address.AllocationID)
+	if failure != "" {
+		return failure
+	}
+	// Publishing the first builder needs the key and repository made above, and the build needs the builder.
+	_, published, failure := parameters.Fetch(s.BuildParameterPath, s.BuilderDigestParameter)
+	if failure != "" {
+		return failure
+	}
+	if !published {
+		return "no builder is published. Run go -C commands run ./publish-builder on arm64, then provision again (see README)"
+	}
 
 	mailPassword, failure := prompt.ReadPassword("Mail password for " + s.MailUser + "@" + s.Domain)
 	if failure != "" {
@@ -108,48 +157,6 @@ func (env environment) provision() string {
 			return failure
 		}
 		var values []machine.KeyValue
-
-		accountID, failure := machine.AccountID()
-		if failure != "" {
-			return failure
-		}
-		for _, key := range kms.SigningKeys(s) {
-			keyFailure := kms.EnsureKey(key, kms.Policy(accountID))
-			if keyFailure != "" {
-				return "provision could not configure the key " + key.Alias + ": " + keyFailure
-			}
-		}
-		failure = env.ensureBuilderKey(accountID)
-		if failure != "" {
-			return failure
-		}
-		failure = env.putBuildInstanceAMIIfChanged()
-		if failure != "" {
-			return failure
-		}
-		// The stack puts the VM's network interface in the default subnet of the first zone, by name,
-		// that offers VM_INSTANCE_TYPE.
-		zones, failure := machine.DescribeInstanceTypeZones(s.VMInstanceType)
-		if failure != "" {
-			return failure
-		}
-		subnets, failure := machine.DescribeDefaultSubnets(zones)
-		if failure != "" {
-			return failure
-		}
-		if len(zones) == 0 || len(subnets) == 0 {
-			return "no zone with a default subnet offers " + s.VMInstanceType
-		}
-		subnet := subnets[0]
-		for i := 1; i < len(subnets); i++ {
-			if subnets[i].Zone < subnet.Zone {
-				subnet = subnets[i]
-			}
-		}
-		failure = env.deployStack(subnet.ID, address.AllocationID)
-		if failure != "" {
-			return failure
-		}
 
 		// The firmware matches the Secure Boot certificate itself, so a VM AMI built under an earlier
 		// certificate would give a new VM firmware that rejects the new signatures. A VM AMI neither

@@ -1,12 +1,12 @@
 # Deployment & Configuration
 
-Under `/bootc-vm/` in Parameter Store, `./vm-resources provision` records the primary domain, website and mail alias domains, ACME email address, MTA-STS mode and maximum age, mail user, DKIM selector and public key, relay username and host, and deSEC token ID. It sends the secrets in the encrypted `pending-secrets` parameter: the hashes of the mail and GoLogDB administrative passwords, the DKIM private key, the relay password, the VM's deSEC token, the Tailscale auth key, and a boot request token. The command removes `pending-secrets` once the VM has stored it (see [Verify the First Boot](#3-verify-the-first-boot) and [Secret Handling](hardening.md#secrets)).
+Under `/bootc-vm/` in Parameter Store, `./vm-resources provision` records the primary domain, website and mail alias domains, ACME email address, MTA-STS mode and maximum age, mail user, DKIM selector and public key, relay username and host, and deSEC token ID. It sends the secrets in the encrypted `pending-secrets` parameter: the hashes of the mail and GoLogDB administrative passwords, the DKIM private key, the relay password, the VM's deSEC token, the Tailscale auth key, and a boot request token. The command removes `pending-secrets` once the VM has stored it (see [Verify the First Boot](#4-verify-the-first-boot) and [Secret Handling](hardening.md#secrets)).
 
 ## 1. Prepare the Machine, Accounts, and Settings
 
 Install Go 1.27 or newer, Podman, git, the AWS CLI, and Tailscale, and sign the AWS CLI in as an identity that can create IAM roles. Run `go -C commands run ./build-vm-resources`, which compiles `./vm-resources` in Red Hat's Go image once `gofmt`, `go vet`, and the module's tests pass. It pulls the image under `containers/base-image-policy.json`, which accepts it only when its sigstore signature verifies against Red Hat's release key 3. `vm-resource-commands/go.sum` pins every module, and Go's checksum database checks each one the compile downloads. The commands take the AWS sign-in in `~/.aws` and the tailnet connection from the machine.
 
-The build pulls its tools from ECR, as the builder image that `publish-builder` signs with the builder key (see [Builder Publishing](architecture.md)). Once `./vm-resources provision` has created that key and the stack, run `go -C commands run ./publish-builder` on an arm64 machine with Podman and Go, under the same AWS identity. Publisher instances publish each later builder.
+The build takes its tools from the builder image, which you build and publish once, on an arm64 machine (see [Publish the First Builder](#2-publish-the-first-builder)).
 
 `./vm-resources provision` places the VM in the account's default VPC.
 
@@ -18,7 +18,7 @@ In your Tailscale tailnet, turn on MagicDNS and HTTPS certificates, and join thi
 ```
 The VM joins under the name `bootc-vm` with a one-time auth key that you generate in the admin console with the tag `tag:bootc-vm`, which a Service host must have.
 
-deSEC must serve the zones that hold `<DOMAIN>` and every `WEBSITE_ALIAS_DOMAINS` and `MAIL_ALIAS_DOMAINS` domain. The `provision`, `apply-settings`, `create-ses-identity`, and `deprovision` commands each ask for a deSEC token-management token and write DNS through a token they create for that run, named for the command, whose policies deny every record except the ones the run sets. The run deletes its token on exit and leaves the token-management token. `provision` also creates the `solomail` token, which the VM keeps (see [Provision the VM](#2-provision-the-vm)). Create the token-management token in deSEC's web interface, named `token-management`, with only the token-management switch on. Revoke it after each use, and create a new one for each later run of those commands.
+deSEC must serve the zones that hold `<DOMAIN>` and every `WEBSITE_ALIAS_DOMAINS` and `MAIL_ALIAS_DOMAINS` domain. The `provision`, `apply-settings`, `create-ses-identity`, and `deprovision` commands each ask for a deSEC token-management token and write DNS through a token they create for that run, named for the command, whose policies deny every record except the ones the run sets. The run deletes its token on exit and leaves the token-management token. `provision` also creates the `solomail` token, which the VM keeps (see [Provision the VM](#3-provision-the-vm)). Create the token-management token in deSEC's web interface, named `token-management`, with only the token-management switch on. Revoke it after each use, and create a new one for each later run of those commands.
 
 deSEC stops accepting a run's token four hours after its creation, so a token that a killed run left ends by itself. When deSEC answers a request with its rate limit, the command waits the seconds deSEC names, without a message, and then sends the request again.
 
@@ -73,7 +73,15 @@ Commit the edited settings, then create this repository's, the website's, and th
 
 To publish releases, create a GitHub fine-grained personal access token whose only access is read and write on the contents of the `GITHUB_REPOSITORY` repository, and run `./vm-resources set-github-token`, which reads it without echoing it and stores it as an encrypted parameter under `/bootc-build/`. A rerun with the same token changes nothing, and `deprovision` deletes the parameter. Run the command again before the token expires, because a build whose token GitHub refuses ends with that error after it has published its image.
 
-## 2. Provision the VM
+## 2. Publish the First Builder
+
+```bash
+./vm-resources provision
+go -C commands run ./publish-builder
+```
+The first `provision` creates the keys, the ECR repository, and the rest of the stack, and then stops before it asks for a secret. `publish-builder` compiles the builder from upstream's signed sources, then pushes, signs, and records it (see [Builder Publishing](architecture.md)). Run it on arm64 with Podman and Go, signed in as the identity that ran `provision`. Publisher instances publish each later builder.
+
+## 3. Provision the VM
 
 ```bash
 ./vm-resources provision
@@ -88,7 +96,7 @@ Each role grants only what its holder does. The build instances' role clones thi
 
 KMS creates each of the four keys whose alias is missing: `alias/bootc-secureboot`, `alias/bootc-pcr`, `alias/bootc-image`, and `alias/bootc-rpm-cache`. It also creates the builder key, `alias/bootc-builder`. The command takes a key that already carries an alias only when KMS made its key material, it is a single-Region key, and its type and usage are the ones the command would create, and it stops otherwise. When the `secureboot-certificate` parameter is missing, the command creates the Secure Boot certificate around the Secure Boot key's public half and signs it with a key it discards, because the firmware matches the certificate itself. Later runs reuse every key.
 
-`provision` stops before it asks for a secret when one of this repository's, the website's, and the six projects' CodeCommit repositories has no `main` branch, or when the `bootc-ip` address is missing. While no VM AMI exists and no build is running, or when it made a new Secure Boot certificate, it starts a build. It waits for the VM AMI before creating the VM and stops if a build it saw ends without one. Before the build instance appears, the command uses `states:DescribeExecution` on the execution it started. If the execution fails, the command reports its ARN and status.
+`provision` stops before it asks for a secret when one of this repository's, the website's, and the six projects' CodeCommit repositories has no `main` branch, when the `bootc-ip` address is missing, or while no builder is published. While no VM AMI exists and no build is running, or when it made a new Secure Boot certificate, it starts a build. It waits for the VM AMI before creating the VM and stops if a build it saw ends without one. Before the build instance appears, the command uses `states:DescribeExecution` on the execution it started. If the execution fails, the command reports its ARN and status.
 
 Every run sets these records through deSEC's API before it creates the VM, and writes only the ones whose values differ. Each write replaces the whole record list of its name and type, so no stale value stays beside a new one. An SPF write replaces only the `v=spf1` value of its TXT set, which keeps its other values, such as site verifications.
 - The A records of `<DOMAIN>`, `mail.<DOMAIN>`, `mta-sts.<DOMAIN>`, every `WEBSITE_ALIAS_DOMAINS` domain, and `mta-sts.` under every `MAIL_ALIAS_DOMAINS` domain hold the `bootc-ip` address.
@@ -104,7 +112,7 @@ SoloMail obtains its certificate for `mail.<DOMAIN>` from Let's Encrypt through 
 
 The commands leave `_dmarc` and `_smtp._tls` records alone, so DMARC and TLS reports keep going to the addresses those records name.
 
-## 3. Verify the First Boot
+## 4. Verify the First Boot
 
 After it creates the VM, `provision` waits until the VM's console output shows `boot-configuration: stored boot request` with the token of this run, and then removes `pending-secrets`. A command that reboots the running VM to store a new secret adds a new token and waits for it the same way. `./vm-resources remove-boot-secrets` removes `pending-secrets` once the console shows the token, and names the command to run again while it does not. If a wait does not end, see [FAQ](faq.md#what-if-a-command-keeps-waiting-for-a-boot).
 

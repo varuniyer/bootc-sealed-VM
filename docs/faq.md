@@ -2,7 +2,7 @@
 
 ## What if a command keeps waiting for a boot?
 
-The wait in [Verify the First Boot](deployment.md#3-verify-the-first-boot) ends once the console output shows the run's boot request. After you set the region (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)), read the output with `aws ec2 get-console-output --latest --instance-id <INSTANCE_ID>`, which returns the most recent 64 KB. Each line of the init starts with `confined:` and the name of the step or service that wrote it. Fix the cause in Parameter Store or in the repository, and reboot the VM with `aws ec2 reboot-instances --instance-ids <INSTANCE_ID>`. Each boot stores the pending secrets again until a command removes them.
+The wait in [Verify the First Boot](deployment.md#4-verify-the-first-boot) ends once the console output shows the run's boot request. After you set the region (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)), read the output with `aws ec2 get-console-output --latest --instance-id <INSTANCE_ID>`, which returns the most recent 64 KB. Each line of the init starts with `confined:` and the name of the step or service that wrote it. Fix the cause in Parameter Store or in the repository, and reboot the VM with `aws ec2 reboot-instances --instance-ids <INSTANCE_ID>`. Each boot stores the pending secrets again until a command removes them.
 
 ## What if the VM never joins the tailnet?
 
@@ -27,7 +27,7 @@ aws s3 cp "s3://bootc-build-logs-$account_id/build.log" -
 
 ## How do I change a setting?
 
-Edit `settings.json` and run `./vm-resources apply-settings`. It writes a changed `ACME_EMAIL`, `WEBSITE_ALIAS_DOMAINS`, `MAIL_ALIAS_DOMAINS`, `MTA_STS_MODE`, or `MTA_STS_MAX_AGE` to the VM's parameters. When it changed a parameter, it reboots the VM (see [Stateless Configuration](architecture.md)) and waits as [Verify the First Boot](deployment.md#3-verify-the-first-boot) describes. It then writes the DNS records, so senders fetch the MTA-STS policy again only once the VM serves it, and deletes the records of each alias domain the settings no longer name.
+Edit `settings.json` and run `./vm-resources apply-settings`. It writes a changed `ACME_EMAIL`, `WEBSITE_ALIAS_DOMAINS`, `MAIL_ALIAS_DOMAINS`, `MTA_STS_MODE`, or `MTA_STS_MAX_AGE` to the VM's parameters. When it changed a parameter, it reboots the VM (see [Stateless Configuration](architecture.md)) and waits as [Verify the First Boot](deployment.md#4-verify-the-first-boot) describes. It then writes the DNS records, so senders fetch the MTA-STS policy again only once the VM serves it, and deletes the records of each alias domain the settings no longer name.
 
 It also deploys `infrastructure.yaml` with `BUILD_INSTANCE_TYPE`, `TEST_INSTANCE_TYPE`, and `PUBLISHER_INSTANCE_TYPE`, points the build and test instances at the newest Fedora cloud AMI of `BUILD_FEDORA_RELEASE`, puts the key policy on each signing key whose policy differs, and makes the RPM cache key and the builder key while no key carries its alias. The next build uses that key while the VM keeps running. It names and refuses a changed `DOMAIN`, `MAIL_USER`, `VM_INSTANCE_TYPE`, `VM_BOOT_VOLUME_SIZE`, or resource name, and a missing Secure Boot, PCR, or image key, which only a new VM takes (see [Reprovisioning](reprovisioning.md)). It looks for those three keys before it changes any key policy. A rerun with unchanged settings changes nothing.
 
