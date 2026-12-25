@@ -26,6 +26,9 @@ const (
 	// downgradeRefusal is what the console of the release test's VM holds once the TPM refuses /var to an older
 	// release at its release counter: PolicyNV, 0x149, answered with a policy failure, 0x126.
 	downgradeRefusal = "erofs-verity-image unlock-var: the TPM answered command 0x149 with code 0x126"
+	// clockSynchronized is what the console of a test VM holds once PHC-clock-sync, under confined's prefix for its
+	// lines, has set the system clock within a millisecond of the PTP hardware clock.
+	clockSynchronized = "confined: phc-clock-sync: synchronized to the hardware clock"
 	// stagingRootsFile names the file of Let's Encrypt's staging roots, under which the test VM's certificates chain.
 	stagingRootsFile = "letsencrypt/staging-roots.pem"
 )
@@ -41,6 +44,20 @@ func retry(minutes int, action func() error) error {
 		}
 	}
 	return err
+}
+
+// awaitConsole waits until the console output of the instance holds the line.
+func awaitConsole(instanceID, line string) error {
+	return retry(20, func() error {
+		console, err := capture("aws", "ec2", "get-console-output", "--latest", "--instance-id", instanceID, "--query", "Output", "--output", "text")
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(console, line) {
+			return fmt.Errorf("the test VM's console has yet to hold %q", line)
+		}
+		return nil
+	})
 }
 
 func captureRows(commandLine ...string) ([][]string, error) {
@@ -252,7 +269,13 @@ func (b *build) testRelease(vmAMIName string, release int, snapshot string) (fai
 	if err != nil {
 		return err
 	}
-	if err := onTestVM(vmID, false, func(address string) error { return writeAndCheck(strconv.Itoa(release), address) }); err != nil {
+	if err := onTestVM(vmID, false, func(address string) error {
+		// The console output keeps only the latest lines, so the line from the start of the boot is read first.
+		if err := awaitConsole(vmID, clockSynchronized); err != nil {
+			return err
+		}
+		return writeAndCheck(strconv.Itoa(release), address)
+	}); err != nil {
 		return err
 	}
 	if publishedRelease == "" {
@@ -323,19 +346,7 @@ func (b *build) testRelease(vmAMIName string, release int, snapshot string) (fai
 		if err := run("aws", "ec2", "reboot-instances", "--instance-ids", updateVM); err != nil {
 			return err
 		}
-		awaitConsole := func(line string) error {
-			return retry(20, func() error {
-				console, err := capture("aws", "ec2", "get-console-output", "--latest", "--instance-id", updateVM, "--query", "Output", "--output", "text")
-				if err != nil {
-					return err
-				}
-				if !strings.Contains(console, line) {
-					return fmt.Errorf("the test VM's console has yet to hold %q", line)
-				}
-				return nil
-			})
-		}
-		if err := awaitConsole("release " + strconv.Itoa(release) + " is the newest"); err != nil {
+		if err := awaitConsole(updateVM, "release "+strconv.Itoa(release)+" is the newest"); err != nil {
 			return err
 		}
 		checkCandidate := func() error {
@@ -369,7 +380,7 @@ func (b *build) testRelease(vmAMIName string, release int, snapshot string) (fai
 		if err := replaceRootVolume("--snapshot-id", beforeUpdate); err != nil {
 			return err
 		}
-		if err := awaitConsole(downgradeRefusal); err != nil {
+		if err := awaitConsole(updateVM, downgradeRefusal); err != nil {
 			return fmt.Errorf("restoring the disk of release %s: %w", publishedRelease, err)
 		}
 		// The VM's own volume, with the data of the earlier releases, is restored for the next build.

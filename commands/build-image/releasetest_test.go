@@ -24,7 +24,7 @@ func releaseTestMachine(t *testing.T, instances string) (*fakeMachine, *build) {
 		"Values=bootc-vm --query": "ami-1\t3", "release-test-tailscale-key": "tskey-non-ephemeral", "release-test-ephemeral-tailscale-key": "tskey-ephemeral", "describe-instances --filters": instances,
 		"register-image":           "ami-candidate",
 		"--image-id ami-candidate": "i-candidate", "--image-id ami-1": "i-new", "PrivateIpAddress": "10.0.0.5", "status --json": `{"MagicDNSSuffix":"t.ts.net"}`,
-		"SEARCH SUBJECT": "* SEARCH 1", "%{http_code}": "308", "get-console-output": "erofs-verity-image release 4 is the newest\n" + downgradeRefusal,
+		"SEARCH SUBJECT": "* SEARCH 1", "%{http_code}": "308", "get-console-output": clockSynchronized + ", offset 1µs\nerofs-verity-image release 4 is the newest\n" + downgradeRefusal,
 		"BlockDeviceMappings[0].Ebs.VolumeId": "vol-own", "create-snapshot": "snap-before", "create-replace-root-volume-task": "task-1", "describe-replace-root-volume-tasks": "succeeded",
 	} {
 		m.answers[part] = answer
@@ -55,7 +55,7 @@ func TestReleaseTestBootsTheCandidateAndUpdatesTheTestVM(t *testing.T) {
 	if err := b.testRelease(b.settings["VM_AMI_NAME"], 4, "snap-4"); err != nil {
 		t.Fatal(err)
 	}
-	order := []string{"--key latest", "register-image --name bootc-vm-candidate", "--image-id ami-candidate", "--upload-file release-test-token",
+	order := []string{"--key latest", "register-image --name bootc-vm-candidate", "--image-id ami-candidate", "get-console-output --latest --instance-id i-candidate", "--upload-file release-test-token",
 		"terminate-instances --instance-ids i-candidate", "wait instance-terminated --instance-ids i-candidate",
 		"run-instances --launch-template LaunchTemplateName=bootc-release-test-vm --image-id ami-1",
 		"--upload-file release-test-token", "create-snapshot --volume-id vol-own", "--bucket test-bucket --key releases/4/image", "reboot-instances", "get-console-output",
@@ -101,7 +101,7 @@ func TestReleaseTestTrustsTheStagingRootsAlone(t *testing.T) {
 
 func TestReleaseTestTerminatesAVMThatFails(t *testing.T) {
 	m, b := releaseTestMachine(t, "")
-	m.answers["get-console-output"] = "release 3 is the newest"
+	m.answers["get-console-output"] = clockSynchronized + "\nrelease 3 is the newest"
 	if err := b.testRelease(b.settings["VM_AMI_NAME"], 4, "snap-4"); err == nil {
 		t.Fatal("the test passed")
 	}
@@ -110,9 +110,20 @@ func TestReleaseTestTerminatesAVMThatFails(t *testing.T) {
 	}
 }
 
+func TestReleaseTestFailsAVMWhoseClockNeverSynchronizes(t *testing.T) {
+	m, b := releaseTestMachine(t, "")
+	m.answers["get-console-output"] = "confined: phc-clock-sync: reading the hardware clock: PTP_SYS_OFFSET_EXTENDED: operation not supported"
+	if err := b.testRelease(b.settings["VM_AMI_NAME"], 4, "snap-4"); err == nil {
+		t.Fatal("the test passed")
+	}
+	if !ran(m, "terminate-instances --instance-ids i-candidate") || ran(m, "--upload-file") || ran(m, "--image-id ami-1") {
+		t.Errorf("ran %q", m.lines)
+	}
+}
+
 func TestReleaseTestFailsAVMThatUnlocksVarAfterADowngrade(t *testing.T) {
 	m, b := releaseTestMachine(t, "")
-	m.answers["get-console-output"] = "release 4 is the newest"
+	m.answers["get-console-output"] = clockSynchronized + "\nrelease 4 is the newest"
 	m.answers["describe-snapshots"], m.answers["describe-volumes"] = "snap-before", "vol-own"
 	if err := b.testRelease(b.settings["VM_AMI_NAME"], 4, "snap-4"); err == nil {
 		t.Fatal("the test passed")

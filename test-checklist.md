@@ -22,6 +22,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 
 ## The first release tests
 
+- The boot test finds PHC-clock-sync's synchronized line in the test VM's console output, under confined's prefix. The match has run only against a fake. On a Fedora 45 m9g.medium (2026-12-25), PHC-clock-sync logged the line against the ENA hardware clock within 2 seconds of its start. The first boot test must pass the match under confined.
 - build-image's boot test passes on EC2 on the first build: the VM boots the candidate AMI, joins the test tailnet and serves its Services, and curl reaches them through the userspace client's HTTP proxy. It has run only against a fake.
 - The update test passes on the second build: confined's reboot after `reboot-instances` ends in the candidate, the console output holds `release <n> is the newest`, and the file and message survive. It has run only against a fake.
 - The stack's role for build-image covers each call of both tests, the candidate AMI's registration and deregistration included.
