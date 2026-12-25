@@ -12,18 +12,18 @@ import (
 // TestFileContextsAgainstLibselinux compares lookup with libselinux's matchpathcon over this machine's files and
 // policy, and over paths of the VM, in each of the file types.
 func TestFileContextsAgainstLibselinux(t *testing.T) {
+	// The selinux-policy stage sets REQUIRE_LIBSELINUX_TEST, under which the test fails where it would skip.
+	skipUnlessRequired := t.Skip
+	if os.Getenv("REQUIRE_LIBSELINUX_TEST") != "" {
+		skipUnlessRequired = t.Fatal
+	}
 	if _, err := exec.LookPath("matchpathcon"); err != nil {
-		t.Skip("matchpathcon is absent")
+		skipUnlessRequired("matchpathcon is absent")
 	}
-	read := func(name string) string {
-		text, err := os.ReadFile(fileContextsDirectory + name)
-		if err != nil {
-			t.Skip(err)
-		}
-		return string(text)
+	if _, err := os.Stat(fileContextsDirectory + "file_contexts"); err != nil {
+		skipUnlessRequired(err)
 	}
-	contexts, err := parseFileContexts([]string{read("file_contexts"), read("file_contexts.homedirs"), read("file_contexts.local")},
-		[]string{read("file_contexts.subs"), read("file_contexts.subs_dist")})
+	contexts, err := loadedFileContexts()
 	if err != nil {
 		t.Fatal(err)
 	}

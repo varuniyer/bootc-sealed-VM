@@ -77,24 +77,7 @@ func loadPolicy() bool {
 // relabelTrees gives each file under the roots the label that the policy's file_contexts state for its path, and
 // keeps the label where they state none.
 func relabelTrees(roots ...string) bool {
-	// presentTexts returns the texts of the named files that the policy has.
-	presentTexts := func(names ...string) []string {
-		var read []string
-		for _, name := range names {
-			if text, ok := readFile(fileContextsDirectory + name); ok {
-				read = append(read, text)
-			}
-		}
-		return read
-	}
-	paths, ok := readFile(fileContextsDirectory + "file_contexts")
-	if !ok {
-		logLine("The policy's file_contexts could not be read.")
-		return false
-	}
-	// libselinux reads the files beside file_contexts only where the policy has them.
-	contexts, err := parseFileContexts(append([]string{paths}, presentTexts("file_contexts.homedirs", "file_contexts.local")...),
-		presentTexts("file_contexts.subs", "file_contexts.subs_dist"))
+	contexts, err := loadedFileContexts()
 	if err != nil {
 		logLine(err.Error())
 		return false

@@ -155,6 +155,13 @@ COPY signing-keys/selinux.asc signing-keys/refpolicy.asc /signing-keys/
 ARG refpolicy_version
 ARG selinux_version
 RUN ["compile-selinux-policy"]
+COPY --from=go-release /go /go
+COPY commands/ /commands/
+COPY etc/selinux/config /etc/selinux/config
+RUN ["ln", "-s", "/selinux-policy/etc/selinux/refpolicy", "/etc/selinux/refpolicy"]
+WORKDIR /commands
+ENV PATH=/go/bin:/usr/local/bin:/usr/sbin:/usr/bin GOTOOLCHAIN=local CGO_ENABLED=0 REQUIRE_LIBSELINUX_TEST=1
+RUN ["go", "test", "./vm-setup"]
 
 # image-data makes the image's directories and, with mke2fs, the empty filesystem that becomes /var.
 FROM localhost/source-builder AS image-data

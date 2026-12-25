@@ -114,6 +114,26 @@ func parseFileContexts(texts []string, substitutionTexts []string) (*fileContext
 	return parsed, nil
 }
 
+// loadedFileContexts reads the loaded policy's file_contexts, and the files beside it that the policy has, as
+// libselinux does.
+func loadedFileContexts() (*fileContexts, error) {
+	presentTexts := func(names ...string) []string {
+		var read []string
+		for _, name := range names {
+			if text, ok := readFile(fileContextsDirectory + name); ok {
+				read = append(read, text)
+			}
+		}
+		return read
+	}
+	entries, ok := readFile(fileContextsDirectory + "file_contexts")
+	if !ok {
+		return nil, errors.New("the policy's file_contexts could not be read")
+	}
+	return parseFileContexts(append([]string{entries}, presentTexts("file_contexts.homedirs", "file_contexts.local")...),
+		presentTexts("file_contexts.subs", "file_contexts.subs_dist"))
+}
+
 // lookup returns the context of the path of the file type. It returns true only for a match whose context
 // differs from "<<none>>".
 func (c *fileContexts) lookup(path string, fileType byte) (string, bool) {
