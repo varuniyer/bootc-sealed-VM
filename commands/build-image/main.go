@@ -29,6 +29,7 @@ const (
 type build struct {
 	settings                            map[string]string
 	releaseBucket, rpmBucket, logBucket string
+	releaseTestBucket                   string
 	buildRun, instanceID                string
 	goVersion, caddyTag                 string
 	newest                              versions
@@ -84,7 +85,8 @@ func (b *build) waitForVerdict() error {
 }
 
 // writeTreeConfiguration writes the files that the verity-protected image holds in /etc/erofs-verity-image: the
-// public halves of the image and PCR keys, and the release bucket's name.
+// public halves of the image and PCR keys, the release bucket's name, and the bucket that the release test's VM
+// reads in its place.
 func (b *build) writeTreeConfiguration() error {
 	if err := os.Mkdir(treeConfiguration, 0o755); err != nil {
 		return err
@@ -94,7 +96,7 @@ func (b *build) writeTreeConfiguration() error {
 			return err
 		}
 	}
-	return os.WriteFile(treeConfiguration+"/config.json", []byte(`{"bucket":"`+b.releaseBucket+`"}`+"\n"), 0o644)
+	return os.WriteFile(treeConfiguration+"/config.json", []byte(`{"bucket":"`+b.releaseBucket+`","role_buckets":{"`+commands.ReleaseTestName+`":"`+b.releaseTestBucket+`"}}`+"\n"), 0o644)
 }
 
 // projectClones returns each project's clone. Glob fails only for a malformed pattern.
@@ -153,10 +155,13 @@ func (b *build) buildAndPublish() error {
 	if err := b.makeRelease(release); err != nil {
 		return err
 	}
-	if err := b.publish(release); err != nil {
+	if err := b.testRelease(release); err != nil {
 		return err
 	}
-	if err := b.replaceAMI(); err != nil {
+	if err := b.publish(b.releaseBucket, release); err != nil {
+		return err
+	}
+	if err := b.replaceAMI(release); err != nil {
 		return err
 	}
 	return b.publishReleaseOfBuild()
@@ -176,9 +181,9 @@ func newBuild() (*build, error) {
 		return nil, err
 	}
 	b := &build{settings: settings, goVersion: strings.TrimSpace(string(goVersion)), releaseBucket: os.Getenv("RELEASE_BUCKET"),
-		rpmBucket: os.Getenv("RPM_BUCKET"), logBucket: os.Getenv("BUILD_LOG_BUCKET")}
-	if b.releaseBucket == "" || b.rpmBucket == "" || b.logBucket == "" {
-		return nil, errors.New("RELEASE_BUCKET, RPM_BUCKET, or BUILD_LOG_BUCKET is unset")
+		rpmBucket: os.Getenv("RPM_BUCKET"), logBucket: os.Getenv("BUILD_LOG_BUCKET"), releaseTestBucket: os.Getenv("RELEASE_TEST_BUCKET")}
+	if b.releaseBucket == "" || b.rpmBucket == "" || b.logBucket == "" || b.releaseTestBucket == "" {
+		return nil, errors.New("RELEASE_BUCKET, RPM_BUCKET, BUILD_LOG_BUCKET, or RELEASE_TEST_BUCKET is unset")
 	}
 	fetchMetadata, ok := instanceMetadata()
 	if !ok {

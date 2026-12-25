@@ -10,21 +10,26 @@ import (
 	"commands/uefivars"
 )
 
-// publish uploads the release's files to its own directory, where the bucket refuses to replace an object, and
-// then moves latest, so latest names only files that the bucket holds.
-func (b *build) publish(release int) error {
+// publish uploads the release's files to its own directory and then moves latest, so latest names only files that
+// the bucket holds. The release bucket refuses to replace a release's object, and the test bucket takes the files
+// of a candidate again after a failed test.
+func (b *build) publish(bucket string, release int) error {
+	var onlyNew []string
+	if bucket == b.releaseBucket {
+		onlyNew = []string{"--if-none-match", "*"}
+	}
 	for _, file := range []string{"image", "kernel", "signed-pcr-policy"} {
-		if err := run("aws", "s3api", "put-object", "--bucket", b.releaseBucket, "--key", "releases/"+strconv.Itoa(release)+"/"+file,
-			"--body", releaseDirectory+"/"+file, "--if-none-match", "*"); err != nil {
+		if err := run(append([]string{"aws", "s3api", "put-object", "--bucket", bucket, "--key", "releases/" + strconv.Itoa(release) + "/" + file,
+			"--body", releaseDirectory + "/" + file}, onlyNew...)...); err != nil {
 			return err
 		}
 	}
-	return run("aws", "s3api", "put-object", "--bucket", b.releaseBucket, "--key", "latest", "--body", releaseDirectory+"/latest")
+	return run("aws", "s3api", "put-object", "--bucket", bucket, "--key", "latest", "--body", releaseDirectory+"/latest")
 }
 
 // replaceAMI writes the release's first disk to the instance's second volume, whose snapshot becomes the VM AMI,
 // with the Secure Boot certificate as the firmware's platform key, key exchange key, and signature database.
-func (b *build) replaceAMI() error {
+func (b *build) replaceAMI(release int) error {
 	name := b.settings["VM_AMI_NAME"]
 	volume, err := capture("aws", "ec2", "describe-volumes", "--filters", "Name=attachment.instance-id,Values="+b.instanceID, "Name=attachment.device,Values=/dev/sdf", "--query", "Volumes[0].VolumeId", "--output", "text")
 	if err != nil {
@@ -81,7 +86,7 @@ func (b *build) replaceAMI() error {
 		"--virtualization-type", "hvm",
 		"--root-device-name", "/dev/sda1",
 		"--block-device-mappings", "DeviceName=/dev/sda1,Ebs={SnapshotId="+snapshot+",VolumeType=gp3}",
-		"--tag-specifications", "ResourceType=image,Tags=[{Key=Name,Value="+name+"}]",
+		"--tag-specifications", "ResourceType=image,Tags=[{Key=Name,Value="+name+"},{Key="+releaseTag+",Value="+strconv.Itoa(release)+"}]",
 		"--uefi-data", uefivars.Encode(certificate, "6e0c3a2a-58c5-4b0b-9d2f-7b7a3c1f4e11", time.Now()))
 }
 

@@ -1,0 +1,255 @@
+package main
+
+import (
+	"crypto/pbkdf2"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+
+	"commands"
+	"commands/passwordhash"
+)
+
+const (
+	// releaseTestClient is the container that joins the test tailnet, through whose HTTP proxy the checks connect.
+	releaseTestClient = "release-test-client"
+	releaseTestProxy  = "localhost:1055"
+	releaseTestUser   = "test"
+	// releaseTag is the key of the tag that holds a release number on the VM AMI and on the release test's VM.
+	releaseTag = "release"
+)
+
+func retry(minutes int, action func() error) error {
+	var err error
+	for attempt := range minutes * 6 {
+		if attempt > 0 {
+			pause(10 * time.Second)
+		}
+		if err = action(); err == nil {
+			return nil
+		}
+	}
+	return err
+}
+
+func captureRows(commandLine ...string) ([][]string, error) {
+	output, err := capture(commandLine...)
+	var rows [][]string
+	for line := range strings.Lines(output) {
+		rows = append(rows, strings.Fields(line))
+	}
+	return rows, err
+}
+
+// testRelease boots the newest published release on the test VM, writes data there, updates the VM to the
+// candidate, and checks the services and the data. It skips the test where the published release predates it.
+// Only a VM that a passed test stopped, holding the newest published release, is used again.
+func (b *build) testRelease(release int) (failure error) {
+	published, err := captureRows("aws", "ec2", "describe-images", "--owners", "self", "--filters", "Name=name,Values="+b.settings["VM_AMI_NAME"],
+		"--query", "Images[].[ImageId,Tags[?Key=='"+releaseTag+"'].Value|[0]]", "--output", "text")
+	if err != nil {
+		return err
+	}
+	if len(published) != 1 || len(published[0]) != 2 || published[0][1] == "None" {
+		fmt.Println("The published VM AMI lacks a release tag, which marks a release that can run the test, so the release is published untested.")
+		return nil
+	}
+	publishedRelease := published[0][1]
+	authKey, err := capture("aws", "ssm", "get-parameters", "--names", b.settings["BUILD_PARAMETER_PATH"]+b.settings["RELEASE_TEST_TAILSCALE_KEY_PARAMETER"],
+		"--with-decryption", "--query", "Parameters[].Value", "--output", "text")
+	if err != nil {
+		return err
+	}
+	domain := b.settings["RELEASE_TEST_DOMAIN"]
+	if domain == "" || authKey == "" {
+		return errors.New("the release test needs RELEASE_TEST_DOMAIN in settings.json and the Tailscale auth key that vm-resources set-release-test-tailscale-key stores")
+	}
+
+	password, token := rand.Text(), rand.Text()
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	derived, err := pbkdf2.Key(sha256.New, password, salt, passwordhash.Iterations, 32)
+	if err != nil {
+		return err
+	}
+	passwordHash := passwordhash.Format(false, salt, derived)
+	secrets := map[string]string{
+		"david-password-hash": passwordHash, "mail-password-hash": passwordhash.Format(true, salt, derived),
+		"gologdb-admin-password-hash": passwordHash, "relay-password": rand.Text(), "desec-token": rand.Text(),
+		"tailscale-auth-key": authKey,
+	}
+	if secrets["dkim-key"], err = capture("openssl", "genpkey", "-quiet", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"); err != nil {
+		return err
+	}
+	var pending strings.Builder
+	if err := json.NewEncoder(&pending).Encode(secrets); err != nil {
+		return err
+	}
+	for key, value := range map[string]string{
+		"domain": domain, "acme-email": "release-test@" + domain, "website-alias-domains": "www." + domain, "mail-alias-domains": ",",
+		"mail-user": releaseTestUser, "dkim-selector": "test", "relay-host": "relay." + domain, "relay-username": "RELEASETESTRELAYUSER",
+		"mta-sts-mode": "testing", "mta-sts-max-age": "86400", "pending-secrets": pending.String(),
+	} {
+		// The secrets reach the AWS CLI in a file, apart from its command line.
+		request, err := json.Marshal(map[string]any{"Name": commands.ReleaseTestPath + key, "Value": value, "Type": "SecureString", "Overwrite": true})
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile("release-test-parameter", request, 0o600); err != nil {
+			return err
+		}
+		if err := run("aws", "ssm", "put-parameter", "--cli-input-json", "file://release-test-parameter"); err != nil {
+			return err
+		}
+	}
+	// A candidate that an earlier test left would otherwise install on the VM's first boot.
+	if err := run("aws", "s3api", "delete-object", "--bucket", b.releaseTestBucket, "--key", "latest"); err != nil {
+		return err
+	}
+
+	instances, err := captureRows("aws", "ec2", "describe-instances", "--filters", "Name=tag:Name,Values="+commands.ReleaseTestName,
+		"Name=instance-state-name,Values=pending,running,stopping,stopped",
+		"--query", "Reservations[].Instances[].[InstanceId,State.Name,Tags[?Key=='"+releaseTag+"'].Value|[0]]", "--output", "text")
+	if err != nil {
+		return err
+	}
+	var vmID string
+	for _, instance := range instances {
+		if len(instance) != 3 {
+			return fmt.Errorf("describe-instances answered %q", instance)
+		}
+		if vmID == "" && strings.HasPrefix(instance[1], "stop") && instance[2] == publishedRelease {
+			vmID = instance[0]
+			continue
+		}
+		if err := run("aws", "ec2", "terminate-instances", "--instance-ids", instance[0]); err != nil {
+			return err
+		}
+	}
+	if vmID == "" {
+		if vmID, err = capture("aws", "ec2", "run-instances", "--launch-template", "LaunchTemplateName="+commands.ReleaseTestName, "--image-id", published[0][0],
+			"--instance-type", b.settings["VM_INSTANCE_TYPE"], "--query", "Instances[0].InstanceId", "--output", "text"); err != nil {
+			return err
+		}
+	} else {
+		if err := run("aws", "ec2", "wait", "instance-stopped", "--instance-ids", vmID); err != nil {
+			return err
+		}
+		if err := run("aws", "ec2", "start-instances", "--instance-ids", vmID); err != nil {
+			return err
+		}
+	}
+	defer func() {
+		verb := "stop-instances"
+		if failure != nil {
+			verb = "terminate-instances"
+		}
+		failure = errors.Join(failure, run("aws", "ec2", verb, "--instance-ids", vmID))
+	}()
+
+	if err := run("aws", "ec2", "wait", "instance-running", "--instance-ids", vmID); err != nil {
+		return err
+	}
+	address, err := capture("aws", "ec2", "describe-instances", "--instance-ids", vmID, "--query", "Reservations[0].Instances[0].PrivateIpAddress", "--output", "text")
+	if err != nil {
+		return err
+	}
+	// The files keep the key and the password off the command lines. A node whose state is in memory is ephemeral.
+	for file, content := range map[string]string{
+		"release-test-key": authKey, "release-test-curl": `user = "` + releaseTestUser + ":" + password + `"` + "\n",
+		"release-test-token": token, "release-test-message": "Subject: " + token + "\r\n\r\n" + token + "\r\n",
+	} {
+		if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+			return err
+		}
+	}
+	if err := run("podman", "run", "-d", "--rm", "--network=host", "--name", releaseTestClient, "-v", "./release-test-key:/release-test-key:ro,Z",
+		stageImage("rootfs"), "tailscaled", "--tun=userspace-networking", "--state=mem:", "--socket=/tmp/tailscaled.sock",
+		"--outbound-http-proxy-listen="+releaseTestProxy); err != nil {
+		return err
+	}
+	defer func() { failure = errors.Join(failure, run("podman", "rm", "--force", releaseTestClient)) }()
+	client := []string{"podman", "exec", releaseTestClient, "tailscale", "--socket=/tmp/tailscaled.sock"}
+	if err := retry(2, func() error {
+		return run(append(client, "up", "--auth-key=file:/release-test-key", "--hostname="+releaseTestClient, "--accept-routes", "--timeout=30s")...)
+	}); err != nil {
+		return err
+	}
+	status, err := capture(append(client, "status", "--json", "--peers=false")...)
+	if err != nil {
+		return err
+	}
+	var node struct{ MagicDNSSuffix string }
+	if err := json.Unmarshal([]byte(status), &node); err != nil || node.MagicDNSSuffix == "" {
+		return fmt.Errorf("the client's status names no MagicDNS suffix: %q", status)
+	}
+
+	curl := []string{"curl", "--silent", "--show-error", "--fail", "--max-time", "60", "--proxy", "http://" + releaseTestProxy, "--proxytunnel", "--config", "release-test-curl"}
+	file := "https://david." + node.MagicDNSSuffix + "/files/release-test-" + token
+	solomail := "solomail." + node.MagicDNSSuffix
+	mailbox := "imaps://" + solomail + "/INBOX"
+	check := func() error {
+		content, err := capture(append(curl, file)...)
+		if err != nil || content != token {
+			return errors.Join(err, fmt.Errorf("DAVid returned %q", content))
+		}
+		found, err := capture(append(curl, mailbox, "--request", "SEARCH SUBJECT "+token)...)
+		if err != nil || len(strings.Fields(strings.TrimPrefix(strings.TrimSpace(found), "* SEARCH"))) == 0 {
+			return errors.Join(err, fmt.Errorf("SoloMail's search found no message: %q", found))
+		}
+		for _, server := range []string{solomail + ":465", "gologdb." + node.MagicDNSSuffix + ":7001"} {
+			if _, err := capture("openssl", "s_client", "-brief", "-verify_return_error", "-proxy", releaseTestProxy, "-connect", server,
+				"-servername", strings.Split(server, ":")[0]); err != nil {
+				return err
+			}
+		}
+		redirect, err := capture("curl", "--silent", "--show-error", "--max-time", "30", "--output", "/dev/null", "--write-out", "%{http_code}",
+			"--header", "Host: "+domain, "http://"+address+"/")
+		if err != nil || !strings.HasPrefix(redirect, "3") {
+			return errors.Join(err, fmt.Errorf("caddy answered %q", redirect))
+		}
+		return nil
+	}
+	if err := retry(20, func() error {
+		if err := run(append(curl, "--upload-file", "release-test-token", file)...); err != nil {
+			return err
+		}
+		return run(append(curl, "--upload-file", "release-test-message", mailbox)...)
+	}); err != nil {
+		return fmt.Errorf("writing data on release %s: %w", publishedRelease, err)
+	}
+	if err := retry(5, check); err != nil {
+		return fmt.Errorf("checking release %s: %w", publishedRelease, err)
+	}
+
+	if err := b.publish(b.releaseTestBucket, release); err != nil {
+		return err
+	}
+	// confined ignores the ACPI power button, so EC2 resets the VM after a few minutes, and the update check of the boot that
+	// follows installs the candidate.
+	if err := run("aws", "ec2", "reboot-instances", "--instance-ids", vmID); err != nil {
+		return err
+	}
+	if err := retry(20, func() error {
+		console, err := capture("aws", "ec2", "get-console-output", "--latest", "--instance-id", vmID, "--query", "Output", "--output", "text")
+		if err != nil {
+			return err
+		}
+		if !strings.Contains(console, "release "+strconv.Itoa(release)+" is the newest") {
+			return fmt.Errorf("the test VM has yet to run release %d", release)
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	if err := retry(10, check); err != nil {
+		return fmt.Errorf("checking release %d: %w", release, err)
+	}
+	return run("aws", "ec2", "create-tags", "--resources", vmID, "--tags", "Key="+releaseTag+",Value="+strconv.Itoa(release))
+}

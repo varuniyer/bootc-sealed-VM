@@ -73,6 +73,11 @@ Commit the edited settings, then create this repository's, the website's, and th
 
 To publish releases, create a GitHub fine-grained personal access token whose only access is read and write on the contents of the `GITHUB_REPOSITORY` repository, and run `./vm-resources set-github-token`, which reads it without echoing it and stores it as an encrypted parameter under `/bootc-build/`. A rerun with the same token changes nothing, and `deprovision` deletes the parameter. Run the command again before the token expires, because a build whose token GitHub refuses ends with that error after it has published its image.
 
+Each build after the first tests its release on a VM before it publishes it (see [Release Test](architecture.md)), and fails until you supply what the test takes:
+1. Add `RELEASE_TEST_DOMAIN` to `settings.json`, set to a domain that the test may name, apart from the deployment's domains. The test reaches the VM by its address and its tailnet names, so the domain can stay without DNS records.
+2. Set up a tailnet apart from the deployment's with the settings, Services, approvals, and grants that the deployment's tailnet takes above, and `tag:bootc-vm` on the auth key.
+3. Create a reusable, pre-approved auth key in that tailnet, and run `./vm-resources set-release-test-tailscale-key`, which stores it as an encrypted parameter under `/bootc-build/`. Run the command again before the key expires, at most 90 days after its creation.
+
 ## 2. Publish the First Builder
 
 ```bash
