@@ -20,14 +20,15 @@ func (env environment) deprovision() string {
 	if failure != "" {
 		return failure
 	}
-	// A test instance holds the build security group, which the stack's deletion removes.
-	var buildAndTestInstances []string
-	for _, name := range []string{s.BuildInstanceName, s.TestInstanceName} {
+	// A test instance holds the build security group, and the release test's VM holds its own, which the stack's
+	// deletion removes.
+	var buildAndTestInstancesAndReleaseTestVM []string
+	for _, name := range []string{s.BuildInstanceName, s.TestInstanceName, commands.ReleaseTestName} {
 		ids, failure := findInstances(name, unterminated)
 		if failure != "" {
 			return failure
 		}
-		buildAndTestInstances = append(buildAndTestInstances, ids...)
+		buildAndTestInstancesAndReleaseTestVM = append(buildAndTestInstancesAndReleaseTestVM, ids...)
 	}
 	vmAMI, vmAMIFound, failure := findVMAMI(s.VMAMIName)
 	if failure != "" {
@@ -45,6 +46,10 @@ func (env environment) deprovision() string {
 	if failure != "" {
 		return failure
 	}
+	releaseTestValues, failure := parameters.FetchAll(commands.ReleaseTestPath)
+	if failure != "" {
+		return failure
+	}
 	domain, deployed := valueOf(vmValues, parameters.Domain)
 	if !deployed {
 		domain = s.Domain
@@ -57,6 +62,10 @@ func (env environment) deprovision() string {
 	for _, pair := range buildValues {
 		buildKeys = append(buildKeys, pair.Key)
 	}
+	var releaseTestKeys []string
+	for _, pair := range releaseTestValues {
+		releaseTestKeys = append(releaseTestKeys, pair.Key)
+	}
 	var keyAliases []string
 	for _, key := range append(kms.SigningKeys(s), kms.BuilderKey(s)) {
 		_, keyFound, failure := machine.DescribeKey(key.Alias)
@@ -67,7 +76,7 @@ func (env environment) deprovision() string {
 			keyAliases = append(keyAliases, key.Alias)
 		}
 	}
-	if !vmFound && len(buildAndTestInstances) == 0 && !vmAMIFound && !stackFound && len(vmKeys) == 0 && len(buildKeys) == 0 && len(keyAliases) == 0 {
+	if !vmFound && len(buildAndTestInstancesAndReleaseTestVM) == 0 && !vmAMIFound && !stackFound && len(vmKeys) == 0 && len(buildKeys) == 0 && len(releaseTestKeys) == 0 && len(keyAliases) == 0 {
 		machine.Log("Nothing that provision makes exists, so deprovision changes nothing.")
 		return ""
 	}
@@ -87,7 +96,7 @@ func (env environment) deprovision() string {
 
 	// A run of the build state machine launches both instances at its start, so terminating them stops each build,
 	// which would otherwise register a VM AMI after the deletion. The run then ends within its five-minute wait.
-	instanceIDs := buildAndTestInstances
+	instanceIDs := buildAndTestInstancesAndReleaseTestVM
 	if vmFound {
 		instanceIDs = append(instanceIDs, vmInstanceID)
 	}
@@ -139,7 +148,7 @@ func (env environment) deprovision() string {
 	if stackListed {
 		for _, output := range described.Outputs {
 			switch output.Key {
-			case "BuildRpmBucket", "ReleaseBucket":
+			case "BuildRpmBucket", "ReleaseBucket", "ReleaseTestBucket":
 				failure = machine.DeleteBucketPolicy(output.Value)
 				if failure != "" {
 					return failure
@@ -212,6 +221,10 @@ func (env environment) deprovision() string {
 			return failure
 		}
 		failure = parameters.Delete(s.BuildParameterPath, buildKeys)
+		if failure != "" {
+			return failure
+		}
+		failure = parameters.Delete(commands.ReleaseTestPath, releaseTestKeys)
 		if failure != "" {
 			return failure
 		}

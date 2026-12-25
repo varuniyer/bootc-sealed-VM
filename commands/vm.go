@@ -5,12 +5,16 @@ import (
 	"strings"
 )
 
+// ReleaseTestName names the release test's VM, its instance role, and its launch template, and ReleaseTestPath
+// is the Parameter Store path of that VM's keys.
+const ReleaseTestName, ReleaseTestPath = "bootc-release-test-vm", "/bootc-release-test/"
+
 // vmParameterPath returns the Parameter Store path of the VM's keys, which its instance role selects: the
 // deployment's VM, or the VM that tests a release before it is published, which runs the same image.
 func vmParameterPath() (string, bool) {
 	role, ok := fetchInstanceRole()
-	if role == "bootc-release-test-vm" {
-		return "/bootc-release-test/", ok
+	if role == ReleaseTestName {
+		return ReleaseTestPath, ok
 	}
 	// The vm-resources commands write the deployment's keys under this path.
 	return "/bootc-vm/", ok

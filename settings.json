@@ -36,5 +36,6 @@
     "PUBLISHER_LOG": "publish-builder.log",
     "BUILD_PARAMETER_PATH": "/bootc-build/",
     "BUILDER_DIGEST_PARAMETER": "builder-digest",
+    "RELEASE_TEST_TAILSCALE_KEY_PARAMETER": "release-test-tailscale-key",
     "VM_PARAMETER_PATH": "/bootc-vm/"
 }

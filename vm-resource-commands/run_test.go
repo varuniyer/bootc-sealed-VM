@@ -128,6 +128,16 @@ func TestRunStoresTheGitHubTokenOnce(t *testing.T) {
 	}
 }
 
+func TestRunStoresTheReleaseTestTailscaleKey(t *testing.T) {
+	account := newFakeAccount(t)
+	useRunAccount(t, account)
+	machine.UseTerminal(func(string, bool) (string, string) { return "tskey-test", "" })
+	name := account.settings.BuildParameterPath + account.settings.ReleaseTestTailscaleKeyParameter
+	if status := Run([]string{"set-release-test-tailscale-key"}); status != 0 || account.parameters[name].value != "tskey-test" {
+		t.Fatalf("set-release-test-tailscale-key returned %d, stored %q", status, account.parameters[name].value)
+	}
+}
+
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (roundTrip roundTripFunc) RoundTrip(request *http.Request) (*http.Response, error) {

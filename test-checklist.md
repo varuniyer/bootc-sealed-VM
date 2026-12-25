@@ -19,6 +19,11 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - Two publisher runs that overlap leave the later run's digest recorded, with a signature that verifies.
 - A replaced `builder-digest` parameter starts a build through the `bootc-build-builder` rule, and the first one starts none.
 
+## The first release test
+
+- build-image's release test passes on EC2 against a published release: the release test's VM joins the test tailnet and serves its Services, curl reaches them through the userspace client's HTTP proxy, confined's reboot after `reboot-instances` ends in the candidate, and the console output holds `release <n> is the newest`. It has run only against a fake.
+- The stack's role for build-image covers each call of the release test.
+
 ## The first deployment of the sealed image
 
 - A release whose later services fail still installs the next one. A VM running a release whose boot configuration fails must install a newer release from the bucket.
