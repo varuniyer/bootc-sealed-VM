@@ -29,7 +29,7 @@ func installFakeMachine(t *testing.T) *fakeMachine {
 	t.Helper()
 	root := t.TempDir()
 	for file, content := range map[string]string{
-		"settings.json": `{"REGION": "us-east-2", "BUILD_PARAMETER_PATH": "/bootc-build/", "BUILDER_KEY": "alias/builder", "BUILDER_DIGEST_PARAMETER": "builder-digest"}`,
+		"settings.json": `{"REGION": "us-east-2", "BUILD_PARAMETER_PATH": "/sealed-go-linux-build/", "BUILDER_KEY": "alias/builder", "BUILDER_DIGEST_PARAMETER": "builder-digest"}`,
 		"Containerfile": "FROM scratch\n", "signing-keys/key.asc": "key", "ca-bundle/main.go": "package main\n",
 		"containers/sigstore-attachments.yaml": "default-docker:\n",
 	} {
@@ -78,7 +78,7 @@ func TestPublishRecordsTheDigestOnlyOnceItsSignatureVerifies(t *testing.T) {
 		t.Fatal(err)
 	}
 	previous := -1
-	for _, step := range []string{"--target source-builder", "podman push", "cosign sign --yes --key awskms:///alias/builder", "--signature-policy", "put-parameter --name /bootc-build/builder-digest --value " + pushed} {
+	for _, step := range []string{"--target source-builder", "podman push", "cosign sign --yes --key awskms:///alias/builder", "--signature-policy", "put-parameter --name /sealed-go-linux-build/builder-digest --value " + pushed} {
 		// The base image's pull also names a signature policy, so the step is searched after the previous one.
 		position := slices.IndexFunc(m.lines[previous+1:], func(line string) bool { return strings.Contains(line, step) })
 		if position < 0 {

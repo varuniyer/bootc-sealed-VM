@@ -189,13 +189,13 @@ func TestMemberText(t *testing.T) {
 
 func TestFetchParameterOneKey(t *testing.T) {
 	m := installFakeMachine(t)
-	m.awsAnswers[`ssm AmazonSSM.GetParameter {"Name":"/bootc-vm/domain","WithDecryption":true}`] = `{"Parameter":{"Name":"/bootc-vm/domain","Value":"example.org\nline"}}`
+	m.awsAnswers[`ssm AmazonSSM.GetParameter {"Name":"/sealed-go-linux-vm/domain","WithDecryption":true}`] = `{"Parameter":{"Name":"/sealed-go-linux-vm/domain","Value":"example.org\nline"}}`
 	if value, ok := readParameterValue("domain"); !ok || value != "example.org\nline" {
 		t.Errorf("value %q, logs %v, requests %v", value, m.logs, m.awsRequests)
 	}
 	for _, answer := range []string{`[`, `{}`, `{"Parameter":{}}`, `{"Parameter":{"Value":1}}`} {
 		m := installFakeMachine(t)
-		m.awsAnswers[`ssm AmazonSSM.GetParameter {"Name":"/bootc-vm/k","WithDecryption":true}`] = answer
+		m.awsAnswers[`ssm AmazonSSM.GetParameter {"Name":"/sealed-go-linux-vm/k","WithDecryption":true}`] = answer
 		if _, ok := readParameterValue("k"); ok {
 			t.Errorf("readParameterValue accepted the answer %q", answer)
 		}
@@ -208,21 +208,21 @@ func TestFetchParameterOneKey(t *testing.T) {
 
 func TestListParameterKeysReadsEveryPage(t *testing.T) {
 	m := installFakeMachine(t)
-	m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"/bootc-vm/"}`] = `{"Parameters":[{"Name":"/bootc-vm/b"},{"Name":"/bootc-vm/a"}],"NextToken":"t\"1"}`
-	m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"/bootc-vm/","NextToken":"t\"1"}`] = `{"Parameters":[{"Name":"/bootc-vm/c"}],"NextToken":null}`
+	m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"/sealed-go-linux-vm/"}`] = `{"Parameters":[{"Name":"/sealed-go-linux-vm/b"},{"Name":"/sealed-go-linux-vm/a"}],"NextToken":"t\"1"}`
+	m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"/sealed-go-linux-vm/","NextToken":"t\"1"}`] = `{"Parameters":[{"Name":"/sealed-go-linux-vm/c"}],"NextToken":null}`
 	if keys, ok := listParameterKeys(); !ok || !slices.Equal(keys, []string{"b", "a", "c"}) || len(m.awsRequests) != 2 {
 		t.Errorf("keys %q, requests %v, logs %v", keys, m.awsRequests, m.logs)
 	}
 	bad := []string{`[`, `{}`, `{"Parameters":{}}`, `{"Parameters":[{}]}`, `{"Parameters":[],"NextToken":1}`}
 	for _, page := range bad {
 		m := installFakeMachine(t)
-		m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"/bootc-vm/"}`] = page
+		m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"/sealed-go-linux-vm/"}`] = page
 		if _, ok := listParameterKeys(); ok {
 			t.Errorf("listParameterKeys accepted the page %q", page)
 		}
 	}
 	m = installFakeMachine(t)
-	m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"/bootc-vm/"}`] = `{"Parameters":[]}`
+	m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"/sealed-go-linux-vm/"}`] = `{"Parameters":[]}`
 	if keys, ok := listParameterKeys(); !ok || len(keys) != 0 {
 		t.Errorf("an empty page gives %q", keys)
 	}
@@ -288,9 +288,9 @@ func TestOnlyTheReleaseTestVMTakesStagingCertificates(t *testing.T) {
 	} {
 		m := installFakeMachine(t)
 		fetchInstanceRole = func() (string, bool) { return role, true }
-		path := "/bootc-vm/"
+		path := "/sealed-go-linux-vm/"
 		if role == "bootc-release-test-vm" {
-			path = "/bootc-release-test/"
+			path = "/sealed-go-linux-release-test/"
 		}
 		m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"`+path+`"}`] = `{"Parameters":[]}`
 		for key, value := range map[string]string{
@@ -311,7 +311,7 @@ func TestOnlyTheReleaseTestVMTakesStagingCertificates(t *testing.T) {
 func TestParameterPathFollowsTheRole(t *testing.T) {
 	m := installFakeMachine(t)
 	fetchInstanceRole = func() (string, bool) { return "bootc-release-test-vm", true }
-	m.awsAnswers[`ssm AmazonSSM.GetParameter {"Name":"/bootc-release-test/domain","WithDecryption":true}`] = `{"Parameter":{"Value":"test.example"}}`
+	m.awsAnswers[`ssm AmazonSSM.GetParameter {"Name":"/sealed-go-linux-release-test/domain","WithDecryption":true}`] = `{"Parameter":{"Value":"test.example"}}`
 	if value, ok := readParameterValue("domain"); !ok || value != "test.example" {
 		t.Errorf("readParameterValue = %q, %v", value, ok)
 	}

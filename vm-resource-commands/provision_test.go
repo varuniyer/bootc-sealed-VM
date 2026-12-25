@@ -296,7 +296,7 @@ func TestProvisionAsksForNoSecretBeforeABuilderIsPublished(t *testing.T) {
 	failure := account.environment().provision()
 	writes := account.writes(0)
 	if !strings.Contains(failure, "publish-builder") || !slices.Contains(writes, "KMS.CreateKey") || account.stack.parameters["BuilderKey"] != account.settings.BuilderKey ||
-		slices.Contains(writes, "SSM.PutParameter /bootc-vm/pending-secrets") {
+		slices.Contains(writes, "SSM.PutParameter /sealed-go-linux-vm/pending-secrets") {
 		t.Errorf("provision returned %q and wrote %v", failure, writes)
 	}
 }

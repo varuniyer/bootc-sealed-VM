@@ -106,7 +106,7 @@ func (m *fakeMachine) index(t *testing.T, part string) int {
 func testBuild() *build {
 	return &build{releaseBucket: "releases-bucket", releaseTestBucket: "test-bucket", rpmBucket: "rpms", logBucket: "logs", buildRun: "r1", instanceID: "i-2", goVersion: "go1.27.5",
 		settings: map[string]string{"BUILD_INSTANCE_NAME": "bootc-build", "IMAGE_KEY": "alias/image", "PCR_KEY": "alias/pcr", "SECUREBOOT_KEY": "alias/sb",
-			"BUILD_PARAMETER_PATH": "/bootc-build/", "BUILDER_DIGEST_PARAMETER": "builder-digest", "VM_AMI_NAME": "bootc-vm"}}
+			"BUILD_PARAMETER_PATH": "/sealed-go-linux-build/", "BUILDER_DIGEST_PARAMETER": "builder-digest", "VM_AMI_NAME": "bootc-vm"}}
 }
 
 func TestNextRelease(t *testing.T) {

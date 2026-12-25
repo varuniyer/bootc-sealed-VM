@@ -52,8 +52,8 @@ func TestLoadRefusesInvalidSettings(t *testing.T) {
 		{"empty website alias domains", "WEBSITE_ALIAS_DOMAINS", "redirect site takes at least one domain", []string{}, false},
 		{"invalid MTA-STS mode", "MTA_STS_MODE", "RFC 8461", "invalid", false},
 		{"MTA-STS max age over RFC 8461's", "MTA_STS_MAX_AGE", "RFC 8461", 31557601, false},
-		{"build path under VM path", "BUILD_PARAMETER_PATH", "BUILD_PARAMETER_PATH and VM_PARAMETER_PATH", "/bootc-vm/build/", false},
-		{"VM path under build path", "VM_PARAMETER_PATH", "BUILD_PARAMETER_PATH and VM_PARAMETER_PATH", "/bootc-build/vm/", false},
+		{"build path under VM path", "BUILD_PARAMETER_PATH", "BUILD_PARAMETER_PATH and VM_PARAMETER_PATH", "/sealed-go-linux-vm/build/", false},
+		{"VM path under build path", "VM_PARAMETER_PATH", "BUILD_PARAMETER_PATH and VM_PARAMETER_PATH", "/sealed-go-linux-build/vm/", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var values map[string]any

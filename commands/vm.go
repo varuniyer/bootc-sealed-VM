@@ -7,7 +7,7 @@ import (
 
 // ReleaseTestName names the release test's VM, its instance role, and its launch template, and ReleaseTestPath
 // is the Parameter Store path of that VM's keys.
-const ReleaseTestName, ReleaseTestPath = "bootc-release-test-vm", "/bootc-release-test/"
+const ReleaseTestName, ReleaseTestPath = "bootc-release-test-vm", "/sealed-go-linux-release-test/"
 
 // Filter is one filter of an EC2 describe call, with one value.
 type Filter struct{ Name, Value string }
@@ -31,7 +31,7 @@ func vmParameterPath() (string, bool) {
 		return ReleaseTestPath, ok
 	}
 	// The vm-resources commands write the deployment's keys under this path.
-	return "/bootc-vm/", ok
+	return "/sealed-go-linux-vm/", ok
 }
 
 // roleCredentials returns the role's credentials in answer, IMDS's JSON object with AccessKeyId,

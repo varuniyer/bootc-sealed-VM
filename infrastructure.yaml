@@ -488,7 +488,7 @@ Resources:
                 Resource: !GetAtt ReleaseTestRole.Arn
               - Effect: Allow
                 Action: ssm:PutParameter
-                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/bootc-release-test/*
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/sealed-go-linux-release-test/*
               - Effect: Allow
                 Action:
                   - s3:PutObject
@@ -1267,7 +1267,7 @@ Resources:
                 Action:
                   - ssm:GetParameter
                   - ssm:GetParametersByPath
-                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/bootc-release-test/*
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/sealed-go-linux-release-test/*
               - Effect: Allow
                 Action: s3:GetObject
                 Resource:

@@ -30,7 +30,7 @@ func TestPullBuilderTagsOnlyWhatPodmanVerified(t *testing.T) {
 			if err := errors.Join(os.Mkdir("containers", 0o755), os.WriteFile("containers/sigstore-attachments.yaml", attachments, 0o644)); err != nil {
 				t.Fatal(err)
 			}
-			m.answers["get-parameter --name /bootc-build/builder-digest"] = "sha256:0123"
+			m.answers["get-parameter --name /sealed-go-linux-build/builder-digest"] = "sha256:0123"
 			saved := execute.Run
 			t.Cleanup(func() { execute.Run = saved })
 			execute.Run = func(command *exec.Cmd) error {

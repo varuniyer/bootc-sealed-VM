@@ -70,14 +70,14 @@ func installFakeBoot(t *testing.T) *fakeBoot {
 func (m *fakeBoot) parameters(values map[string]string) {
 	var names []string
 	for name, value := range values {
-		names = append(names, `{"Name":"/bootc-vm/`+name+`"}`)
+		names = append(names, `{"Name":"/sealed-go-linux-vm/`+name+`"}`)
 		answer, err := json.Marshal(map[string]any{"Parameter": map[string]string{"Value": value}})
 		if err != nil {
 			panic(err)
 		}
-		m.awsAnswers[`ssm AmazonSSM.GetParameter {"Name":"/bootc-vm/`+name+`","WithDecryption":true}`] = string(answer)
+		m.awsAnswers[`ssm AmazonSSM.GetParameter {"Name":"/sealed-go-linux-vm/`+name+`","WithDecryption":true}`] = string(answer)
 	}
-	m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"/bootc-vm/"}`] = `{"Parameters":[` + strings.Join(names, ",") + `]}`
+	m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"/sealed-go-linux-vm/"}`] = `{"Parameters":[` + strings.Join(names, ",") + `]}`
 }
 
 func bootParameters() map[string]string {
@@ -233,8 +233,8 @@ func TestAuthorizationAgreesWithCurl(t *testing.T) {
 	got := authorization("ASIAFAKE", "s3cr+/et", "us-east-2", "ssm", [][2]string{
 		{"content-type", "application/x-amz-json-1.1"}, {"host", "ssm.us-east-2.amazonaws.com"}, {"x-amz-date", "20261223T122859Z"},
 		{"x-amz-security-token", "tok=="}, {"x-amz-target", "AmazonSSM.GetParameter"}},
-		`{"Name":"/bootc-vm/domain","WithDecryption":true}`)
-	want := "AWS4-HMAC-SHA256 Credential=ASIAFAKE/20261223/us-east-2/ssm/aws4_request, SignedHeaders=content-type;host;x-amz-date;x-amz-security-token;x-amz-target, Signature=eadb283325c843bc9b6f4ea651fdfd2c5550843eb3bcad3ae28dba9a24f07d98"
+		`{"Name":"/sealed-go-linux-vm/domain","WithDecryption":true}`)
+	want := "AWS4-HMAC-SHA256 Credential=ASIAFAKE/20261223/us-east-2/ssm/aws4_request, SignedHeaders=content-type;host;x-amz-date;x-amz-security-token;x-amz-target, Signature=2c934fe89ce2de1cbf54cff48032f6f66e9f802c9ae983b512d41d020f8ba2ce"
 	if got != want {
 		t.Errorf("authorization = %q, want %q", got, want)
 	}
