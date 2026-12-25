@@ -919,7 +919,7 @@ Resources:
   BuildStateMachineRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: bootc-build-state-machine
+      RoleName: sealed-go-linux-build-state-machine
       ManagedPolicyArns:
         - !Ref FedoraImagePolicy
       AssumeRolePolicyDocument:
@@ -1097,7 +1097,7 @@ Resources:
   BuildRuleRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: bootc-build-rule
+      RoleName: sealed-go-linux-build-rule
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -1120,7 +1120,7 @@ Resources:
   DailyBuild:
     Type: AWS::Events::Rule
     Properties:
-      Name: bootc-build-daily
+      Name: sealed-go-linux-build-daily
       ScheduleExpression: cron(30 23 * * ? *)
       Targets:
         - Id: build
@@ -1139,7 +1139,7 @@ Resources:
   PushBuild:
     Type: AWS::Events::Rule
     Properties:
-      Name: bootc-build-push
+      Name: sealed-go-linux-build-push
       EventPattern:
         source:
           - aws.codecommit
@@ -1196,7 +1196,7 @@ Resources:
   BuilderBuild:
     Type: AWS::Events::Rule
     Properties:
-      Name: bootc-build-builder
+      Name: sealed-go-linux-build-builder
       EventPattern:
         source:
           - aws.ssm

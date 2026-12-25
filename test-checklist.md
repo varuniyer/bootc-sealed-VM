@@ -18,7 +18,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - A publisher instance finishes `publish-builder` within its three hours on an m9g.2xlarge with a 60 GiB volume, and cosign signs with the builder key under the publisher role. Runs of publish-builder against a temporary repository used a local key and a two-step stage (2026-12-24). The first `update` run after the operator's first publish must succeed.
 - A project test on a test instance gets AccessDenied for `kms:Sign` on the builder key and for a push to ECR.
 - Two publisher runs that overlap leave the later run's digest recorded, with a signature that verifies.
-- A replaced `builder-digest` parameter starts a build through the `bootc-build-builder` rule, and the first one starts none.
+- A replaced `builder-digest` parameter starts a build through the `sealed-go-linux-build-builder` rule, and the first one starts none.
 
 ## The first release tests
 
