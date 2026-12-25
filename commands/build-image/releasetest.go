@@ -23,6 +23,8 @@ const (
 	releaseTestUser   = "test"
 	// releaseTag is the key of the tag that holds a release number on the VM AMI and on the release test's VM.
 	releaseTag = "release"
+	// stagingRootsFile names the file of Let's Encrypt's staging roots, under which the test VM's certificates chain.
+	stagingRootsFile = "letsencrypt/staging-roots.pem"
 )
 
 func retry(minutes int, action func() error) error {
@@ -167,7 +169,7 @@ func (b *build) testRelease(vmAMIName string, release int, snapshot string) (fai
 		return fmt.Errorf("the client's status names no MagicDNS suffix: %q", status)
 	}
 
-	curl := []string{"curl", "--silent", "--show-error", "--fail", "--max-time", "60", "--proxy", "http://" + releaseTestProxy, "--proxytunnel", "--config", "release-test-curl"}
+	curl := []string{"curl", "--silent", "--show-error", "--fail", "--max-time", "60", "--proxy", "http://" + releaseTestProxy, "--proxytunnel", "--config", "release-test-curl", "--cacert", stagingRootsFile}
 	file := "https://david." + node.MagicDNSSuffix + "/files/release-test-" + token
 	solomail := "solomail." + node.MagicDNSSuffix
 	mailbox := "imaps://" + solomail + "/INBOX"
@@ -181,7 +183,8 @@ func (b *build) testRelease(vmAMIName string, release int, snapshot string) (fai
 			return errors.Join(err, fmt.Errorf("SoloMail's search found no message: %q", found))
 		}
 		for _, server := range []string{solomail + ":465", "gologdb." + node.MagicDNSSuffix + ":7001"} {
-			if _, err := capture("openssl", "s_client", "-brief", "-verify_return_error", "-proxy", releaseTestProxy, "-connect", server,
+			if _, err := capture("openssl", "s_client", "-brief", "-verify_return_error", "-no-CApath", "-no-CAstore", "-CAfile", stagingRootsFile,
+				"-proxy", releaseTestProxy, "-connect", server,
 				"-servername", strings.Split(server, ":")[0]); err != nil {
 				return err
 			}

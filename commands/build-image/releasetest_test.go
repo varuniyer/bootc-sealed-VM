@@ -70,6 +70,30 @@ func TestReleaseTestBootsTheCandidateAndUpdatesTheTestVM(t *testing.T) {
 	}
 }
 
+func TestReleaseTestTrustsTheStagingRootsAlone(t *testing.T) {
+	m, b := releaseTestMachine(t, "")
+	if err := b.testRelease(b.settings["VM_AMI_NAME"], 4, "snap-4"); err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for _, line := range m.lines {
+		if strings.Contains(line, "s_client") {
+			checked++
+			if !strings.Contains(line, "-verify_return_error -no-CApath -no-CAstore -CAfile letsencrypt/staging-roots.pem") {
+				t.Errorf("openssl trusts other roots: %q", line)
+			}
+		} else if strings.Contains(line, "--proxytunnel") {
+			checked++
+			if !strings.Contains(line, "--cacert letsencrypt/staging-roots.pem") {
+				t.Errorf("curl trusts other roots: %q", line)
+			}
+		}
+	}
+	if checked == 0 {
+		t.Error("the test checked no certificate")
+	}
+}
+
 func TestReleaseTestTerminatesAVMThatFails(t *testing.T) {
 	m, b := releaseTestMachine(t, "")
 	m.answers["get-console-output"] = "release 3 is the newest"
