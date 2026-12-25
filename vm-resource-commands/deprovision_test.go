@@ -67,3 +67,14 @@ func TestDeprovisionDeregistersTheCandidateAMI(t *testing.T) {
 		t.Error("deprovision kept the candidate AMI")
 	}
 }
+
+func TestDeprovisionDeletesTheDowngradeTestSnapshotsAndDetachedVolumes(t *testing.T) {
+	account := provisioned(t)
+	account.snapshotIDs, account.volumeIDs = []string{"snap-1", "snap-2"}, []string{"vol-1"}
+	if failure := account.environment().deprovision(); failure != "" {
+		t.Fatal(failure)
+	}
+	if len(account.snapshotIDs) != 0 || len(account.volumeIDs) != 0 {
+		t.Errorf("deprovision kept the snapshots %v and the volumes %v", account.snapshotIDs, account.volumeIDs)
+	}
+}

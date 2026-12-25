@@ -281,12 +281,19 @@ func (b *build) testRelease(vmAMIName string, release int, snapshot string) (fai
 	// Deferred first, this runs after the VM has stopped or ended. It deletes the downgrade test's snapshots and the
 	// release test's detached volumes, those that a stopped build left included.
 	defer func() {
-		for _, kind := range []struct{ list, identifiers, remove, identifierFlag, filter string }{
-			{"describe-snapshots", "Snapshots[].SnapshotId", "delete-snapshot", "--snapshot-id", "Name=status,Values=completed,pending,error"},
-			{"describe-volumes", "Volumes[].VolumeId", "delete-volume", "--volume-id", "Name=status,Values=available"},
+		for _, kind := range []struct {
+			list, identifiers, remove, identifierFlag string
+			filters                                   []commands.Filter
+			ownerArguments                            []string
+		}{
+			{"describe-snapshots", "Snapshots[].SnapshotId", "delete-snapshot", "--snapshot-id", commands.SnapshotFilters, []string{"--owner-ids", commands.SnapshotOwner}},
+			{"describe-volumes", "Volumes[].VolumeId", "delete-volume", "--volume-id", commands.DetachedVolumeFilters, nil},
 		} {
-			found, err := capture("aws", "ec2", kind.list, "--filters", "Name=tag:Name,Values="+commands.ReleaseTestName, kind.filter,
-				"--query", kind.identifiers, "--output", "text")
+			arguments := []string{"aws", "ec2", kind.list, "--filters"}
+			for _, filter := range kind.filters {
+				arguments = append(arguments, "Name="+filter.Name+",Values="+filter.Value)
+			}
+			found, err := capture(append(append(arguments, kind.ownerArguments...), "--query", kind.identifiers, "--output", "text")...)
 			failure = errors.Join(failure, err)
 			for _, identifier := range strings.Fields(found) {
 				failure = errors.Join(failure, run("aws", "ec2", kind.remove, kind.identifierFlag, identifier))

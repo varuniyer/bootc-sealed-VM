@@ -1,6 +1,7 @@
 package resources
 
 import (
+	"commands"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -92,6 +93,8 @@ type fakeAccount struct {
 	parameters      map[string]fakeParameter
 	repositories    map[string]bool
 	addresses       []ec2types.Address
+	snapshotIDs     []string
+	volumeIDs       []string
 	instances       []*fakeInstance
 	vmAMI           *ec2types.Image
 	keys            map[string]*fakeKey
@@ -297,7 +300,32 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 			}
 		}
 		return response, nil
+	case *ec2.DescribeSnapshotsInput:
+		response := &ec2.DescribeSnapshotsOutput{}
+		if slices.Contains(filterValues(request.Filters, "tag:Name"), commands.ReleaseTestName) {
+			for _, id := range account.snapshotIDs {
+				response.Snapshots = append(response.Snapshots, ec2types.Snapshot{SnapshotId: aws.String(id)})
+			}
+		}
+		return response, nil
+	case *ec2.DeleteSnapshotInput:
+		account.snapshotIDs = slices.DeleteFunc(account.snapshotIDs, func(id string) bool { return id == aws.ToString(request.SnapshotId) })
+		return &ec2.DeleteSnapshotOutput{}, nil
+	case *ec2.DeleteVolumeInput:
+		account.volumeIDs = slices.DeleteFunc(account.volumeIDs, func(id string) bool { return id == aws.ToString(request.VolumeId) })
+		return &ec2.DeleteVolumeOutput{}, nil
 	case *ec2.DescribeVolumesInput:
+		if len(request.VolumeIds) == 0 {
+			response := &ec2.DescribeVolumesOutput{}
+			if !slices.ContainsFunc(commands.DetachedVolumeFilters, func(one commands.Filter) bool {
+				return !slices.Contains(filterValues(request.Filters, one.Name), one.Value)
+			}) {
+				for _, id := range account.volumeIDs {
+					response.Volumes = append(response.Volumes, ec2types.Volume{VolumeId: aws.String(id)})
+				}
+			}
+			return response, nil
+		}
 		for _, instance := range account.instances {
 			if request.VolumeIds[0] == "vol-"+instance.id {
 				return &ec2.DescribeVolumesOutput{Volumes: []ec2types.Volume{{Size: aws.Int32(instance.volumeSize)}}}, nil

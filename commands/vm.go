@@ -9,6 +9,17 @@ import (
 // is the Parameter Store path of that VM's keys.
 const ReleaseTestName, ReleaseTestPath = "bootc-release-test-vm", "/bootc-release-test/"
 
+// Filter is one filter of an EC2 describe call, with one value.
+type Filter struct{ Name, Value string }
+
+// SnapshotOwner and SnapshotFilters select the downgrade test's snapshots, and DetachedVolumeFilters its detached volumes.
+const SnapshotOwner = "self"
+
+var (
+	SnapshotFilters       = []Filter{{"tag:Name", ReleaseTestName}}
+	DetachedVolumeFilters = []Filter{{"tag:Name", ReleaseTestName}, {"status", "available"}}
+)
+
 // CandidateAMISuffix follows VM_AMI_NAME in the name of the AMI that the release test boots before publication.
 const CandidateAMISuffix = "-candidate"
 

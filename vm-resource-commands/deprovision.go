@@ -41,6 +41,15 @@ func (env environment) deprovision() string {
 			vmAMIs = append(vmAMIs, image)
 		}
 	}
+	// A build that stopped during its downgrade test left a snapshot, a detached volume, or both.
+	snapshotIDs, failure := machine.DescribeSnapshotIDs(commands.SnapshotOwner, commands.SnapshotFilters)
+	if failure != "" {
+		return failure
+	}
+	volumeIDs, failure := machine.DescribeVolumeIDs(commands.DetachedVolumeFilters)
+	if failure != "" {
+		return failure
+	}
 	stackFound, failure := stack.Present()
 	if failure != "" {
 		return failure
@@ -83,7 +92,7 @@ func (env environment) deprovision() string {
 			keyAliases = append(keyAliases, key.Alias)
 		}
 	}
-	if !vmFound && len(buildAndTestInstancesAndReleaseTestVM) == 0 && len(vmAMIs) == 0 && !stackFound && len(vmKeys) == 0 && len(buildKeys) == 0 && len(releaseTestKeys) == 0 && len(keyAliases) == 0 {
+	if !vmFound && len(buildAndTestInstancesAndReleaseTestVM) == 0 && len(vmAMIs) == 0 && len(snapshotIDs) == 0 && len(volumeIDs) == 0 && !stackFound && len(vmKeys) == 0 && len(buildKeys) == 0 && len(releaseTestKeys) == 0 && len(keyAliases) == 0 {
 		machine.Log("Nothing that provision makes exists, so deprovision changes nothing.")
 		return ""
 	}
@@ -143,6 +152,23 @@ func (env environment) deprovision() string {
 	}
 	for _, image := range vmAMIs {
 		failure = machine.DeregisterImage(image.ID)
+		if failure != "" {
+			return failure
+		}
+	}
+	for _, id := range snapshotIDs {
+		failure = machine.DeleteSnapshot(id)
+		if failure != "" {
+			return failure
+		}
+	}
+	// The termination of the release test's VM can leave its volume detached, so the volumes are listed again.
+	volumeIDs, failure = machine.DescribeVolumeIDs(commands.DetachedVolumeFilters)
+	if failure != "" {
+		return failure
+	}
+	for _, id := range volumeIDs {
+		failure = machine.DeleteVolume(id)
 		if failure != "" {
 			return failure
 		}

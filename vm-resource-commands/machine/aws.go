@@ -1,6 +1,7 @@
 package machine
 
 import (
+	"commands"
 	"encoding/base64"
 	"errors"
 	"strings"
@@ -377,6 +378,50 @@ func DescribeVolumeSize(volumeID string) (int, string) {
 		return 0, "EC2 describes no volume " + volumeID
 	}
 	return int(aws.ToInt32(described.Volumes[0].Size)), ""
+}
+
+// DescribeVolumeIDs returns the IDs of the volumes that match every filter.
+func DescribeVolumeIDs(filters []commands.Filter) ([]string, string) {
+	request := &ec2.DescribeVolumesInput{}
+	for _, one := range filters {
+		request.Filters = append(request.Filters, filter(one.Name, []string{one.Value}))
+	}
+	described, err := elasticComputeCloud().DescribeVolumes(signalContext, request)
+	if err != nil {
+		return nil, err.Error()
+	}
+	var ids []string
+	for _, volume := range described.Volumes {
+		ids = append(ids, aws.ToString(volume.VolumeId))
+	}
+	return ids, ""
+}
+
+func DeleteVolume(id string) string {
+	_, err := elasticComputeCloud().DeleteVolume(signalContext, &ec2.DeleteVolumeInput{VolumeId: aws.String(id)})
+	return failureOf(err)
+}
+
+// DescribeSnapshotIDs returns the IDs of owner's snapshots that match every filter.
+func DescribeSnapshotIDs(owner string, filters []commands.Filter) ([]string, string) {
+	request := &ec2.DescribeSnapshotsInput{OwnerIds: []string{owner}}
+	for _, one := range filters {
+		request.Filters = append(request.Filters, filter(one.Name, []string{one.Value}))
+	}
+	described, err := elasticComputeCloud().DescribeSnapshots(signalContext, request)
+	if err != nil {
+		return nil, err.Error()
+	}
+	var ids []string
+	for _, snapshot := range described.Snapshots {
+		ids = append(ids, aws.ToString(snapshot.SnapshotId))
+	}
+	return ids, ""
+}
+
+func DeleteSnapshot(id string) string {
+	_, err := elasticComputeCloud().DeleteSnapshot(signalContext, &ec2.DeleteSnapshotInput{SnapshotId: aws.String(id)})
+	return failureOf(err)
 }
 
 // DescribeImages returns the AMIs that owner owns under name, which may hold EC2's wildcards.
