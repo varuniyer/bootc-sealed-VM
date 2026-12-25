@@ -38,7 +38,7 @@ func BuilderKey(deploymentSettings settings.Settings) SigningKey {
 // Policy returns the key policy of every key of SigningKeys, under which only the build
 // instances' role signs.
 func Policy(accountID string) string {
-	return signerPolicy(accountID, string(commands.AppendQuoted(nil, "arn:aws:iam::"+accountID+":role/bootc-build")))
+	return signerPolicy(accountID, string(commands.AppendQuoted(nil, "arn:aws:iam::"+accountID+":role/sealed-go-linux-build")))
 }
 
 // BuilderPolicy returns the builder key's policy, under which only the publisher instances' role and

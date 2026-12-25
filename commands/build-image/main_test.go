@@ -105,7 +105,7 @@ func (m *fakeMachine) index(t *testing.T, part string) int {
 
 func testBuild() *build {
 	return &build{releaseBucket: "releases-bucket", releaseTestBucket: "test-bucket", rpmBucket: "rpms", logBucket: "logs", buildRun: "r1", instanceID: "i-2", goVersion: "go1.27.5",
-		settings: map[string]string{"BUILD_INSTANCE_NAME": "bootc-build", "IMAGE_KEY": "alias/image", "PCR_KEY": "alias/pcr", "SECUREBOOT_KEY": "alias/sb",
+		settings: map[string]string{"BUILD_INSTANCE_NAME": "sealed-go-linux-build", "IMAGE_KEY": "alias/image", "PCR_KEY": "alias/pcr", "SECUREBOOT_KEY": "alias/sb",
 			"BUILD_PARAMETER_PATH": "/sealed-go-linux-build/", "BUILDER_DIGEST_PARAMETER": "builder-digest", "VM_AMI_NAME": "sealed-go-linux-vm"}}
 }
 
@@ -350,7 +350,7 @@ func TestNewBuild(t *testing.T) {
 func TestTerminateOlderBuilds(t *testing.T) {
 	m := installFakeMachine(t)
 	m.answers["--instance-ids i-2 --query"] = "2026-01-01T00:00:00+00:00"
-	m.answers["--filters Name=tag:Name,Values=bootc-build"] = "i-0\ti-1"
+	m.answers["--filters Name=tag:Name,Values=sealed-go-linux-build"] = "i-0\ti-1"
 	if err := testBuild().terminateOlderBuilds(); err != nil {
 		t.Fatal(err)
 	}

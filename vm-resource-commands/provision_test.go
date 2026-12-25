@@ -281,7 +281,7 @@ func TestProvisionAdoptsOnlyKMSGeneratedSigningKeys(t *testing.T) {
 					t.Errorf("provision returned %q and wrote %v with a KMS-generated key", failure, writes)
 				}
 				if key.policy != `{"Statement":[{"Action":"kms:*","Effect":"Allow","Principal":{"AWS":"arn:aws:iam::123456789012:root"},"Resource":"*"},`+
-					`{"Action":"kms:Sign","Condition":{"ArnNotEquals":{"aws:PrincipalArn":"arn:aws:iam::123456789012:role/bootc-build"}},"Effect":"Deny","Principal":{"AWS":"*"},"Resource":"*"}],"Version":"2012-10-17"}` {
+					`{"Action":"kms:Sign","Condition":{"ArnNotEquals":{"aws:PrincipalArn":"arn:aws:iam::123456789012:role/sealed-go-linux-build"}},"Effect":"Deny","Principal":{"AWS":"*"},"Resource":"*"}],"Version":"2012-10-17"}` {
 					t.Errorf("the key policy is %s", key.policy)
 				}
 			}

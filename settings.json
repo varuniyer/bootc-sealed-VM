@@ -29,7 +29,7 @@
     "IMAGE_KEY": "alias/sealed-go-linux-image",
     "RPM_CACHE_KEY": "alias/sealed-go-linux-rpm-cache",
     "BUILDER_KEY": "alias/sealed-go-linux-builder",
-    "BUILD_INSTANCE_NAME": "bootc-build",
+    "BUILD_INSTANCE_NAME": "sealed-go-linux-build",
     "TEST_INSTANCE_NAME": "sealed-go-linux-test",
     "PUBLISHER_INSTANCE_NAME": "sealed-go-linux-publisher",
     "BUILD_LOG": "build.log",

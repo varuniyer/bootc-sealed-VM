@@ -281,7 +281,7 @@ Resources:
   BuildRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: bootc-build
+      RoleName: sealed-go-linux-build
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -497,7 +497,7 @@ Resources:
   BuildInstanceProfile:
     Type: AWS::IAM::InstanceProfile
     Properties:
-      InstanceProfileName: bootc-build
+      InstanceProfileName: sealed-go-linux-build
       Roles:
         - !Ref BuildRole
 
@@ -506,7 +506,7 @@ Resources:
   BuildSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupName: bootc-build
+      GroupName: sealed-go-linux-build
       GroupDescription: Outbound web traffic from the build instances
       SecurityGroupEgress:
         - IpProtocol: tcp
@@ -535,7 +535,7 @@ Resources:
   BuildLaunchTemplate:
     Type: AWS::EC2::LaunchTemplate
     Properties:
-      LaunchTemplateName: bootc-build
+      LaunchTemplateName: sealed-go-linux-build
       LaunchTemplateData:
         ImageId: !Sub resolve:ssm:${BuildParameterPath}build-instance-ami-id
         InstanceType: !Ref BuildInstanceType
@@ -974,7 +974,7 @@ Resources:
   BuildStateMachine:
     Type: AWS::StepFunctions::StateMachine
     Properties:
-      StateMachineName: bootc-build
+      StateMachineName: sealed-go-linux-build
       RoleArn: !GetAtt BuildStateMachineRole.Arn
       Definition:
         StartAt: StartTimer

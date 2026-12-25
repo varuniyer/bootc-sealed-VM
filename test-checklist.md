@@ -4,12 +4,12 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 
 ## The builds and the stack
 
-- The RPM bucket's second policy statement denies `s3:PutObject` and `s3:DeleteObject` to every principal other than the `bootc-build` role. A write from another principal must fail on the RPM bucket. The IAM policy simulator accepted the statement.
+- The RPM bucket's second policy statement denies `s3:PutObject` and `s3:DeleteObject` to every principal other than the `sealed-go-linux-build` role. A write from another principal must fail on the RPM bucket. The IAM policy simulator accepted the statement.
 - The test of Caddy's Go version accepts the latest Caddy release. The first build's caddy-compile stage must pass it. It must run on a build instance.
 - The state machine launches a build under its role's policy, which denies `ec2:RunInstances` on an AMI that Fedora's account does not own. The first build must start.
 - `vm-resources provision` reports a failed execution it started before a build instance or VM AMI appears. The fake account verified failure reporting and delayed visibility of both executions and instances. In a test account, check the same wait with the operator's `states:DescribeExecution` permission and a launch that fails.
 - The stack accepts the launch template's version number. The next stack update by provision or apply-settings must succeed.
-- The `bootc-build` role changes only EC2 resources that carry the build's tags. The first build must snapshot the volume and register the VM AMI under the role's tag conditions, which passed the IAM policy simulator.
+- The `sealed-go-linux-build` role changes only EC2 resources that carry the build's tags. The first build must snapshot the volume and register the VM AMI under the role's tag conditions, which passed the IAM policy simulator.
 - The confined-configuration stage and the generator step of caddy-compile finish. generate-configuration has run over copies of the sources outside `podman build`, and the stages have not run. Both take the generator from the `main` of confined's CodeCommit repository.
 - The selinux-policy stage's `vm-setup` tests pass in the source builder, under the `matchpathcon` that build-toolchain builds. The stage passed under a Fedora 45 image with libselinux 3.12.1 built by build-toolchain's make commands, in place of the builder (2026-12-25). The first build must pass it.
 
