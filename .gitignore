@@ -1,2 +1,4 @@
 /vm-resources
 /go-version
+.DS_Store
+._*
