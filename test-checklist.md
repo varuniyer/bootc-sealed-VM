@@ -24,7 +24,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - build-image's boot test passes on EC2 on the first build: the VM boots the candidate AMI, joins the test tailnet and serves its Services, and curl reaches them through the userspace client's HTTP proxy. It has run only against a fake.
 - The update test passes on the second build: confined's reboot after `reboot-instances` ends in the candidate, the console output holds `release <n> is the newest`, and the file and message survive. It has run only against a fake.
 - The stack's role for build-image covers each call of both tests, the candidate AMI's registration and deregistration included.
-- Each boot test's new VM asks Let's Encrypt, through Tailscale, for new certificates of the same three test names, and Let's Encrypt issues 5 per exact name set in 7 days and refills one every 34 hours (read 2026-12-24). The daily build and the builds that pushes start exceed that rate, so a week of builds must show whether boot tests fail for want of a certificate.
+- The release test's VM gets the certificates of the three Services' names from Let's Encrypt's staging service, and curl and openssl verify them under letsencrypt/staging-roots.pem. It has run only against a fake, and the SELinux policy's read of tailscaled's environment file is untested. The first boot test must show a staging issuer, and the first boot of the deployment's VM a production one.
 - Each boot test adds a node to the test tailnet, and the update test's VM stays stopped between builds. A week of builds must show how the test tailnet treats the terminated nodes and whether it reaches the Services on the new VM.
 
 ## The first deployment of the sealed image

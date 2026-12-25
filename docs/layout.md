@@ -30,6 +30,7 @@
 
 ## Service Directories
 - `caddy/` holds `Caddyfile` (static, with `{$VAR}` placeholders filled from Parameter Store), and `allowed_signers`, the keys that `commands/compile-caddy/` checks Caddy's release tag against (see [Caddy](architecture.md)).
+- `letsencrypt/` holds `staging-roots.pem`, the roots of Let's Encrypt's staging service, against which the release test verifies (see [Test VMs](architecture.md)).
 - `tailscale/` holds `distsign-roots.pem`, the two root keys of Tailscale's release signatures (see [Tailscale](architecture.md)).
 
 ## Configuration
