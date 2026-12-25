@@ -31,7 +31,9 @@ func (b *build) replaceAMI() error {
 		return err
 	}
 	if err := releaseContainer(stageImage("release-tools"), []string{"--privileged", "-v", "/dev:/dev"}, "erofs-verity-image", "disk", "-image", releaseMount+"/image",
-		"-kernel", releaseMount+"/kernel", "-signed-pcr-policy", releaseMount+"/signed-pcr-policy", "-output",
+		"-kernel", releaseMount+"/kernel", "-signed-pcr-policy", releaseMount+"/signed-pcr-policy",
+		// The sizes are in MiB, and the command requires both.
+		"-esp-mebibytes", "1024", "-slot-mebibytes", "4096", "-output",
 		"/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_"+strings.Replace(volume, "-", "", 1)); err != nil {
 		return err
 	}
