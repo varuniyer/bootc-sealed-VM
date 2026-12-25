@@ -150,8 +150,8 @@ func (b *build) makeRelease(release int) error {
 		return err
 	}
 	for _, step := range [][]string{
-		{"make", "LLVM=1", "olddefconfig"},
-		{"make", "LLVM=1", "-j" + strconv.Itoa(runtime.NumCPU()), "Image"},
+		append(kconfig.MakeLLVM, "olddefconfig"),
+		append(kconfig.MakeLLVM, "-j"+strconv.Itoa(runtime.NumCPU()), "Image"),
 		{"cp", "arch/arm64/boot/Image", releaseMount + "/Image"},
 	} {
 		if err := releaseContainer(stageImage("kernel-toolchain"), []string{"-v", tree + ":/kernel-tree:Z", "-w", "/kernel-tree"}, step...); err != nil {

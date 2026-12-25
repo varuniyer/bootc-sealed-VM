@@ -1,10 +1,16 @@
-// Package kconfig merges kernel configuration fragments.
+// Package kconfig holds what the kernel builds share: the merging of configuration fragments and the make command.
 package kconfig
 
 import (
 	"os"
 	"strings"
 )
+
+// LLVMDirectory holds the kernel.org toolchain that fetch-llvm unpacks, and MakeLLVM is the make command that
+// builds with it.
+const LLVMDirectory = "/llvm"
+
+var MakeLLVM = []string{"make", "LLVM=" + LLVMDirectory + "/bin/"}
 
 // Option returns the option that a line sets or leaves off, as in CONFIG_X=y or # CONFIG_X is not set.
 func Option(line string) (string, bool) {

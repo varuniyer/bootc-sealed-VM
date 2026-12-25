@@ -28,9 +28,6 @@ const (
 	nobody = 65534
 )
 
-// makeLLVM builds with the kernel.org toolchain that fetch-llvm unpacks.
-var makeLLVM = []string{"make", "LLVM=/llvm/bin/"}
-
 // releasePattern matches a stable or mainline release, and keeps the argument from naming another file of the server.
 var releasePattern = regexp.MustCompile(`\A([0-9]+)\.([0-9]+)(?:\.([0-9]+))?\z`)
 
@@ -131,7 +128,7 @@ func build(release string) error {
 		return err
 	}
 	// virt.config leaves out the platforms of other boards, and hardening.config sets upstream's hardening options.
-	if err := asNobody(append(makeLLVM, "defconfig", "virt.config", "hardening.config")...); err != nil {
+	if err := asNobody(append(kconfig.MakeLLVM, "defconfig", "virt.config", "hardening.config")...); err != nil {
 		return err
 	}
 	configuration := kernelTreeDirectory + "/.config"
@@ -139,7 +136,7 @@ func build(release string) error {
 	if err := kconfig.MergeFiles(configuration, deploymentFragment, configuration); err != nil {
 		return err
 	}
-	if err := asNobody(append(makeLLVM, "olddefconfig")...); err != nil {
+	if err := asNobody(append(kconfig.MakeLLVM, "olddefconfig")...); err != nil {
 		return err
 	}
 	// olddefconfig drops an option whose dependencies are unmet.
@@ -147,8 +144,8 @@ func build(release string) error {
 		return err
 	}
 	for _, step := range [][]string{
-		append(makeLLVM, "-j"+strconv.Itoa(runtime.NumCPU()), "Image", "modules"),
-		append(makeLLVM, "INSTALL_MOD_PATH="+kernelTreeDirectory+"/installed/usr", "INSTALL_MOD_STRIP=1", "modules_install"),
+		append(kconfig.MakeLLVM, "-j"+strconv.Itoa(runtime.NumCPU()), "Image", "modules"),
+		append(kconfig.MakeLLVM, "INSTALL_MOD_PATH="+kernelTreeDirectory+"/installed/usr", "INSTALL_MOD_STRIP=1", "modules_install"),
 		// The signing key has signed the modules, so the tree keeps the certificate alone.
 		{"openssl", "x509", "-in", "certs/signing_key.pem", "-out", "certs/certificate.pem"},
 		{"cp", "certs/certificate.pem", "certs/signing_key.pem"},

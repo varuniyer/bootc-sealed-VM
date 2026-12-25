@@ -9,10 +9,9 @@ import (
 	"regexp"
 
 	"commands/execute"
+	"commands/kconfig"
 	"commands/signed"
 )
-
-const toolchain = "/llvm"
 
 func fetchLLVM(version string) error {
 	// The pattern keeps the argument from naming another directory of the server.
@@ -28,10 +27,10 @@ func fetchLLVM(version string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Mkdir(toolchain, 0o755); err != nil {
+	if err := os.Mkdir(kconfig.LLVMDirectory, 0o755); err != nil {
 		return err
 	}
-	return execute.Run(exec.Command("tar", "-xf", tar, "-C", toolchain, "--strip-components=1", "--no-same-owner"))
+	return execute.Run(exec.Command("tar", "-xf", tar, "-C", kconfig.LLVMDirectory, "--strip-components=1", "--no-same-owner"))
 }
 
 func main() {
