@@ -32,9 +32,11 @@ func installFakeMachine(t *testing.T) *fakeMachine {
 	m := &fakeMachine{files: map[string]string{}, unreadable: map[string]bool{}, awsAnswers: map[string]string{}}
 	savedReadFile, savedWriteFile, savedRename := readFile, writeFile, rename
 	savedLogLine, savedAwsAPI, savedWriteStdout, savedListDirectory := logLine, awsAPI, writeStdout, listDirectory
+	savedInstanceRole := fetchInstanceRole
 	t.Cleanup(func() {
 		readFile, writeFile, rename = savedReadFile, savedWriteFile, savedRename
 		logLine, awsAPI, writeStdout, listDirectory = savedLogLine, savedAwsAPI, savedWriteStdout, savedListDirectory
+		fetchInstanceRole = savedInstanceRole
 	})
 	readFile = func(path string) (string, bool) {
 		content, ok := m.files[path]
@@ -53,6 +55,7 @@ func installFakeMachine(t *testing.T) *fakeMachine {
 		}
 		return ok
 	}
+	fetchInstanceRole = func() (string, bool) { return "bootc-vm", true }
 	logLine = func(text string) { m.logs = append(m.logs, text) }
 	awsAPI = func(service string, target string, request string) (string, bool) {
 		m.awsRequests = append(m.awsRequests, service+" "+target+" "+request)

@@ -280,3 +280,12 @@ func TestStorePendingSecrets(t *testing.T) {
 		}
 	}
 }
+
+func TestParameterPathFollowsTheRole(t *testing.T) {
+	m := installFakeMachine(t)
+	fetchInstanceRole = func() (string, bool) { return "bootc-release-test-vm", true }
+	m.awsAnswers[`ssm AmazonSSM.GetParameter {"Name":"/bootc-release-test/domain","WithDecryption":true}`] = `{"Parameter":{"Value":"test.example"}}`
+	if value, ok := readParameterValue("domain"); !ok || value != "test.example" {
+		t.Errorf("readParameterValue = %q, %v", value, ok)
+	}
+}

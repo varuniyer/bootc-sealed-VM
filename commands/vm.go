@@ -5,8 +5,16 @@ import (
 	"strings"
 )
 
-// vmParameterPath is the path of the VM's Parameter Store keys, which the vm-resources commands write.
-const vmParameterPath = "/bootc-vm/"
+// vmParameterPath returns the Parameter Store path of the VM's keys, which its instance role selects: the
+// deployment's VM, or the VM that tests a release before it is published, which runs the same image.
+func vmParameterPath() (string, bool) {
+	role, ok := fetchInstanceRole()
+	if role == "bootc-release-test-vm" {
+		return "/bootc-release-test/", ok
+	}
+	// The vm-resources commands write the deployment's keys under this path.
+	return "/bootc-vm/", ok
+}
 
 // roleCredentials returns the role's credentials in answer, IMDS's JSON object with AccessKeyId,
 // SecretAccessKey, and Token, and fails unless each is a printable string.
@@ -31,7 +39,11 @@ func roleCredentials(answer string) (accessKeyID string, secretAccessKey string,
 }
 
 func readParameterValue(key string) (string, bool) {
-	answer, ok := awsAPI("ssm", "AmazonSSM.GetParameter", "{\"Name\":"+quote(vmParameterPath+key)+",\"WithDecryption\":true}")
+	path, ok := vmParameterPath()
+	if !ok {
+		return "", false
+	}
+	answer, ok := awsAPI("ssm", "AmazonSSM.GetParameter", "{\"Name\":"+quote(path+key)+",\"WithDecryption\":true}")
 	if !ok {
 		return "", false
 	}
@@ -54,8 +66,12 @@ func readParameterValue(key string) (string, bool) {
 
 func listParameterKeys() ([]string, bool) {
 	// Parameter Store lists at most ten parameters for each call, and NextToken names the next page.
+	path, ok := vmParameterPath()
+	if !ok {
+		return nil, false
+	}
 	var names []string
-	request := "{\"Path\":" + quote(vmParameterPath) + "}"
+	request := "{\"Path\":" + quote(path) + "}"
 	for {
 		page, ok := awsAPI("ssm", "AmazonSSM.GetParametersByPath", request)
 		if !ok {
@@ -82,7 +98,7 @@ func listParameterKeys() ([]string, bool) {
 				logLine("A parameter of Parameter Store's page has no name.")
 				return nil, false
 			}
-			names = append(names, strings.TrimPrefix(name, vmParameterPath))
+			names = append(names, strings.TrimPrefix(name, path))
 		}
 		next, found := memberValue(page, start, "NextToken")
 		if !found || byteAt(page, next) == 'n' {
@@ -93,7 +109,7 @@ func listParameterKeys() ([]string, bool) {
 			logLine("Parameter Store's NextToken is no string.")
 			return nil, false
 		}
-		request = "{\"Path\":" + quote(vmParameterPath) + ",\"NextToken\":" + quote(token) + "}"
+		request = "{\"Path\":" + quote(path) + ",\"NextToken\":" + quote(token) + "}"
 	}
 }
 

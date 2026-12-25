@@ -45,6 +45,15 @@ func InstanceMetadata() (func(path string) (string, bool), bool) {
 	}, ok
 }
 
+var fetchInstanceRole = func() (string, bool) {
+	fetchMetadata, ok := InstanceMetadata()
+	if !ok {
+		return "", false
+	}
+	role, ok := fetchMetadata("iam/security-credentials/")
+	return strings.TrimRight(role, "\n"), ok
+}
+
 // awsAPI calls the action target of the AWS service whose endpoint prefix is service with the JSON
 // request, as the VM's instance role, and returns the response.
 var awsAPI = func(service string, target string, request string) (string, bool) {
@@ -56,11 +65,11 @@ var awsAPI = func(service string, target string, request string) (string, bool) 
 	if !ok {
 		return "", false
 	}
-	roleName, ok := fetchMetadata("iam/security-credentials/")
+	role, ok := fetchInstanceRole()
 	if !ok {
 		return "", false
 	}
-	answer, ok := fetchMetadata("iam/security-credentials/" + strings.TrimRight(roleName, "\n"))
+	answer, ok := fetchMetadata("iam/security-credentials/" + role)
 	if !ok {
 		return "", false
 	}
