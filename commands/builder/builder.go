@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	RepositoryName = "bootc-builder"
+	RepositoryName = "sealed-go-linux-builder"
 	// LocalImage is the builder's local name, which the Containerfile's later stages start from.
 	LocalImage = "localhost/source-builder"
 )

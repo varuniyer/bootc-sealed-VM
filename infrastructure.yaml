@@ -171,7 +171,7 @@ Resources:
   BuilderRepository:
     Type: AWS::ECR::Repository
     Properties:
-      RepositoryName: bootc-builder
+      RepositoryName: sealed-go-linux-builder
       EmptyOnDelete: true
       LifecyclePolicy:
         LifecyclePolicyText: >-
@@ -188,7 +188,7 @@ Resources:
   PublisherRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: bootc-publisher
+      RoleName: sealed-go-linux-publisher
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -240,7 +240,7 @@ Resources:
   PublisherInstanceProfile:
     Type: AWS::IAM::InstanceProfile
     Properties:
-      InstanceProfileName: bootc-publisher
+      InstanceProfileName: sealed-go-linux-publisher
       Roles:
         - !Ref PublisherRole
 
@@ -614,7 +614,7 @@ Resources:
   PublisherLaunchTemplate:
     Type: AWS::EC2::LaunchTemplate
     Properties:
-      LaunchTemplateName: bootc-publisher
+      LaunchTemplateName: sealed-go-linux-publisher
       LaunchTemplateData:
         ImageId: !Sub resolve:ssm:${BuildParameterPath}build-instance-ami-id
         InstanceType: !Ref PublisherInstanceType
@@ -682,7 +682,7 @@ Resources:
   PublisherStateMachineRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: bootc-publisher-state-machine
+      RoleName: sealed-go-linux-publisher-state-machine
       ManagedPolicyArns:
         - !Ref FedoraImagePolicy
       AssumeRolePolicyDocument:
@@ -727,7 +727,7 @@ Resources:
   PublisherStateMachine:
     Type: AWS::StepFunctions::StateMachine
     Properties:
-      StateMachineName: bootc-publisher
+      StateMachineName: sealed-go-linux-publisher
       RoleArn: !GetAtt PublisherStateMachineRole.Arn
       Definition:
         StartAt: RunPublisherInstance
@@ -797,7 +797,7 @@ Resources:
   TestRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: bootc-test
+      RoleName: sealed-go-linux-test
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -828,13 +828,13 @@ Resources:
   TestInstanceProfile:
     Type: AWS::IAM::InstanceProfile
     Properties:
-      InstanceProfileName: bootc-test
+      InstanceProfileName: sealed-go-linux-test
       Roles:
         - !Ref TestRole
   TestLaunchTemplate:
     Type: AWS::EC2::LaunchTemplate
     Properties:
-      LaunchTemplateName: bootc-test
+      LaunchTemplateName: sealed-go-linux-test
       LaunchTemplateData:
         ImageId: !Sub resolve:ssm:${BuildParameterPath}build-instance-ami-id
         InstanceType: !Ref TestInstanceType
@@ -1130,7 +1130,7 @@ Resources:
   DailyPublisher:
     Type: AWS::Events::Rule
     Properties:
-      Name: bootc-publisher-daily
+      Name: sealed-go-linux-publisher-daily
       ScheduleExpression: cron(30 23 * * ? *)
       Targets:
         - Id: publisher
@@ -1171,7 +1171,7 @@ Resources:
   PushPublisher:
     Type: AWS::Events::Rule
     Properties:
-      Name: bootc-publisher-push
+      Name: sealed-go-linux-publisher-push
       EventPattern:
         source:
           - aws.codecommit

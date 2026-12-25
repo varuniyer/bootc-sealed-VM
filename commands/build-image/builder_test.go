@@ -38,7 +38,7 @@ func TestPullBuilderTagsOnlyWhatPodmanVerified(t *testing.T) {
 				m.lines = append(m.lines, line)
 				switch {
 				case strings.Contains(line, "describe-repositories"):
-					io.WriteString(command.Stdout, "registry.example/bootc-builder\n")
+					io.WriteString(command.Stdout, "registry.example/sealed-go-linux-builder\n")
 				case strings.Contains(line, "get-public-key"):
 					io.WriteString(command.Stdout, base64.StdEncoding.EncodeToString(block.Bytes)+"\n")
 				case strings.HasPrefix(line, "podman pull") && !test.verified:
@@ -47,7 +47,7 @@ func TestPullBuilderTagsOnlyWhatPodmanVerified(t *testing.T) {
 				return nil
 			}
 			err := testBuild().pullBuilder()
-			tagged := slices.Contains(m.lines, "podman tag registry.example/bootc-builder@sha256:0123 localhost/source-builder")
+			tagged := slices.Contains(m.lines, "podman tag registry.example/sealed-go-linux-builder@sha256:0123 localhost/source-builder")
 			if (err == nil) != test.verified || tagged != test.verified {
 				t.Errorf("returned %v after %q", err, m.lines)
 			}

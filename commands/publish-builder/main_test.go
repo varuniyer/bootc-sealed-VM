@@ -44,7 +44,7 @@ func installFakeMachine(t *testing.T) *fakeMachine {
 	t.Chdir(root + "/commands")
 	m := &fakeMachine{answers: map[string]string{
 		"get-public-key":        "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEI5diG2hrG65byoU554+9ZxHulj61PyYwX+tuFQFB++lw0tjlYa9ZIN6FBQujskf4eKYumzu0JtdgIZRWRjjfqQ==",
-		"describe-repositories": "registry.example/bootc-builder",
+		"describe-repositories": "registry.example/sealed-go-linux-builder",
 	}}
 	saved := execute.Run
 	t.Cleanup(func() { execute.Run = saved })
@@ -110,7 +110,7 @@ func TestPublishBuildsOnlyWhenTheInputsChange(t *testing.T) {
 			if err := publish(context.Background(), false); err != nil {
 				t.Fatal(err)
 			}
-			_, tag, _ := strings.Cut(first.lines[first.ran("podman push")], "bootc-builder:")
+			_, tag, _ := strings.Cut(first.lines[first.ran("podman push")], "sealed-go-linux-builder:")
 			second := installFakeMachine(t)
 			second.answers["build-toolchain versions"] = test.release
 			second.answers["get-parameters"], second.answers["describe-images"] = pushed, tag

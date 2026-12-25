@@ -45,7 +45,7 @@ func Policy(accountID string) string {
 // the principal of callerARN sign.
 func BuilderPolicy(accountID string, callerARN string) string {
 	return signerPolicy(accountID, string(append(commands.AppendQuoted(append(commands.AppendQuoted([]byte("["),
-		"arn:aws:iam::"+accountID+":role/bootc-publisher"), ','), callerARN), ']')))
+		"arn:aws:iam::"+accountID+":role/sealed-go-linux-publisher"), ','), callerARN), ']')))
 }
 
 // signerPolicy lets IAM policies grant every action, and its explicit deny of kms:Sign to every
