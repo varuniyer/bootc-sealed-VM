@@ -21,6 +21,8 @@ Parameters:
     Type: String
   ErofsVerityImageRepository:
     Type: String
+  SignedGoBuildRepository:
+    Type: String
   SecurebootKey:
     Type: String
   PcrKey:
@@ -305,6 +307,7 @@ Resources:
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${GologdbRepository}
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${PhcClockSyncRepository}
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${ErofsVerityImageRepository}
+                  - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${SignedGoBuildRepository}
               # vm-resources provision creates the four signing keys, and a provision after deprovision
               # moves each alias to a new key.
               - Effect: Allow
@@ -602,7 +605,7 @@ Resources:
                   ExecStart=podman cp go-release:/go /go
                   ExecStart=chcon -R -t bin_t /go/bin
                   ExecStart=podman cp go-release:/go-version .
-                  ExecStart=/go/bin/go -C commands run ./start-build ${AWS::Region} website=${WebsiteRepository} \
+                  ExecStart=/go/bin/go -C commands run ./start-build ${AWS::Region} website=${WebsiteRepository} signed-go-build=${SignedGoBuildRepository} \
                       project-sources/confined=${ConfinedRepository} project-sources/david=${DavidRepository} project-sources/solomail=${SolomailRepository} \
                       project-sources/gologdb=${GologdbRepository} project-sources/phc-clock-sync=${PhcClockSyncRepository} project-sources/erofs-verity-image=${ErofsVerityImageRepository}
                   ExecStopPost=-echo "The run ended with $SERVICE_RESULT."

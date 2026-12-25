@@ -85,6 +85,7 @@ func fixedStackParameters(s settings.Settings) []fixedStackParameter {
 		{parameter: "PublisherLog", setting: "PUBLISHER_LOG", value: s.PublisherLog},
 		{parameter: "Repository", setting: "REPOSITORY", value: s.Repository},
 		{parameter: "SecurebootKey", setting: "SECUREBOOT_KEY", value: s.SecurebootKey},
+		{parameter: "SignedGoBuildRepository", setting: "SIGNED_GO_BUILD_REPOSITORY", value: s.SignedGoBuildRepository},
 		{parameter: "SolomailRepository", setting: "SOLOMAIL_REPOSITORY", value: s.SolomailRepository},
 		{parameter: "TestInstanceName", setting: "TEST_INSTANCE_NAME", value: s.TestInstanceName},
 		{parameter: "VmParameterPath", setting: "VM_PARAMETER_PATH", value: s.VMParameterPath},

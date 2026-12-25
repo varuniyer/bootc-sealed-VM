@@ -29,6 +29,11 @@ func start(arguments []string) error {
 	if err := execute.Run(compile); err != nil {
 		return err
 	}
+	compileSignedGoBuild := exec.Command(execute.GoDirectory+"/go", "-C", "../signed-go-build", "build", "-trimpath", "-o", "/usr/local/bin/signed-go-build", ".")
+	compileSignedGoBuild.Env = execute.GoEnvironment()
+	if err := execute.Run(compileSignedGoBuild); err != nil {
+		return err
+	}
 	return execute.Run(exec.Command(buildImage))
 }
 

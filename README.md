@@ -23,7 +23,7 @@ You need an AWS account, a domain on deSEC, and a Tailscale tailnet with MagicDN
    ./vm-resources set-release-test-tailscale-key
    ./vm-resources set-release-test-ephemeral-tailscale-key
    ```
-4. Create this repository's, the website's, and the six projects' CodeCommit repositories and push `main` to each. The commands below push this repository, and [Deployment & Configuration](docs/deployment.md#1-prepare-the-machine-accounts-and-settings) covers the other seven:
+4. Create this repository's, the website's, the six projects', and signed-go-build's CodeCommit repositories and push `main` to each. The commands below push this repository, and [Deployment & Configuration](docs/deployment.md#1-prepare-the-machine-accounts-and-settings) covers the other eight:
    ```bash
    ./vm-resources create-codecommit-repositories
    git config credential.https://git-codecommit.<REGION>.amazonaws.com.helper '!aws codecommit credential-helper $@'

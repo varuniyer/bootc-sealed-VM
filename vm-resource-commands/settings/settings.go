@@ -33,6 +33,7 @@ type Settings struct {
 	GologdbRepository                         string
 	PHCClockSyncRepository                    string
 	ErofsVerityImageRepository                string
+	SignedGoBuildRepository                   string
 	GologdbGOMEMLIMIT                         int
 	GologdbRequestSemaphoreBytes              int
 	GologdbReplySemaphoreBytes                int
@@ -62,7 +63,7 @@ type Settings struct {
 
 // CodeCommitRepositories returns the names of the CodeCommit repositories whose main each build clones.
 func (s Settings) CodeCommitRepositories() []string {
-	return []string{s.Repository, s.WebsiteRepository, s.ConfinedRepository, s.DavidRepository, s.SolomailRepository, s.GologdbRepository, s.PHCClockSyncRepository, s.ErofsVerityImageRepository}
+	return []string{s.Repository, s.WebsiteRepository, s.ConfinedRepository, s.DavidRepository, s.SolomailRepository, s.GologdbRepository, s.PHCClockSyncRepository, s.ErofsVerityImageRepository, s.SignedGoBuildRepository}
 }
 
 // jsonType names the type of the JSON value that starts with c.
@@ -245,6 +246,8 @@ func Load(path string) (Settings, string) {
 			settings.PHCClockSyncRepository, failure = readText(content, at, key, settings.PHCClockSyncRepository)
 		case "EROFS_VERITY_IMAGE_REPOSITORY":
 			settings.ErofsVerityImageRepository, failure = readText(content, at, key, settings.ErofsVerityImageRepository)
+		case "SIGNED_GO_BUILD_REPOSITORY":
+			settings.SignedGoBuildRepository, failure = readText(content, at, key, settings.SignedGoBuildRepository)
 		case "VM_AMI_NAME":
 			settings.VMAMIName, failure = readText(content, at, key, settings.VMAMIName)
 		case "REPOSITORY":
@@ -326,6 +329,7 @@ func Load(path string) (Settings, string) {
 		textFailure("GOLOGDB_REPOSITORY", settings.GologdbRepository),
 		textFailure("PHC_CLOCK_SYNC_REPOSITORY", settings.PHCClockSyncRepository),
 		textFailure("EROFS_VERITY_IMAGE_REPOSITORY", settings.ErofsVerityImageRepository),
+		textFailure("SIGNED_GO_BUILD_REPOSITORY", settings.SignedGoBuildRepository),
 		textFailure("VM_AMI_NAME", settings.VMAMIName),
 		textFailure("REPOSITORY", settings.Repository),
 		textFailure("GITHUB_REPOSITORY", settings.GitHubRepository),
