@@ -63,7 +63,7 @@ WORKDIR /commands
 ENV PATH=/go/bin:/usr/local/bin:/usr/sbin:/usr/bin GOTOOLCHAIN=local CGO_ENABLED=0
 RUN ["go", "vet", "./..."]
 RUN ["go", "test", "./..."]
-RUN ["go", "build", "-trimpath", "-o", "/usr/local/bin/", "./build-kernel", "./compile-caddy", "./compile-projects", "./compile-selinux-policy", "./fetch-llvm", "./fetch-tailscale-release", "./generate-confined-configuration", "./make-image-data", "./vm-boot", "./vm-setup"]
+RUN ["go", "build", "-trimpath", "-o", "/usr/local/bin/", "./build-kernel", "./build-site", "./compile-caddy", "./compile-projects", "./compile-selinux-policy", "./fetch-llvm", "./fetch-tailscale-release", "./generate-confined-configuration", "./make-image-data", "./vm-boot", "./vm-setup"]
 
 # build-image copies the build instance's clones of the projects' CodeCommit repositories to
 # project-sources/, and a test instance runs their checks.
@@ -80,6 +80,21 @@ FROM localhost/source-builder AS tailscale-release
 COPY --from=commands-compile /usr/local/bin/fetch-tailscale-release /usr/local/bin/
 COPY tailscale/distsign-roots.pem /
 RUN ["fetch-tailscale-release"]
+
+# The site comes from main in the website's CodeCommit repository, which build-image copies to website/. Hugo
+# comes from its Go module's newest release, which the Go checksum database authenticates.
+FROM go-release AS site-compile
+RUN ["dnf", "install", "-y", "--setopt=install_weak_deps=False", "brotli", "perl", "tar", "xz"]
+COPY --from=commands-compile /usr/local/bin/build-site /usr/local/bin/
+COPY signing-keys/texlive.asc /signing-keys/
+COPY website/ /website/
+ENV PATH=/go/bin:/usr/local/bin:/usr/sbin:/usr/bin GOTOOLCHAIN=local CGO_ENABLED=0 GOBIN=/usr/local/bin GOSUMDB=sum.golang.org
+RUN ["go", "install", "github.com/gohugoio/hugo@latest"]
+WORKDIR /website
+RUN ["build-site", "/signing-keys/texlive.asc", "/site"]
+
+FROM scratch AS site
+COPY --from=site-compile /site/ /
 
 # compile-caddy compiles Caddy from the signed release tag caddy_tag, fails unless the binary equals the release
 # binary, and lists Caddy's system calls with confined's generator, built with the go-release stage's Go.

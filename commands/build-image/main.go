@@ -109,10 +109,7 @@ func headCommit(clone string) (string, error) {
 }
 
 func (b *build) buildAndPublish() error {
-	if err := run("podman", "build", "--layers=false", "-o", "site", "/root/website"); err != nil {
-		return err
-	}
-	if err := run("cp", "-r", "/root/"+projectSourcesDirectory, "."); err != nil {
+	if err := run("cp", "-r", "/root/website", "/root/"+projectSourcesDirectory, "."); err != nil {
 		return err
 	}
 	if err := b.writeTreeConfiguration(); err != nil {
@@ -136,6 +133,10 @@ func (b *build) buildAndPublish() error {
 		return err
 	}
 	if err := run("cp", "-a", kernelTreeDirectory+"/installed/usr/lib/modules", kernelModulesDirectory); err != nil {
+		return err
+	}
+	// The rootfs stage takes the site from the build context.
+	if err := run("podman", "build", "--layers=false", "--pull=never", "-f", "Containerfile", "--target", "site", "-o", "site", "."); err != nil {
 		return err
 	}
 	for _, target := range []string{"rootfs", "release-tools", "kernel-toolchain"} {
