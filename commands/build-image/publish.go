@@ -66,19 +66,21 @@ func (b *build) registerAMI(name, snapshot string, release int) (string, error) 
 		"--query", "ImageId", "--output", "text")
 }
 
-// publishReleaseOfBuild writes what the release holds to inputsFile and publishes a GitHub release under the token
-// that set-github-token stores.
+const dependenciesFile = "dependencies.txt"
+
+// publishReleaseOfBuild writes the image's dependencies to dependenciesFile and has signed-go-build publish a GitHub
+// release under the token that set-github-token stores, which reaches it in its environment.
 func (b *build) publishReleaseOfBuild() error {
 	tailscaleVersion, err := capture("podman", "run", "--rm", "--network=none", stageImage("rootfs"), "tailscale", "version")
 	if err != nil {
 		return err
 	}
-	var inputs strings.Builder
-	for _, dependency := range [][2]string{{goName, b.goVersion}, {caddyName, b.caddyTag}, {tailscaleName, strings.SplitN(tailscaleVersion, "\n", 2)[0]},
-		{linuxName, b.newest.kernel}, {llvmName, b.newest.llvm}, {refpolicyName, b.newest.refpolicy}, {selinuxName, b.newest.selinux}} {
-		inputs.WriteString(dependencyLine + " " + dependency[0] + " " + dependency[1] + "\n")
+	var dependencies strings.Builder
+	for _, dependency := range [][2]string{{"Go", b.goVersion}, {"Caddy", b.caddyTag}, {"Tailscale", strings.SplitN(tailscaleVersion, "\n", 2)[0]},
+		{"Linux", b.newest.kernel}, {"LLVM", b.newest.llvm}, {"refpolicy", b.newest.refpolicy}, {"SELinux", b.newest.selinux}} {
+		dependencies.WriteString("dependency " + dependency[0] + " " + dependency[1] + "\n")
 	}
-	if err := os.WriteFile(inputsFile, []byte(inputs.String()), 0o644); err != nil {
+	if err := os.WriteFile(dependenciesFile, []byte(dependencies.String()), 0o644); err != nil {
 		return err
 	}
 	token, err := capture("aws", "ssm", "get-parameters", "--names", b.settings["BUILD_PARAMETER_PATH"]+b.settings["GITHUB_TOKEN_PARAMETER"], "--with-decryption", "--query", "Parameters[].Value", "--output", "text")
@@ -91,5 +93,10 @@ func (b *build) publishReleaseOfBuild() error {
 		fmt.Println("Parameter Store holds no GitHub token, so the build publishes no release.")
 		return nil
 	}
-	return publishGitHubRelease(fields[0], b.settings["GITHUB_REPOSITORY"], append([]string{".", "/root/website"}, projectClones()...))
+	if err := os.Setenv("GITHUB_TOKEN", fields[0]); err != nil {
+		return err
+	}
+	defer os.Unsetenv("GITHUB_TOKEN")
+	return run(append([]string{"signed-go-build", "release", "-github", b.settings["GITHUB_REPOSITORY"], "-dependencies", dependenciesFile,
+		".", "/root/website"}, projectClones()...)...)
 }
