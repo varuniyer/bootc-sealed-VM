@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -21,15 +20,10 @@ import (
 	"syscall"
 
 	"commands"
+	"commands/builder"
 	"commands/execute"
 	"commands/kmskey"
 	"commands/ubigo"
-)
-
-const (
-	repositoryName = "bootc-builder"
-	// localImage is the builder's local name, which the Containerfile's later stages start from.
-	localImage = "localhost/source-builder"
 )
 
 func publish(ctx context.Context, update bool) error {
@@ -119,13 +113,13 @@ func publish(ctx context.Context, update bool) error {
 	}
 	tag := "inputs-" + hex.EncodeToString(inputs.Sum(nil))[:32]
 
-	repository, err := execute.TrimmedOutput(exec.Command("aws", "ecr", "describe-repositories", "--repository-names", repositoryName,
+	repository, err := execute.TrimmedOutput(exec.Command("aws", "ecr", "describe-repositories", "--repository-names", builder.RepositoryName,
 		"--query", "repositories[0].repositoryUri", "--output", "text"))
 	if err != nil {
 		return err
 	}
 	for _, digest := range recorded {
-		tags, err := execute.TrimmedOutput(exec.Command("aws", "ecr", "describe-images", "--repository-name", repositoryName,
+		tags, err := execute.TrimmedOutput(exec.Command("aws", "ecr", "describe-images", "--repository-name", builder.RepositoryName,
 			"--query", "imageDetails[?imageDigest=='"+digest+"'].imageTags[]", "--output", "text"))
 		if err != nil {
 			return err
@@ -136,7 +130,7 @@ func publish(ctx context.Context, update bool) error {
 		}
 	}
 	if err := execute.Run(exec.CommandContext(ctx, "podman", "build", "--layers=false", "--pull=never", "--target", "source-builder",
-		"-t", localImage, "-f", "Containerfile", ".")); err != nil {
+		"-t", builder.LocalImage, "-f", "Containerfile", ".")); err != nil {
 		return err
 	}
 
@@ -145,20 +139,12 @@ func publish(ctx context.Context, update bool) error {
 		return err
 	}
 	defer os.RemoveAll(directory)
-	// The registry's password reaches podman on standard input, and cosign reads the file that podman writes it to.
-	password, err := execute.TrimmedOutput(exec.Command("aws", "ecr", "get-login-password"))
-	if err != nil {
-		return err
-	}
-	authFile := filepath.Join(directory, "config.json")
-	login := exec.CommandContext(ctx, "podman", "login", "--authfile", authFile, "--username", "AWS", "--password-stdin", strings.SplitN(repository, "/", 2)[0])
-	login.Stdin = strings.NewReader(password)
-	if err := execute.Run(login); err != nil {
+	if err := builder.Login(ctx, repository, directory); err != nil {
 		return err
 	}
 	digestFile := filepath.Join(directory, "digest")
-	if err := execute.Run(exec.CommandContext(ctx, "podman", "push", "--authfile", authFile, "--digestfile", digestFile,
-		localImage, repository+":"+tag)); err != nil {
+	if err := execute.Run(exec.CommandContext(ctx, "podman", "push", "--authfile", builder.AuthFile(directory), "--digestfile", digestFile,
+		builder.LocalImage, repository+":"+tag)); err != nil {
 		return err
 	}
 	digest, err := os.ReadFile(digestFile)
@@ -185,22 +171,7 @@ func publish(ctx context.Context, update bool) error {
 	if err != nil {
 		return err
 	}
-	keyFile, policyFile := filepath.Join(directory, "builder.pub"), filepath.Join(directory, "policy.json")
-	policy, err := json.Marshal(map[string]any{
-		"default": []any{map[string]string{"type": "reject"}},
-		"transports": map[string]any{"docker": map[string]any{repository: []any{map[string]any{
-			"type": "sigstoreSigned", "keyPath": keyFile, "signedIdentity": map[string]string{"type": "matchRepository"}}}}},
-	})
-	if err != nil {
-		return err
-	}
-	if err := errors.Join(ubigo.WriteSigstoreAttachments(directory),
-		os.WriteFile(keyFile, publicKey, 0o600), os.WriteFile(policyFile, policy, 0o600)); err != nil {
-		return err
-	}
-	pull := exec.CommandContext(ctx, "podman", "pull", "-q", "--authfile", authFile, "--signature-policy", policyFile, image)
-	pull.Env = append(os.Environ(), "XDG_CONFIG_HOME="+directory)
-	if err := execute.Run(pull); err != nil {
+	if err := builder.Pull(ctx, repository, image, publicKey, directory); err != nil {
 		return err
 	}
 	if err := execute.Run(exec.Command("aws", "ssm", "put-parameter", "--name", parameter, "--value", string(digest), "--type", "String", "--overwrite")); err != nil {
