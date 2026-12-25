@@ -14,7 +14,7 @@ import (
 
 const (
 	// vmName names the VM in EC2.
-	vmName       = "bootc-vm"
+	vmName       = "sealed-go-linux-vm"
 	dkimSelector = "mail"
 	// addressName tags the VM's Elastic IP address, which provision and apply-settings find by it.
 	addressName = "bootc-ip"

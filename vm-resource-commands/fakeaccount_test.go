@@ -504,7 +504,7 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 			status = cloudformationtypes.StackStatusCreateComplete
 		}
 		account.stack = &fakeStack{status: status, template: changeSet.template, parameters: changeSet.parameters, outputs: map[string]string{
-			"BuildLogBucket": "sealed-go-linux-build-logs-" + fakeAccountID, "BuildRpmBucket": "sealed-go-linux-build-rpms-" + fakeAccountID, "ReleaseBucket": "sealed-go-linux-releases-" + fakeAccountID, "BuildStateMachineArn": "arn:aws:states:us-east-2:" + fakeAccountID + ":stateMachine:bootc-build", "VmInterface": "eni-1", "VmPlacementGroup": "bootc-vm",
+			"BuildLogBucket": "sealed-go-linux-build-logs-" + fakeAccountID, "BuildRpmBucket": "sealed-go-linux-build-rpms-" + fakeAccountID, "ReleaseBucket": "sealed-go-linux-releases-" + fakeAccountID, "BuildStateMachineArn": "arn:aws:states:us-east-2:" + fakeAccountID + ":stateMachine:bootc-build", "VmInterface": "eni-1", "VmPlacementGroup": "sealed-go-linux-vm",
 		}}
 		account.rpmBucketPolicy = true
 		return &cloudformation.ExecuteChangeSetOutput{}, nil

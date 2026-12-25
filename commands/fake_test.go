@@ -55,7 +55,7 @@ func installFakeMachine(t *testing.T) *fakeMachine {
 		}
 		return ok
 	}
-	fetchInstanceRole = func() (string, bool) { return "bootc-vm", true }
+	fetchInstanceRole = func() (string, bool) { return "sealed-go-linux-vm", true }
 	logLine = func(text string) { m.logs = append(m.logs, text) }
 	awsAPI = func(service string, target string, request string) (string, bool) {
 		m.awsRequests = append(m.awsRequests, service+" "+target+" "+request)

@@ -1215,7 +1215,7 @@ Resources:
   VmRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: bootc-vm
+      RoleName: sealed-go-linux-vm
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -1241,7 +1241,7 @@ Resources:
   VmInstanceProfile:
     Type: AWS::IAM::InstanceProfile
     Properties:
-      InstanceProfileName: bootc-vm
+      InstanceProfileName: sealed-go-linux-vm
       Roles:
         - !Ref VmRole
 
@@ -1316,7 +1316,7 @@ Resources:
   VmSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupName: bootc-vm
+      GroupName: sealed-go-linux-vm
       GroupDescription: Web, SMTP, and Tailscale
       SecurityGroupIngress:
         - IpProtocol: tcp
@@ -1350,7 +1350,7 @@ Resources:
         - !GetAtt VmSecurityGroup.GroupId
       Tags:
         - Key: Name
-          Value: bootc-vm
+          Value: sealed-go-linux-vm
   # The stack associates the address that vm-resources reserve-address allocates with the interface
   # before vm-resources provision creates the VM, so the VM has the address from its first packet.
   VmAddressAssociation:

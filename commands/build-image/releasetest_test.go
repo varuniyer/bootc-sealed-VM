@@ -21,7 +21,7 @@ func releaseTestMachine(t *testing.T, instances string) (*fakeMachine, *build) {
 		t.Fatal(err)
 	}
 	for part, answer := range map[string]string{
-		"Values=bootc-vm --query": "ami-1\t3", "release-test-tailscale-key": "tskey-non-ephemeral", "release-test-ephemeral-tailscale-key": "tskey-ephemeral", "describe-instances --filters": instances,
+		"Values=sealed-go-linux-vm --query": "ami-1\t3", "release-test-tailscale-key": "tskey-non-ephemeral", "release-test-ephemeral-tailscale-key": "tskey-ephemeral", "describe-instances --filters": instances,
 		"register-image":           "ami-candidate",
 		"--image-id ami-candidate": "i-candidate", "--image-id ami-1": "i-new", "PrivateIpAddress": "10.0.0.5", "status --json": `{"MagicDNSSuffix":"t.ts.net"}`,
 		"SEARCH SUBJECT": "* SEARCH 1", "%{http_code}": "308", "get-console-output": clockSynchronized + ", offset 1µs\nerofs-verity-image release 4 is the newest\n" + downgradeRefusal,
@@ -55,7 +55,7 @@ func TestReleaseTestBootsTheCandidateAndUpdatesTheTestVM(t *testing.T) {
 	if err := b.testRelease(b.settings["VM_AMI_NAME"], 4, "snap-4"); err != nil {
 		t.Fatal(err)
 	}
-	order := []string{"--key latest", "register-image --name bootc-vm-candidate", "--image-id ami-candidate", "get-console-output --latest --instance-id i-candidate", "--upload-file release-test-token",
+	order := []string{"--key latest", "register-image --name sealed-go-linux-vm-candidate", "--image-id ami-candidate", "get-console-output --latest --instance-id i-candidate", "--upload-file release-test-token",
 		"terminate-instances --instance-ids i-candidate", "wait instance-terminated --instance-ids i-candidate",
 		"run-instances --launch-template LaunchTemplateName=sealed-go-linux-release-test-vm --image-id ami-1",
 		"--upload-file release-test-token", "create-snapshot --volume-id vol-own", "--bucket test-bucket --key releases/4/image", "reboot-instances", "get-console-output",
@@ -139,7 +139,7 @@ func TestReleaseTestWithoutAPublishedReleaseBootsTheCandidate(t *testing.T) {
 	for name, published := range map[string]string{"no VM AMI": "", "a release that predates the test": "ami-1\tNone"} {
 		t.Run(name, func(t *testing.T) {
 			m, b := releaseTestMachine(t, "")
-			m.answers["Values=bootc-vm --query"] = published
+			m.answers["Values=sealed-go-linux-vm --query"] = published
 			if err := b.testRelease(b.settings["VM_AMI_NAME"], 4, "snap-4"); err != nil {
 				t.Fatal(err)
 			}
@@ -234,7 +234,7 @@ func TestReleaseTestWithoutWhatItNeeds(t *testing.T) {
 			m, b := releaseTestMachine(t, "")
 			missing(m, b)
 			// The first release has no published release to update from, and fails all the same.
-			m.answers["Values=bootc-vm --query"] = ""
+			m.answers["Values=sealed-go-linux-vm --query"] = ""
 			if err := b.testRelease(b.settings["VM_AMI_NAME"], 4, "snap-4"); err == nil || ran(m, "run-instances") {
 				t.Errorf("returned %v after %q", err, m.lines)
 			}

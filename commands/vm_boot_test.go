@@ -168,7 +168,7 @@ func TestTailscaleUp(t *testing.T) {
 		if !TailscaleUp() {
 			t.Fatalf("logs %v", m.logs)
 		}
-		up := cli + "up --accept-dns=false --netfilter-mode=off --hostname=bootc-vm --timeout=30s"
+		up := cli + "up --accept-dns=false --netfilter-mode=off --hostname=sealed-go-linux-vm --timeout=30s"
 		if c.withKey {
 			up += " --auth-key=file:" + tailscaleAuthKey
 		}
@@ -260,8 +260,8 @@ func TestAwsAPI(t *testing.T) {
 		case "/latest/meta-data/placement/region":
 			return 200, "us-east-2", nil
 		case "/latest/meta-data/iam/security-credentials/":
-			return 200, "bootc-vm\n", nil
-		case "/latest/meta-data/iam/security-credentials/bootc-vm":
+			return 200, "sealed-go-linux-vm\n", nil
+		case "/latest/meta-data/iam/security-credentials/sealed-go-linux-vm":
 			return 200, `{"AccessKeyId":"A","SecretAccessKey":"S","Token":"T"}`, nil
 		}
 		if body != "{}" || request.Header.Get("x-amz-target") != "Target" || !strings.Contains(request.Header.Get("Authorization"), "/us-east-2/ssm/aws4_request,") {

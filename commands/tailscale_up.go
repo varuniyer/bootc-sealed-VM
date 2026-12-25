@@ -25,7 +25,7 @@ func TailscaleUp() bool {
 		// The auth key is for one use, and tailscale receives its file's name. A node that holds a
 		// login takes none.
 		if state, _, ok := tailscaleStatus("BackendState"); ok {
-			arguments := []string{"up", "--accept-dns=false", "--netfilter-mode=off", "--hostname=bootc-vm", "--timeout=30s"}
+			arguments := []string{"up", "--accept-dns=false", "--netfilter-mode=off", "--hostname=sealed-go-linux-vm", "--timeout=30s"}
 			if fileHoldsBytes(tailscaleAuthKey) && state == "NeedsLogin" {
 				arguments = append(arguments, "--auth-key=file:"+tailscaleAuthKey)
 			}

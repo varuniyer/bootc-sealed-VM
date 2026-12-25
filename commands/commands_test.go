@@ -283,7 +283,7 @@ func TestStorePendingSecrets(t *testing.T) {
 
 func TestOnlyTheReleaseTestVMTakesStagingCertificates(t *testing.T) {
 	for role, expected := range map[string]string{
-		"bootc-vm":                        "",
+		"sealed-go-linux-vm":              "",
 		"sealed-go-linux-release-test-vm": "TS_DEBUG_ACME_DIRECTORY_URL=https://acme-staging-v02.api.letsencrypt.org/directory\n",
 	} {
 		m := installFakeMachine(t)

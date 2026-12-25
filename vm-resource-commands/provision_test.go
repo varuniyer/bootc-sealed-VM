@@ -95,8 +95,8 @@ func TestProvisionCreatesTheDeployment(t *testing.T) {
 		t.Fatal("no call took a *ec2.RunInstancesInput")
 	}
 	if aws.ToString(launch.ImageId) != aws.ToString(account.vmAMI.ImageId) || launch.InstanceType != ec2types.InstanceType(account.settings.VMInstanceType) ||
-		aws.ToString(launch.NetworkInterfaces[0].NetworkInterfaceId) != "eni-1" || aws.ToString(launch.Placement.GroupName) != "bootc-vm" ||
-		aws.ToString(launch.IamInstanceProfile.Name) != "bootc-vm" || aws.ToInt32(launch.BlockDeviceMappings[0].Ebs.VolumeSize) != int32(account.settings.VMBootVolumeSize) ||
+		aws.ToString(launch.NetworkInterfaces[0].NetworkInterfaceId) != "eni-1" || aws.ToString(launch.Placement.GroupName) != "sealed-go-linux-vm" ||
+		aws.ToString(launch.IamInstanceProfile.Name) != "sealed-go-linux-vm" || aws.ToInt32(launch.BlockDeviceMappings[0].Ebs.VolumeSize) != int32(account.settings.VMBootVolumeSize) ||
 		launch.BlockDeviceMappings[0].Ebs.VolumeType != ec2types.VolumeTypeGp3 || launch.MetadataOptions.HttpTokens != ec2types.HttpTokensStateRequired ||
 		aws.ToInt32(launch.MetadataOptions.HttpPutResponseHopLimit) != 1 {
 		t.Errorf("RunInstances took %+v", launch)

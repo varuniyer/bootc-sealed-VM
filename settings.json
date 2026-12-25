@@ -20,7 +20,7 @@
     "GOLOGDB_REPOSITORY": "GoLogDB",
     "PHC_CLOCK_SYNC_REPOSITORY": "PHC-clock-sync",
     "EROFS_VERITY_IMAGE_REPOSITORY": "EROFS-verity-image",
-    "VM_AMI_NAME": "bootc-vm",
+    "VM_AMI_NAME": "sealed-go-linux-vm",
     "REPOSITORY": "sealed-Go-Linux",
     "GITHUB_REPOSITORY": "varuniyer/sealed-Go-Linux",
     "GITHUB_TOKEN_PARAMETER": "github-token",

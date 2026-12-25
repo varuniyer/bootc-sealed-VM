@@ -97,7 +97,7 @@ func TestRunRemovesBootSecretsOnlyOnceTheConsoleShowsThem(t *testing.T) {
 	account := newFakeAccount(t)
 	useRunAccount(t, account)
 	account.parameters[account.settings.VMParameterPath+"pending-secrets"] = fakeParameter{value: `{"boot-request":"0123"}`}
-	account.instances = []*fakeInstance{{id: "i-existing", name: "bootc-vm", state: "running"}}
+	account.instances = []*fakeInstance{{id: "i-existing", name: "sealed-go-linux-vm", state: "running"}}
 	account.console = "boot-configuration: stored boot request 4567\n"
 	var log bytes.Buffer
 	machine.UseLog(&log)
