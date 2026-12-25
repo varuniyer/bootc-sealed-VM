@@ -103,7 +103,7 @@ func (env environment) requireVM() (string, string) {
 	return vmInstanceID, failure
 }
 
-// findVMAMI returns the VM AMI that the build registered under name, and false while none exists.
+// findVMAMI returns the AMI that a build registered under name, and false while none exists.
 func findVMAMI(name string) (machine.Image, bool, string) {
 	images, failure := machine.DescribeImages("self", name)
 	if failure != "" || len(images) == 0 {

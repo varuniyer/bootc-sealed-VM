@@ -30,9 +30,16 @@ func (env environment) deprovision() string {
 		}
 		buildAndTestInstancesAndReleaseTestVM = append(buildAndTestInstancesAndReleaseTestVM, ids...)
 	}
-	vmAMI, vmAMIFound, failure := findVMAMI(s.VMAMIName)
-	if failure != "" {
-		return failure
+	// A build that stopped during its release test left the candidate AMI registered.
+	var vmAMIs []machine.Image
+	for _, name := range []string{s.VMAMIName, s.VMAMIName + commands.CandidateAMISuffix} {
+		image, found, failure := findVMAMI(name)
+		if failure != "" {
+			return failure
+		}
+		if found {
+			vmAMIs = append(vmAMIs, image)
+		}
 	}
 	stackFound, failure := stack.Present()
 	if failure != "" {
@@ -76,7 +83,7 @@ func (env environment) deprovision() string {
 			keyAliases = append(keyAliases, key.Alias)
 		}
 	}
-	if !vmFound && len(buildAndTestInstancesAndReleaseTestVM) == 0 && !vmAMIFound && !stackFound && len(vmKeys) == 0 && len(buildKeys) == 0 && len(releaseTestKeys) == 0 && len(keyAliases) == 0 {
+	if !vmFound && len(buildAndTestInstancesAndReleaseTestVM) == 0 && len(vmAMIs) == 0 && !stackFound && len(vmKeys) == 0 && len(buildKeys) == 0 && len(releaseTestKeys) == 0 && len(keyAliases) == 0 {
 		machine.Log("Nothing that provision makes exists, so deprovision changes nothing.")
 		return ""
 	}
@@ -134,8 +141,8 @@ func (env environment) deprovision() string {
 			}
 		}
 	}
-	if vmAMIFound {
-		failure = machine.DeregisterImage(vmAMI.ID)
+	for _, image := range vmAMIs {
+		failure = machine.DeregisterImage(image.ID)
 		if failure != "" {
 			return failure
 		}

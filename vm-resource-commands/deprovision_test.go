@@ -1,6 +1,7 @@
 package resources
 
 import (
+	"commands"
 	kmstypes "github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"strings"
 	"testing"
@@ -53,5 +54,16 @@ func TestDeprovisionSchedulesTheBuilderKeysDeletion(t *testing.T) {
 	}
 	if _, aliased := account.aliases[account.settings.BuilderKey]; aliased || key.state != kmstypes.KeyStatePendingDeletion {
 		t.Errorf("deprovision left the builder key aliased %t in state %s", aliased, key.state)
+	}
+}
+
+func TestDeprovisionDeregistersTheCandidateAMI(t *testing.T) {
+	account := provisioned(t)
+	account.vmAMI.Name = aws.String(account.settings.VMAMIName + commands.CandidateAMISuffix)
+	if failure := account.environment().deprovision(); failure != "" {
+		t.Fatal(failure)
+	}
+	if account.vmAMI != nil {
+		t.Error("deprovision kept the candidate AMI")
 	}
 }
