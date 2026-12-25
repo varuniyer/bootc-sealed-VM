@@ -182,7 +182,7 @@
         "address": "169.254.169.254",
         "services": [
           "boot-configuration",
-          "update"
+          "release-fetcher"
         ]
       }
     ]
@@ -190,6 +190,12 @@
   "services": [
     {
       "name": "dhcp-client",
+      "generate": {
+        "main_package_directory": "project-sources/confined/init/dhcp-client",
+        "settings": [
+          "allowed_system_calls"
+        ]
+      },
       "command": [
         "/usr/libexec/confined/dhcp-client",
         "auto"
@@ -226,18 +232,23 @@
       "allowed_sockets": []
     },
     {
-      "name": "update",
+      "name": "release-fetcher",
+      "generate": {
+        "main_package_directory": "project-sources/erofs-verity-image",
+        "settings": [
+          "allowed_system_calls"
+        ]
+      },
       "command": [
         "/usr/libexec/erofs-verity-image",
-        "update",
-        "-exit-zero-on-failure"
+        "serve-releases"
       ],
-      "wait": true,
-      "every_seconds": 3600,
-      "capabilities": [
-        "CAP_SYS_ADMIN",
-        "CAP_SYS_BOOT"
+      "user_number": 2006,
+      "group_number": 2006,
+      "listen": [
+        "unix:/run/release-fetcher/socket"
       ],
+      "restart": true,
       "connect_tcp_ports": [
         53,
         80,
@@ -249,6 +260,43 @@
       ],
       "bind_udp_ports": [
         0
+      ],
+      "allowed_sockets": [
+        "tcp4",
+        "udp4"
+      ],
+      "read_paths": [
+        "/etc"
+      ]
+    },
+    {
+      "name": "update",
+      "generate": {
+        "main_package_directory": "project-sources/erofs-verity-image",
+        "settings": [
+          "allowed_system_calls"
+        ]
+      },
+      "command": [
+        "/usr/libexec/erofs-verity-image",
+        "update",
+        "-socket",
+        "/run/release-fetcher/socket",
+        "-exit-zero-on-failure"
+      ],
+      "wait": true,
+      "every_seconds": 3600,
+      "capabilities": [
+        "CAP_SYS_ADMIN",
+        "CAP_SYS_BOOT"
+      ],
+      "private_network_namespace": {},
+      "connect_tcp_ports": [],
+      "bind_tcp_ports": [],
+      "connect_udp_ports": [],
+      "bind_udp_ports": [],
+      "allowed_sockets": [
+        "unix"
       ]
     },
     {
@@ -402,7 +450,13 @@
       "listen": [
         "unix:/run/tailnet-backends/gologdb"
       ],
-      "private_network_namespace": {}
+      "private_network_namespace": {},
+      "read_paths": [
+        "/run/gologdb"
+      ],
+      "write_paths": [
+        "/var/lib/gologdb"
+      ]
     },
     {
       "name": "david",
@@ -436,7 +490,13 @@
       "listen": [
         "unix:/run/tailnet-backends/david"
       ],
-      "private_network_namespace": {}
+      "private_network_namespace": {},
+      "read_paths": [
+        "/run/david"
+      ],
+      "write_paths": [
+        "/var/lib/david"
+      ]
     },
     {
       "name": "solomail",
@@ -497,6 +557,13 @@
         "unix:/run/tailnet-backends/submission",
         "unix:/run/tailnet-backends/imap",
         "tcp:25"
+      ],
+      "read_paths": [
+        "/etc",
+        "/run/solomail"
+      ],
+      "write_paths": [
+        "/var/lib/solomail"
       ]
     },
     {

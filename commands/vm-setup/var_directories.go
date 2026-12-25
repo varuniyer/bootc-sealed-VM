@@ -63,6 +63,8 @@ func makeVarDirectories() error {
 		{"/var/lib/tailscale", 0o700, tailscaleID, tailscaleID},
 		{"/run/tailnet-backends", 0o710, -1, tailscaleID},
 		{"/var/lib/caddy", 0o700, -1, -1},
+		// Only root, which update runs as, reaches the socket of release-fetcher in this directory.
+		{"/run/release-fetcher", 0o700, -1, -1},
 	} {
 		if err := makeDirectory(directory.path, directory.mode, directory.user, directory.group); err != nil {
 			return err
