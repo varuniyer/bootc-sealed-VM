@@ -1,4 +1,4 @@
-# bootc-sealed-VM
+# sealed-Go-Linux
 
 This repository builds a sealed image that runs personal mail, calendar, contact, file, key-value, and web services on one AWS Graviton VM. PID 1 is [confined](https://github.com/varuniyer/confined), an init that confines each service it starts, and [DAVid](https://github.com/varuniyer/DAVid), [SoloMail](https://github.com/varuniyer/SoloMail), and [GoLogDB](https://github.com/varuniyer/GoLogDB) are the servers. All four are written in Go, and each of their binaries holds its own code and Go's standard library alone (see [Project Sources](docs/architecture.md)). Caddy and Tailscale come from their upstream projects.
 
@@ -30,7 +30,7 @@ You need an AWS account, a domain on deSEC, and a Tailscale tailnet with MagicDN
    git config credential.https://git-codecommit.<REGION>.amazonaws.com.UseHttpPath true
    origin_url=$(git remote get-url origin)
    git remote set-url --add --push origin "$origin_url"
-   git remote set-url --add --push origin https://git-codecommit.<REGION>.amazonaws.com/v1/repos/bootc-sealed-VM
+   git remote set-url --add --push origin https://git-codecommit.<REGION>.amazonaws.com/v1/repos/sealed-Go-Linux
    git push origin main
    ```
 5. Create the keys and the stack, and publish the first builder from this arm64 machine with `publish-builder`. The first `provision` stops once the stack exists:

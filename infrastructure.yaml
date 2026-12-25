@@ -585,13 +585,13 @@ Resources:
                   [Service]
                   Type=oneshot
                   Environment=HOME=/root CGO_ENABLED=0 RELEASE_BUCKET=${ReleaseBucket} RELEASE_TEST_BUCKET=${ReleaseTestBucket} RPM_BUCKET=${BuildRpmBucket} BUILD_LOG_BUCKET=${BuildLogBucket}
-                  WorkingDirectory=-/root/bootc-sealed-vm
+                  WorkingDirectory=-/root/sealed-Go-Linux
                   # SELinux lets systemd create a log under /var/log, and execute a copied program once it is labeled bin_t.
                   StandardOutput=append:/var/log/build.log
                   # The instance terminates when it powers off, which it does once the build ends and at the latest after three hours. The state machine terminates it if this unit fails to start.
                   ExecStart=shutdown -h +180
                   ExecStart=dnf install -y -q git-core awscli2 podman
-                  ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/bootc-sealed-vm
+                  ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/sealed-Go-Linux
                   # install-go fills an empty go-version with go.dev's newest release, and the go-release stage takes that.
                   ExecStart=touch go-version
                   ExecStart=mkdir -p /root/.config/containers/registries.d
@@ -655,13 +655,13 @@ Resources:
                   Type=oneshot
                   # The steps up to go-version repeat build.service's, because each launch template's user data stands alone.
                   Environment=HOME=/root CGO_ENABLED=0 PATH=/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
-                  WorkingDirectory=-/root/bootc-sealed-vm
+                  WorkingDirectory=-/root/sealed-Go-Linux
                   StandardOutput=append:/var/log/publish-builder.log
                   StandardError=append:/var/log/publish-builder.log
                   # The instance terminates when it powers off, at the latest after three hours.
                   ExecStart=shutdown -h +180
                   ExecStart=dnf install -y -q git-core awscli2 podman
-                  ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/bootc-sealed-vm
+                  ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/sealed-Go-Linux
                   ExecStart=touch go-version
                   ExecStart=mkdir -p /root/.config/containers/registries.d
                   ExecStart=cp containers/sigstore-attachments.yaml /root/.config/containers/registries.d/
@@ -876,12 +876,12 @@ Resources:
                   Type=oneshot
                   # The steps up to go-version repeat build.service's, because each launch template's user data stands alone.
                   Environment=HOME=/root CGO_ENABLED=0
-                  WorkingDirectory=-/root/bootc-sealed-vm
+                  WorkingDirectory=-/root/sealed-Go-Linux
                   StandardOutput=append:/var/log/test.log
                   # The instance terminates when it powers off, at the latest after two and a half hours. The state machine terminates it if this unit fails to start.
                   ExecStart=shutdown -h +150
                   ExecStart=dnf install -y -q git-core awscli2 podman
-                  ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/bootc-sealed-vm
+                  ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/sealed-Go-Linux
                   # install-go fills an empty go-version with go.dev's newest release, and the go-release stage takes that.
                   ExecStart=touch go-version
                   ExecStart=mkdir -p /root/.config/containers/registries.d

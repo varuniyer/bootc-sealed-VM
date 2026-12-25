@@ -44,7 +44,7 @@ func TestSecurebootCertificate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	certificatePEM, ok := CreateSecurebootCertificate("bootc-sealed-VM", publicDER)
+	certificatePEM, ok := CreateSecurebootCertificate("sealed-Go-Linux", publicDER)
 	if !ok {
 		t.Fatal("CreateSecurebootCertificate failed")
 	}
@@ -52,7 +52,7 @@ func TestSecurebootCertificate(t *testing.T) {
 	if !kmsKey.PublicKey.Equal(certificate.PublicKey) {
 		t.Error("the certificate does not carry the KMS key's public half")
 	}
-	if certificate.Subject.CommonName != "bootc-sealed-VM Secure Boot" {
+	if certificate.Subject.CommonName != "sealed-Go-Linux Secure Boot" {
 		t.Errorf("CN %q", certificate.Subject.CommonName)
 	}
 	if days := certificate.NotAfter.Sub(certificate.NotBefore).Hours() / 24; days != 36500 {

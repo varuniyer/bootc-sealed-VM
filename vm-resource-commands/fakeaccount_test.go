@@ -146,7 +146,7 @@ func newFakeAccount(t *testing.T) *fakeAccount {
 			"Tailscale one-time auth key":              "tskey-auth-fake",
 			"Mail password for mailbox@example.org":    "mail password",
 			"deSEC token-management token":             desecfake.TokenManagementToken,
-			"Type bootc-sealed-VM to delete all of it": "bootc-sealed-VM",
+			"Type sealed-Go-Linux to delete all of it": "sealed-Go-Linux",
 		},
 	}
 	account.aws = &awsfake.Fake{Handle: account.handle}
