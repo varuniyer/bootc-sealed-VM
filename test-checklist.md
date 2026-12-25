@@ -12,23 +12,27 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - The `bootc-build` role changes only EC2 resources that carry the build's tags. The first build must snapshot the volume and register the VM AMI under the role's tag conditions, which passed the IAM policy simulator.
 - The confined-configuration stage and the generator step of caddy-compile finish. generate-configuration has run over copies of the sources outside `podman build`, and the stages have not run. Both take the generator from the `main` of confined's CodeCommit repository.
 
+- The build runs on the stacks' services. On 2026-12-24 an EC2 build finished with a local stand-in for the AWS CLI and test signing keys, so the KMS signatures, the S3 cache, the builder's download, the test verdict, and the GitHub release still need a deployed build.
+- The projects' checks pass when the test instance runs all six at once. In test-projects' log of a concurrent run on an m9g.2xlarge (2026-12-24), the checks of confined, GoLogDB, and SoloMail failed. The checks of confined and SoloMail passed when each ran alone. GoLogDB's log of a run beside an image build shows one failed test on a dm-flakey ext4 device. The test instance must record a passed verdict.
+
 ## The first deployment of the sealed image
+
+- Secure Boot is on. The image booted on EC2 from an AMI whose UEFI variables hold a test certificate, and its console omits the Secure Boot state. The first boot must show the firmware's state.
+- boot-check ends within its timeout. On 2026-12-24 a VM on trial, lacking an instance role, still lacked a result in its log 9 minutes after boot. A boot on trial must log a passed or failed boot check.
 
 - PHC-clock-sync, Caddy, the network wait, and the boot configuration run under their generated system call filters. The first boot must show each started with no failed service, a synchronized clock, a certificate for each Caddy name, and the boot configuration's files written. A missing call fails with "Operation not permitted", and network and boot-configuration then reboot the VM.
 - The kernel arguments and sysctls hold on the sealed image while GoLogDB, DAVid, SoloMail, Caddy, and tailscaled run. The first boot must show every sysctl read back and no failed service.
 - Caddy sends `Strict-Transport-Security` on an alias domain's redirect over TLS. A request to an alias domain must show the header.
 - Caddy requests a certificate for an alias domain's MTA-STS name. A new alias domain must receive one.
 - The boot-configuration and tailscale-up services of `vm-boot` have run against a fake IMDS, Parameter Store, and `tailscale`. The first boot must show each succeed with real AWS and tailnet answers.
-- `vm-setup enable-phc`'s netlink requests reload the ENA driver. They equal `devlink`'s, and no kernel has accepted them. The first boot must pass the step.
-- `vm-setup enable-phc` and the step that links /dev/ptp_ena give PHC-clock-sync a clock. The first boot must show its log line `synchronized to the hardware clock`.
 - dhcp-client configures the ENA interface and /etc/resolv.conf under the transient /etc. The first boot must pass the network service within 90 seconds.
 - `tailscale up` joins the tailnet with the one-time key under `--netfilter-mode=off`. A second boot, with the used key still in the secret store, must join again.
 - The tailnet approves the tagged VM as the host of `svc:david`, `svc:solomail`, and `svc:gologdb`, the four `tailscale serve --service` commands work, and `tailscale cert` issues a certificate for GoLogDB's Service name, which rests on the node's `CertDomains` holding it. A client in the tailnet must reach GoLogDB on 7001, DAVid on 443, submission on 465, and IMAP on 993 under each Service's MagicDNS name.
 - A tailnet client that resolves a Service's name to both address families reaches its port, although the VM's kernel runs without IPv6, and reaches it through userspace-networking tailscaled and the server's Unix socket.
-- confined's packet filter attaches on the sealed image, under its kernel, its BPF JIT, and the SELinux policy in enforcing mode. The first boot must show no `packet filter` failure and no SELinux denial of `bpf`. A connection from outside must reach ports 25, 80, and 443, one past a source's limit must get no answer, and `tailscaled` and the services must not reach `169.254.169.254` while the boot configuration and the update check do.
+- confined's packet filter attaches on the sealed image, under its kernel, its BPF JIT, and the SELinux policy in enforcing mode. The first boot must show no `packet filter` failure and no SELinux denial of `bpf`. A connection from outside must reach ports 25, 80, and 443, one past a source's limit must be dropped, and `tailscaled` and the services must not reach `169.254.169.254` while the boot configuration and the update check do.
 - `tailscaled` joins, serves the three Services, and gets GoLogDB's certificate under `connect_tcp_ports` of 53 and 443 and `bind_udp_ports` of 0 and 41641. Its source at v1.106.7 was read, and these lists are untested on a node.
 - SoloMail accepts mail on port 25 from the listening socket that confined passes it as `fd/5`. A message sent from outside the VM must arrive.
-- A reboot that EC2 requests reaches confined. confined handles no ACPI power event, so `aws ec2 reboot-instances` on a running VM must show how long EC2 waits before it resets the VM, and /var must mount cleanly afterwards. The vm-resources commands reboot the VM this way.
+- A reboot that EC2 requests reaches confined. confined leaves ACPI power events unhandled, so `aws ec2 reboot-instances` on a running VM must show how long EC2 waits before it resets the VM, and /var must mount cleanly afterwards. The vm-resources commands reboot the VM this way.
 - /dev/shm and /run refuse to execute a file that a service writes. The first boot must show both mounts' options.
 - SoloMail takes its certificate through deSEC with the VM's token and publishes its TLSA record. The first boot must show both.
 - vm-resources change-mail-password's IMAP login at SoloMail's Service name accepts the password. A run after the first boot must change nothing.
