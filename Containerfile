@@ -55,10 +55,12 @@ ENV PATH=/usr/local/bin:/usr/sbin:/usr/bin
 ARG jobs
 RUN --mount=type=bind,from=toolchain,source=/toolchain/sources,target=/toolchain/sources ["build-toolchain", "native", "/toolchain/sources", "/toolchain/work"]
 
-# The module imports only Go's standard library. Its tests include one that fails on any file that gofmt would change.
+# The module imports only Go's standard library. Its tests include one that fails on any file that gofmt would change,
+# and build-image's tests read containers/ from beside the module, as in the checkout.
 FROM localhost/source-builder AS commands-compile
 COPY --from=go-release /go /go
 COPY commands/ /commands/
+COPY containers/sigstore-attachments.yaml /containers/
 WORKDIR /commands
 ENV PATH=/go/bin:/usr/local/bin:/usr/sbin:/usr/bin GOTOOLCHAIN=local CGO_ENABLED=0
 RUN ["go", "vet", "./..."]
