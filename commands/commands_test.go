@@ -124,6 +124,17 @@ func TestIsSecretStoreKey(t *testing.T) {
 	}
 }
 
+func TestFillSettings(t *testing.T) {
+	const settings = `{"COUNT":2,"NAME":"a\"b"}`
+	filled, ok := FillSettings(`["${COUNT}","x=${NAME}","$HOME"]`, settings)
+	if want := `["2","x=a\"b","$HOME"]`; !ok || filled != want {
+		t.Errorf("FillSettings = %q, %v, want %q", filled, ok, want)
+	}
+	if _, ok := FillSettings(`["${ABSENT}"]`, settings); ok {
+		t.Error("FillSettings took a name that the settings lack")
+	}
+}
+
 func TestSettings(t *testing.T) {
 	cases := []struct {
 		name string

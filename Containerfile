@@ -175,7 +175,7 @@ COPY --from=go-release /go /go
 COPY project-sources/ /sources/project-sources/
 COPY commands/ /sources/commands/
 COPY caddy-binary/caddy-system-calls.list /sources/caddy-binary/
-COPY confined.json /sources/
+COPY confined.json settings.json /sources/
 COPY --from=commands-compile /usr/local/bin/generate-confined-configuration /usr/local/bin/
 RUN ["generate-confined-configuration"]
 

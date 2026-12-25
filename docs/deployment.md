@@ -44,6 +44,9 @@ Then edit these settings in `settings.json`:
 - `MTA_STS_MODE` sets the MTA-STS policy's mode, which is `enforce`, `testing`, or `none`, and `MTA_STS_MAX_AGE` sets the seconds a sender keeps the policy.
 - `WEBSITE_REPOSITORY` is the name of the website's CodeCommit repository (see [Site](architecture.md)).
 - `CONFINED_REPOSITORY`, `DAVID_REPOSITORY`, `SOLOMAIL_REPOSITORY`, `GOLOGDB_REPOSITORY`, `PHC_CLOCK_SYNC_REPOSITORY`, and `EROFS_VERITY_IMAGE_REPOSITORY` are the names of the CodeCommit repositories of the six projects (see [Project Sources](architecture.md)).
+- `SOLOMAIL_GOMEMLIMIT` and `GOLOGDB_GOMEMLIMIT` set, in bytes, the `GOMEMLIMIT` of SoloMail and GoLogDB, the soft limit toward which each one's garbage collector works.
+- `SOLOMAIL_LARGE_MESSAGE_COUNT` sets how many messages of more than 1 MiB SoloMail holds at a time.
+- `GOLOGDB_REQUEST_SEMAPHORE_BYTES`, at least 64 MiB, and `GOLOGDB_REPLY_SEMAPHORE_BYTES`, at least 8 MiB, set in bytes how much GoLogDB holds at a time for large requests and for scan and multi-get replies.
 - `BUILDER_KEY` is the alias of the KMS key that signs the builder image.
 - `REPOSITORY` is the name of this repository's CodeCommit repository.
 - `GITHUB_REPOSITORY` is the GitHub repository, as `<owner>/<name>`, on which each build publishes its release (see [GitHub Releases](architecture.md)).

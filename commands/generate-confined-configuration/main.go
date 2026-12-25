@@ -1,5 +1,6 @@
 // Command generate-confined-configuration runs in the confined-configuration stage. It builds confined's generator
-// and writes to /confined.json the configuration that the generator derives from /sources.
+// and writes to /confined.json the configuration that the generator derives from /sources, whose confined.json
+// it first fills with the values that settings.json gives.
 package main
 
 import (
@@ -7,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 
+	"commands"
 	"commands/execute"
 )
 
@@ -23,12 +25,28 @@ func generate() (err error) {
 	if err := execute.Run(build); err != nil {
 		return err
 	}
+	configurationFile := sources + "/confined.json"
+	committed, err := os.ReadFile(configurationFile)
+	if err != nil {
+		return err
+	}
+	settings, err := os.ReadFile(sources + "/settings.json")
+	if err != nil {
+		return err
+	}
+	filled, ok := commands.FillSettings(string(committed), string(settings))
+	if !ok {
+		return errors.New("confined.json names a setting that settings.json lacks")
+	}
+	if err := os.WriteFile(configurationFile, []byte(filled), 0o644); err != nil {
+		return err
+	}
 	generated, err := os.Create("/confined.json")
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, generated.Close()) }()
-	configuration := exec.Command(generatorDirectory+"/generate-configuration", sources+"/confined.json")
+	configuration := exec.Command(generatorDirectory+"/generate-configuration", configurationFile)
 	configuration.Env, configuration.Stdout = append(environment, "GOFLAGS=-trimpath", "GOPROXY=off"), generated
 	return execute.Run(configuration)
 }

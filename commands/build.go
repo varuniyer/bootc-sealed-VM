@@ -52,6 +52,22 @@ func Settings(document string) (map[string]string, bool) {
 	return members, true
 }
 
+// FillSettings returns configuration, a JSON text, with each ${NAME} in it replaced by the setting NAME of the
+// document settings, escaped for the string that holds it. It fails on a name that the settings lack.
+func FillSettings(configuration string, settings string) (string, bool) {
+	members, ok := Settings(settings)
+	if !ok {
+		return "", false
+	}
+	filled := regexp.MustCompile(`\$\{([A-Z0-9_]*)\}`).ReplaceAllStringFunc(configuration, func(placeholder string) string {
+		value, found := members[placeholder[2:len(placeholder)-1]]
+		ok = ok && found
+		quoted := AppendQuoted(nil, value)
+		return string(quoted[1 : len(quoted)-1])
+	})
+	return filled, ok
+}
+
 // MemberText returns the text of key's last member in document, a JSON object, on a line of its
 // own, and fails when that member is no string.
 func MemberText(document string, key string) (string, bool) {

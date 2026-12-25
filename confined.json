@@ -428,7 +428,14 @@
         "-certificate",
         "/run/gologdb/certificate.pem",
         "-key",
-        "/run/gologdb/key.pem"
+        "/run/gologdb/key.pem",
+        "-request-semaphore-bytes",
+        "${GOLOGDB_REQUEST_SEMAPHORE_BYTES}",
+        "-reply-semaphore-bytes",
+        "${GOLOGDB_REPLY_SEMAPHORE_BYTES}"
+      ],
+      "environment": [
+        "GOMEMLIMIT=${GOLOGDB_GOMEMLIMIT}"
       ],
       "user_number": 2004,
       "group_number": 2004,
@@ -520,7 +527,12 @@
         "/run/solomail/desec-token",
         "-mta-sts-listen",
         "127.0.0.1:8480",
-        "-tls-ended-by-proxy"
+        "-tls-ended-by-proxy",
+        "-large-message-count",
+        "${SOLOMAIL_LARGE_MESSAGE_COUNT}"
+      ],
+      "environment": [
+        "GOMEMLIMIT=${SOLOMAIL_GOMEMLIMIT}"
       ],
       "user_number": 2002,
       "group_number": 2002,
