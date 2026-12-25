@@ -1,5 +1,5 @@
-# build-image imports the builder that confined's CI publishes as localhost/source-builder. The source-builder stage
-# makes the root of that CI's first image. Every RUN uses exec form.
+# publish-builder publishes the source-builder stage's image, which build-image pulls as localhost/source-builder.
+# Every RUN uses exec form.
 
 # The toolchain stage's bootstrap is the one input of its compile that upstream's source leaves unstated.
 ARG bootstrap=toolchain-bootstrap

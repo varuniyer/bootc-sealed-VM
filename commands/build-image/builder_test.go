@@ -1,69 +1,55 @@
 package main
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/sha256"
-	"crypto/x509"
 	"encoding/base64"
-	"encoding/hex"
-	"encoding/json"
 	"encoding/pem"
+	"errors"
+	"io"
 	"os"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
+
+	"commands/execute"
 )
 
-// The fake machine downloads nothing, so this test writes the files that the downloads would leave.
-func TestImportBuilderTakesOnlyTheSignedArchive(t *testing.T) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+func TestPullBuilderTagsOnlyWhatPodmanVerified(t *testing.T) {
+	// The test's copy of the file that Pull reads lies beside the other files that the build holds.
+	attachments, err := os.ReadFile("../../containers/sigstore-attachments.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}
-	public, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
-	if err != nil {
-		t.Fatal(err)
-	}
-	archive := make([]byte, chunkSize+1)
-	first, second := sha256.Sum256(archive[:chunkSize]), sha256.Sum256(archive[chunkSize:])
-	signed, err := json.Marshal(map[string]any{"release": 7, "version": "v1", "builder": map[string]any{
-		"size": len(archive), "chunk_sha256": []string{hex.EncodeToString(first[:]), hex.EncodeToString(second[:])}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	digest := sha256.Sum256(signed)
-	signature, err := ecdsa.SignASN1(rand.Reader, key, digest[:])
-	if err != nil {
-		t.Fatal(err)
-	}
-	latest := base64.StdEncoding.EncodeToString(signature) + "\n" + string(signed)
-	altered := slices.Clone(archive)
-	altered[chunkSize] = 1
+	_, public := testKey(t)
+	block, _ := pem.Decode(public)
 	for name, test := range map[string]struct {
-		latest   string
-		archive  []byte
-		imported bool
-	}{
-		"signed":           {latest, archive, true},
-		"altered archive":  {latest, altered, false},
-		"longer archive":   {latest, append(slices.Clone(archive), 0), false},
-		"altered manifest": {latest + " ", archive, false},
-		"no signature":     {string(signed), archive, false},
-	} {
+		verified bool
+	}{"verified": {true}, "refused": {false}} {
 		t.Run(name, func(t *testing.T) {
 			m := installFakeMachine(t)
-			for file, content := range map[string][]byte{builderPublicKeyFile: pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: public}),
-				"builder-latest": []byte(test.latest), "builder.tar": test.archive} {
-				if err := os.WriteFile(file, content, 0o644); err != nil {
-					t.Fatal(err)
-				}
+			if err := errors.Join(os.Mkdir("containers", 0o755), os.WriteFile("containers/sigstore-attachments.yaml", attachments, 0o644)); err != nil {
+				t.Fatal(err)
 			}
-			err := (&build{builderBucket: "builders"}).importBuilder()
-			imported := slices.ContainsFunc(m.lines, func(line string) bool { return strings.HasPrefix(line, "podman import") })
-			if (err == nil) != test.imported || imported != test.imported {
-				t.Errorf("returned %v after %v", err, m.lines)
+			m.answers["get-parameter --name /bootc-build/builder-digest"] = "sha256:0123"
+			saved := execute.Run
+			t.Cleanup(func() { execute.Run = saved })
+			execute.Run = func(command *exec.Cmd) error {
+				line := strings.Join(command.Args, " ")
+				m.lines = append(m.lines, line)
+				switch {
+				case strings.Contains(line, "describe-repositories"):
+					io.WriteString(command.Stdout, "registry.example/bootc-builder\n")
+				case strings.Contains(line, "get-public-key"):
+					io.WriteString(command.Stdout, base64.StdEncoding.EncodeToString(block.Bytes)+"\n")
+				case strings.HasPrefix(line, "podman pull") && !test.verified:
+					return errors.New("a signature was required")
+				}
+				return nil
+			}
+			err := testBuild().pullBuilder()
+			tagged := slices.Contains(m.lines, "podman tag registry.example/bootc-builder@sha256:0123 localhost/source-builder")
+			if (err == nil) != test.verified || tagged != test.verified {
+				t.Errorf("returned %v after %q", err, m.lines)
 			}
 		})
 	}

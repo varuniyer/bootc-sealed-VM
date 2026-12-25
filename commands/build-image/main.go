@@ -29,7 +29,6 @@ const (
 type build struct {
 	settings                            map[string]string
 	releaseBucket, rpmBucket, logBucket string
-	builderBucket                       string
 	buildRun, instanceID                string
 	goVersion, caddyTag                 string
 	newest                              versions
@@ -115,7 +114,7 @@ func (b *build) buildAndPublish() error {
 	if err := b.writeTreeConfiguration(); err != nil {
 		return err
 	}
-	if err := b.importBuilder(); err != nil {
+	if err := b.pullBuilder(); err != nil {
 		return err
 	}
 	var err error
@@ -177,10 +176,9 @@ func newBuild() (*build, error) {
 		return nil, err
 	}
 	b := &build{settings: settings, goVersion: strings.TrimSpace(string(goVersion)), releaseBucket: os.Getenv("RELEASE_BUCKET"),
-		rpmBucket: os.Getenv("RPM_BUCKET"), logBucket: os.Getenv("BUILD_LOG_BUCKET"),
-		builderBucket: os.Getenv("BUILDER_BUCKET")}
-	if b.releaseBucket == "" || b.rpmBucket == "" || b.logBucket == "" || b.builderBucket == "" {
-		return nil, errors.New("RELEASE_BUCKET, RPM_BUCKET, BUILD_LOG_BUCKET, or BUILDER_BUCKET is unset")
+		rpmBucket: os.Getenv("RPM_BUCKET"), logBucket: os.Getenv("BUILD_LOG_BUCKET")}
+	if b.releaseBucket == "" || b.rpmBucket == "" || b.logBucket == "" {
+		return nil, errors.New("RELEASE_BUCKET, RPM_BUCKET, or BUILD_LOG_BUCKET is unset")
 	}
 	fetchMetadata, ok := instanceMetadata()
 	if !ok {

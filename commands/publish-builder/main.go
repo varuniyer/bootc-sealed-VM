@@ -113,8 +113,7 @@ func publish(ctx context.Context, update bool) error {
 	}
 	tag := "inputs-" + hex.EncodeToString(inputs.Sum(nil))[:32]
 
-	repository, err := execute.TrimmedOutput(exec.Command("aws", "ecr", "describe-repositories", "--repository-names", builder.RepositoryName,
-		"--query", "repositories[0].repositoryUri", "--output", "text"))
+	repository, err := builder.FetchRepository()
 	if err != nil {
 		return err
 	}
@@ -151,13 +150,13 @@ func publish(ctx context.Context, update bool) error {
 	if err != nil {
 		return err
 	}
-	image := repository + "@" + string(digest)
+	image := builder.Image(repository, string(digest))
 	install := exec.CommandContext(ctx, "go", "install", "github.com/sigstore/cosign/v3/cmd/cosign@latest")
 	install.Env = append(os.Environ(), "GOBIN="+directory, "CGO_ENABLED=0", "GOPROXY=https://proxy.golang.org", "GOSUMDB=sum.golang.org")
 	if err := execute.Run(install); err != nil {
 		return err
 	}
-	// Podman reads a signature only in cosign's older format, which these flags of cosign 3 write.
+	// Podman reads only cosign's legacy signature format, which these flags of cosign 3 write.
 	sign := exec.CommandContext(ctx, filepath.Join(directory, "cosign"), "sign", "--yes", "--key", "awskms:///"+settings["BUILDER_KEY"],
 		"--new-bundle-format=false", "--use-signing-config=false", "--tlog-upload=false", image)
 	sign.Env = append(os.Environ(), "DOCKER_CONFIG="+directory)

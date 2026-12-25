@@ -184,7 +184,7 @@ Resources:
            "selection": {"tagStatus": "untagged", "countType": "sinceImagePushed", "countUnit": "days", "countNumber": 7}}]}
 
   # A publisher instance runs publish-builder, which compiles upstream's releases in containers, so its role
-  # holds nothing of the build's.
+  # stays apart from the build's role and its keys.
   PublisherRole:
     Type: AWS::IAM::Role
     Properties:
@@ -284,7 +284,7 @@ Resources:
                       - !Ref ImageKey
                       - !Ref RpmCacheKey
               # The image has the public halves of the PCR and image keys, and the build checks the signature
-              # of each entry in the RPM bucket against the RPM cache key's.
+              # of each entry in the RPM bucket against the RPM cache key's and the builder's against the builder key's.
               - Effect: Allow
                 Action: kms:GetPublicKey
                 Resource: !Sub arn:aws:kms:${AWS::Region}:${AWS::AccountId}:key/*
@@ -294,6 +294,7 @@ Resources:
                       - !Ref PcrKey
                       - !Ref ImageKey
                       - !Ref RpmCacheKey
+                      - !Ref BuilderKey
               - Effect: Allow
                 Action:
                   - ssm:GetParameter
@@ -302,12 +303,16 @@ Resources:
               - Effect: Allow
                 Action: s3:PutObject
                 Resource: !Sub ${BuildLogBucket.Arn}/${BuildLog}
-              # The build's tools come from the builder that the confined-ci stack publishes.
+              # The build's tools come from the builder, which it pulls under the builder key's signature.
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
               - Effect: Allow
                 Action:
-                  - s3:GetObject
-                  - s3:GetObjectVersion
-                Resource: !Sub arn:aws:s3:::confined-ci-releases-${AWS::AccountId}/*
+                  - ecr:DescribeRepositories
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                Resource: !GetAtt BuilderRepository.Arn
               - Effect: Allow
                 Action: s3:ListBucket
                 Resource:
@@ -457,7 +462,7 @@ Resources:
                   After=network-online.target
                   [Service]
                   Type=oneshot
-                  Environment=HOME=/root CGO_ENABLED=0 RELEASE_BUCKET=${ReleaseBucket} RPM_BUCKET=${BuildRpmBucket} BUILD_LOG_BUCKET=${BuildLogBucket} BUILDER_BUCKET=confined-ci-releases-${AWS::AccountId}
+                  Environment=HOME=/root CGO_ENABLED=0 RELEASE_BUCKET=${ReleaseBucket} RPM_BUCKET=${BuildRpmBucket} BUILD_LOG_BUCKET=${BuildLogBucket}
                   WorkingDirectory=-/root/bootc-sealed-vm
                   StandardOutput=append:/root/build.log
                   # The instance terminates when it powers off, which it does once the build ends and at the latest after three hours. The state machine terminates it if this unit fails to start.

@@ -52,12 +52,18 @@ func (b *build) nextRelease() (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		start, ok := commands.DocumentStart(manifest)
 		var release int
-		if ok {
-			release, ok = integerMember(manifest, start, "release")
+		found := false
+		if start, ok := commands.DocumentStart(manifest); ok {
+			if entries, ok := commands.ObjectEntries(manifest, start); ok {
+				if position, ok := commands.EntryStart(entries, "release"); ok {
+					scalar, isScalar := commands.ReadScalar(manifest, position)
+					release, found = commands.ParseInteger(scalar.Text)
+					found = found && isScalar
+				}
+			}
 		}
-		if !ok {
+		if !found {
 			return 0, errors.New("the latest manifest holds no release number")
 		}
 		highest = max(highest, release)

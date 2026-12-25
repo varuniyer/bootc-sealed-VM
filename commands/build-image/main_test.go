@@ -106,7 +106,7 @@ func (m *fakeMachine) index(t *testing.T, part string) int {
 func testBuild() *build {
 	return &build{releaseBucket: "releases-bucket", rpmBucket: "rpms", logBucket: "logs", buildRun: "r1", instanceID: "i-2", goVersion: "go1.27.5",
 		settings: map[string]string{"BUILD_INSTANCE_NAME": "bootc-build", "IMAGE_KEY": "alias/image", "PCR_KEY": "alias/pcr", "SECUREBOOT_KEY": "alias/sb",
-			"BUILD_PARAMETER_PATH": "/bootc-build/", "VM_AMI_NAME": "bootc-vm"}}
+			"BUILD_PARAMETER_PATH": "/bootc-build/", "BUILDER_DIGEST_PARAMETER": "builder-digest", "VM_AMI_NAME": "bootc-vm"}}
 }
 
 func TestNextRelease(t *testing.T) {
@@ -328,7 +328,7 @@ func TestNewBuild(t *testing.T) {
 	instanceMetadata = func() (func(string) (string, bool), bool) {
 		return func(path string) (string, bool) { return "of " + path, true }, true
 	}
-	for _, name := range []string{"RELEASE_BUCKET", "RPM_BUCKET", "BUILD_LOG_BUCKET", "BUILDER_BUCKET", "AWS_DEFAULT_REGION"} {
+	for _, name := range []string{"RELEASE_BUCKET", "RPM_BUCKET", "BUILD_LOG_BUCKET", "AWS_DEFAULT_REGION"} {
 		t.Setenv(name, name)
 	}
 	if err := errors.Join(os.WriteFile("settings.json", []byte(`{"VM_AMI_NAME":"vm"}`), 0o644), os.WriteFile("go-version", []byte("go1.27.5\n"), 0o644)); err != nil {

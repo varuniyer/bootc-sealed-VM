@@ -20,10 +20,16 @@ const (
 	LocalImage = "localhost/source-builder"
 )
 
+// FetchRepository returns the URI of the builder's ECR repository.
+func FetchRepository() (string, error) {
+	return execute.TrimmedOutput(exec.Command("aws", "ecr", "describe-repositories", "--repository-names", RepositoryName,
+		"--query", "repositories[0].repositoryUri", "--output", "text"))
+}
+
 // AuthFile is the file in directory that Login writes, under the name that cosign reads in DOCKER_CONFIG.
 func AuthFile(directory string) string { return filepath.Join(directory, "config.json") }
 
-// Login signs in to the repository's registry, writing the password to AuthFile(directory).
+// Login signs in to the registry of repository, writing the password to AuthFile(directory).
 func Login(ctx context.Context, repository, directory string) error {
 	// The registry's password reaches podman on standard input.
 	password, err := execute.TrimmedOutput(exec.Command("aws", "ecr", "get-login-password"))
@@ -36,7 +42,10 @@ func Login(ctx context.Context, repository, directory string) error {
 	return execute.Run(login)
 }
 
-// Pull pulls image, a digest of repository, only under a signature of publicKey, after Login to directory. The
+// Image is the name of the repository's image of digest.
+func Image(repository, digest string) string { return repository + "@" + digest }
+
+// Pull pulls image, one of repository, only under a signature of publicKey, after Login to directory. The
 // working directory holds containers/.
 func Pull(ctx context.Context, repository, image string, publicKey []byte, directory string) error {
 	keyFile, policyFile := filepath.Join(directory, "builder.pub"), filepath.Join(directory, "policy.json")

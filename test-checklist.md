@@ -15,6 +15,8 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - The build runs on the stacks' services. On 2026-12-24 an EC2 build finished with a local stand-in for the AWS CLI and test signing keys, so the KMS signatures, the S3 cache, the builder's download, the test verdict, and the GitHub release still need a deployed build.
 - The projects' checks pass when the test instance runs all six at once. In test-projects' log of a concurrent run on an m9g.2xlarge (2026-12-24), the checks of confined, GoLogDB, and SoloMail failed. The checks of confined and SoloMail passed when each ran alone. GoLogDB's log of a run beside an image build shows one failed test on a dm-flakey ext4 device. The test instance must record a passed verdict.
 - A publisher instance finishes `publish-builder` within its three hours on an m9g.2xlarge with a 60 GiB volume, and cosign signs with the builder key under the publisher role. Runs of publish-builder against a temporary repository used a local key and a two-step stage (2026-12-24). The first `update` run after the operator's first publish must succeed.
+- A project test on a test instance gets AccessDenied for `kms:Sign` on the builder key and for a push to ECR.
+- Two publisher runs that overlap leave the later run's digest recorded, with a signature that verifies.
 - A replaced `builder-digest` parameter starts a build through the `bootc-build-builder` rule, and the first one starts none.
 
 ## The first deployment of the sealed image
