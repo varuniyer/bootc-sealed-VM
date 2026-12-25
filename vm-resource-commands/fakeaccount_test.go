@@ -242,7 +242,9 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 		}
 		return &codecommit.GetBranchOutput{}, nil
 	case *sts.GetCallerIdentityInput:
-		return &sts.GetCallerIdentityOutput{Account: aws.String(fakeAccountID)}, nil
+		return &sts.GetCallerIdentityOutput{Account: aws.String(fakeAccountID), Arn: aws.String("arn:aws:sts::" + fakeAccountID + ":assumed-role/Admin/session")}, nil
+	case *iam.GetRoleInput:
+		return &iam.GetRoleOutput{Role: &iamtypes.Role{Arn: aws.String("arn:aws:iam::" + fakeAccountID + ":role/operators/" + aws.ToString(request.RoleName))}}, nil
 
 	case *ssm.GetParameterInput:
 		parameter, found := account.parameters[aws.ToString(request.Name)]

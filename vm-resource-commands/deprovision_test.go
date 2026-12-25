@@ -1,6 +1,7 @@
 package resources
 
 import (
+	kmstypes "github.com/aws/aws-sdk-go-v2/service/kms/types"
 	"strings"
 	"testing"
 
@@ -38,5 +39,19 @@ func TestDeprovisionDeletesTheSESSMTPUserWithItsKeysAndPolicy(t *testing.T) {
 	}
 	if account.smtpUserExists || len(account.smtpKeyIDs) != 0 || account.smtpPolicy != "" {
 		t.Errorf("deprovision left the IAM user %t with keys %v and policy %q", account.smtpUserExists, account.smtpKeyIDs, account.smtpPolicy)
+	}
+}
+
+func TestDeprovisionSchedulesTheBuilderKeysDeletion(t *testing.T) {
+	account := provisioned(t)
+	key, err := account.keyFor(account.settings.BuilderKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if failure := account.environment().deprovision(); failure != "" {
+		t.Fatal(failure)
+	}
+	if _, aliased := account.aliases[account.settings.BuilderKey]; aliased || key.state != kmstypes.KeyStatePendingDeletion {
+		t.Errorf("deprovision left the builder key aliased %t in state %s", aliased, key.state)
 	}
 }

@@ -29,6 +29,8 @@ Parameters:
     Type: String
   RpmCacheKey:
     Type: String
+  BuilderKey:
+    Type: String
   BuildParameterPath:
     Type: String
   VmParameterPath:
@@ -155,6 +157,84 @@ Resources:
             Condition:
               ArnNotEquals:
                 aws:PrincipalArn: !GetAtt BuildRole.Arn
+
+  # publish-builder pushes the builder here and signs its digest with the builder key, and the builds pull it
+  # by digest under that signature. A signature is an image of its own, tagged sha256-<digest>.sig.
+  BuilderRepository:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: bootc-builder
+      EmptyOnDelete: true
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules": [
+          {"rulePriority": 1, "action": {"type": "expire"},
+           "selection": {"tagStatus": "tagged", "tagPrefixList": ["inputs-"], "countType": "imageCountMoreThan", "countNumber": 3}},
+          {"rulePriority": 2, "action": {"type": "expire"},
+           "selection": {"tagStatus": "tagged", "tagPrefixList": ["sha256-"], "countType": "imageCountMoreThan", "countNumber": 6}},
+          {"rulePriority": 3, "action": {"type": "expire"},
+           "selection": {"tagStatus": "untagged", "countType": "sinceImagePushed", "countUnit": "days", "countNumber": 7}}]}
+
+  # A publisher instance runs publish-builder, which compiles upstream's releases in containers, so its role
+  # holds nothing of the build's.
+  PublisherRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: bootc-publisher
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: publish-builder
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: codecommit:GitPull
+                Resource: !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${Repository}
+              - Effect: Allow
+                Action: ecr:GetAuthorizationToken
+                Resource: '*'
+              - Effect: Allow
+                Action:
+                  - ecr:DescribeRepositories
+                  - ecr:DescribeImages
+                  - ecr:BatchCheckLayerAvailability
+                  - ecr:BatchGetImage
+                  - ecr:GetDownloadUrlForLayer
+                  - ecr:InitiateLayerUpload
+                  - ecr:UploadLayerPart
+                  - ecr:CompleteLayerUpload
+                  - ecr:PutImage
+                Resource: !GetAtt BuilderRepository.Arn
+              # cosign describes the key and reads its public half before it has KMS sign.
+              - Effect: Allow
+                Action:
+                  - kms:DescribeKey
+                  - kms:GetPublicKey
+                  - kms:Sign
+                Resource: !Sub arn:aws:kms:${AWS::Region}:${AWS::AccountId}:key/*
+                Condition:
+                  ForAnyValue:StringEquals:
+                    kms:ResourceAliases: !Ref BuilderKey
+              - Effect: Allow
+                Action:
+                  - ssm:GetParameters
+                  - ssm:PutParameter
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BuildParameterPath}builder-digest
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub ${BuildLogBucket.Arn}/publish-builder.log
+  PublisherInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      InstanceProfileName: bootc-publisher
+      Roles:
+        - !Ref PublisherRole
 
   BuildRole:
     Type: AWS::IAM::Role

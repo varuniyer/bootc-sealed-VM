@@ -107,6 +107,12 @@ func TestProvisionCreatesTheDeployment(t *testing.T) {
 			t.Errorf("the key %s: %+v, %v", key.Alias, stored, err)
 		}
 	}
+	// The fake caller is a session of a role with a path, which aws:PrincipalArn names by the role's ARN.
+	builderKey, err := account.keyFor(account.settings.BuilderKey)
+	if err != nil || builderKey.policy != `{"Statement":[{"Action":"kms:*","Effect":"Allow","Principal":{"AWS":"arn:aws:iam::123456789012:root"},"Resource":"*"},`+
+		`{"Action":"kms:Sign","Condition":{"ArnNotEquals":{"aws:PrincipalArn":["arn:aws:iam::123456789012:role/bootc-publisher","arn:aws:iam::123456789012:role/operators/Admin"]}},"Effect":"Deny","Principal":{"AWS":"*"},"Resource":"*"}],"Version":"2012-10-17"}` {
+		t.Errorf("the builder key: %+v, %v", builderKey, err)
+	}
 	for key, want := range map[string]string{
 		"Subnet": "subnet-a", "AddressAllocationId": "eipalloc-1", "BuildInstanceType": account.settings.BuildInstanceType, "TestInstanceType": account.settings.TestInstanceType,
 		"RpmCacheKey": "alias/bootc-rpm-cache", "VmAmiName": account.settings.VMAMIName,

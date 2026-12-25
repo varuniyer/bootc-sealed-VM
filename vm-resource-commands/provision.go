@@ -119,6 +119,10 @@ func (env environment) provision() string {
 				return "provision could not configure the key " + key.Alias + ": " + keyFailure
 			}
 		}
+		failure = env.ensureBuilderKey(accountID)
+		if failure != "" {
+			return failure
+		}
 		failure = env.putBuildInstanceAMIIfChanged()
 		if failure != "" {
 			return failure

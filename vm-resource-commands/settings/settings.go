@@ -40,6 +40,7 @@ type Settings struct {
 	PCRKey                     string
 	ImageKey                   string
 	RPMCacheKey                string
+	BuilderKey                 string
 	BuildInstanceName          string
 	BuildLog                   string
 	TestInstanceName           string
@@ -236,6 +237,8 @@ func Load(path string) (Settings, string) {
 			settings.ImageKey, failure = readText(content, at, key, settings.ImageKey)
 		case "RPM_CACHE_KEY":
 			settings.RPMCacheKey, failure = readText(content, at, key, settings.RPMCacheKey)
+		case "BUILDER_KEY":
+			settings.BuilderKey, failure = readText(content, at, key, settings.BuilderKey)
 		case "BUILD_INSTANCE_NAME":
 			settings.BuildInstanceName, failure = readText(content, at, key, settings.BuildInstanceName)
 		case "TEST_INSTANCE_NAME":
@@ -283,6 +286,7 @@ func Load(path string) (Settings, string) {
 		textFailure("PCR_KEY", settings.PCRKey),
 		textFailure("IMAGE_KEY", settings.ImageKey),
 		textFailure("RPM_CACHE_KEY", settings.RPMCacheKey),
+		textFailure("BUILDER_KEY", settings.BuilderKey),
 		textFailure("BUILD_INSTANCE_NAME", settings.BuildInstanceName),
 		textFailure("TEST_INSTANCE_NAME", settings.TestInstanceName),
 		textFailure("BUILD_LOG", settings.BuildLog),

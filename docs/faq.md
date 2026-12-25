@@ -29,7 +29,7 @@ aws s3 cp "s3://bootc-build-logs-$account_id/build.log" -
 
 Edit `settings.json` and run `./vm-resources apply-settings`. It writes a changed `ACME_EMAIL`, `WEBSITE_ALIAS_DOMAINS`, `MAIL_ALIAS_DOMAINS`, `MTA_STS_MODE`, or `MTA_STS_MAX_AGE` to the VM's parameters. When it changed a parameter, it reboots the VM (see [Stateless Configuration](architecture.md)) and waits as [Verify the First Boot](deployment.md#3-verify-the-first-boot) describes. It then writes the DNS records, so senders fetch the MTA-STS policy again only once the VM serves it, and deletes the records of each alias domain the settings no longer name.
 
-It also deploys `infrastructure.yaml` with `BUILD_INSTANCE_TYPE` and `TEST_INSTANCE_TYPE`, points the build and test instances at the newest Fedora cloud AMI of `BUILD_FEDORA_RELEASE`, puts the key policy on each signing key whose policy differs, and makes the RPM cache key while no key carries its alias. The next build uses that key while the VM keeps running. It names and refuses a changed `DOMAIN`, `MAIL_USER`, `VM_INSTANCE_TYPE`, `VM_BOOT_VOLUME_SIZE`, or resource name, and a missing Secure Boot, PCR, or image key, which only a new VM takes (see [Reprovisioning](reprovisioning.md)). It looks for those three keys before it changes any key policy. A rerun with unchanged settings changes nothing.
+It also deploys `infrastructure.yaml` with `BUILD_INSTANCE_TYPE` and `TEST_INSTANCE_TYPE`, points the build and test instances at the newest Fedora cloud AMI of `BUILD_FEDORA_RELEASE`, puts the key policy on each signing key whose policy differs, and makes the RPM cache key and the builder key while no key carries its alias. The next build uses that key while the VM keeps running. It names and refuses a changed `DOMAIN`, `MAIL_USER`, `VM_INSTANCE_TYPE`, `VM_BOOT_VOLUME_SIZE`, or resource name, and a missing Secure Boot, PCR, or image key, which only a new VM takes (see [Reprovisioning](reprovisioning.md)). It looks for those three keys before it changes any key policy. A rerun with unchanged settings changes nothing.
 
 ## How do I change the mail password?
 
@@ -41,7 +41,7 @@ Run `./vm-resources change-relay-password`. It gives the IAM user `bootc-ses-smt
 
 ## How do I rotate the signing keys?
 
-Reprovision (see [Reprovisioning](reprovisioning.md)), which replaces the Secure Boot, PCR, image, and RPM cache keys and the Secure Boot certificate. A running VM cannot take a new Secure Boot, PCR, or image key: EC2 sets an instance's firmware keys from its AMI at launch, so the firmware would reject a kernel signed with a new Secure Boot key, a release whose TPM policy a new PCR key signed would leave `/var` locked, and the running image holds the image key's public half.
+Reprovision (see [Reprovisioning](reprovisioning.md)), which replaces the Secure Boot, PCR, image, RPM cache, and builder keys and the Secure Boot certificate. A running VM cannot take a new Secure Boot, PCR, or image key: EC2 sets an instance's firmware keys from its AMI at launch, so the firmware would reject a kernel signed with a new Secure Boot key, a release whose TPM policy a new PCR key signed would leave `/var` locked, and the running image holds the image key's public half.
 
 Reprovision also after a build you no longer trust. Such a build could sign with every key while its credentials lasted (see [Signing Keys](hardening.md#boot-chain-and-disk)), and the entries it added to the RPM bucket stay in use (see [RPM Cache](architecture.md)). Reprovisioning empties the RPM bucket and makes new keys.
 

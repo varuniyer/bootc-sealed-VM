@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"vm-resources/desec"
+	"vm-resources/kms"
 	"vm-resources/machine"
 	"vm-resources/parameters"
 	"vm-resources/settings"
@@ -77,6 +78,20 @@ func findVM() (string, bool, string) {
 		return "", false, strconv.Itoa(len(ids)) + " instances are named " + vmName
 	}
 	return ids[0], true, ""
+}
+
+// ensureBuilderKey makes the builder key while none carries its alias, and lets the operator who
+// runs the command sign with it beside the publisher instances.
+func (env environment) ensureBuilderKey(accountID string) string {
+	callerARN, failure := machine.FetchPrincipalARN()
+	if failure != "" {
+		return failure
+	}
+	key := kms.BuilderKey(env.settings)
+	if failure := kms.EnsureKey(key, kms.BuilderPolicy(accountID, callerARN)); failure != "" {
+		return "could not configure the key " + key.Alias + ": " + failure
+	}
+	return ""
 }
 
 // requireVM returns the VM's instance ID, and fails while no VM exists.

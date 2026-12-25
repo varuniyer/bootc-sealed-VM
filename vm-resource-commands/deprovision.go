@@ -58,7 +58,7 @@ func (env environment) deprovision() string {
 		buildKeys = append(buildKeys, pair.Key)
 	}
 	var keyAliases []string
-	for _, key := range kms.SigningKeys(s) {
+	for _, key := range append(kms.SigningKeys(s), kms.BuilderKey(s)) {
 		_, keyFound, failure := machine.DescribeKey(key.Alias)
 		if failure != "" {
 			return failure
@@ -72,7 +72,7 @@ func (env environment) deprovision() string {
 		return ""
 	}
 
-	machine.Log("deprovision deletes the VM and everything under its /var: gologdb's data, the mail, calendars, and contacts, solomail's certificate, and the VM's Tailscale state. Delete the VM's node in the Tailscale admin console yourself, so a new VM can take its name. It also schedules the deletion of the Secure Boot, PCR, image, and RPM cache keys, so the next provision makes new ones.")
+	machine.Log("deprovision deletes the VM and everything under its /var: gologdb's data, the mail, calendars, and contacts, solomail's certificate, and the VM's Tailscale state. Delete the VM's node in the Tailscale admin console yourself, so a new VM can take its name. It also schedules the deletion of the Secure Boot, PCR, image, RPM cache, and builder keys, so the next provision makes new ones.")
 	confirmation, failure := prompt.ReadLine("Type " + s.Repository + " to delete all of it")
 	if failure != "" {
 		return failure

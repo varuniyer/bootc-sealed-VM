@@ -111,6 +111,10 @@ func (env environment) applySettings() string {
 			}
 		}
 	}
+	failure = env.ensureBuilderKey(accountID)
+	if failure != "" {
+		return failure
+	}
 	failure = env.putBuildInstanceAMIIfChanged()
 	if failure != "" {
 		return failure

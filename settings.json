@@ -27,6 +27,7 @@
     "PCR_KEY": "alias/bootc-pcr",
     "IMAGE_KEY": "alias/bootc-image",
     "RPM_CACHE_KEY": "alias/bootc-rpm-cache",
+    "BUILDER_KEY": "alias/bootc-builder",
     "BUILD_INSTANCE_NAME": "bootc-build",
     "TEST_INSTANCE_NAME": "bootc-test",
     "BUILD_LOG": "build.log",

@@ -1,5 +1,5 @@
-// Package kms makes the Secure Boot, PCR, image, and RPM cache keys, keeps their key policy, and
-// reads their public halves. KMS keeps each private half.
+// Package kms makes the Secure Boot, PCR, image, RPM cache, and builder keys, keeps their key
+// policies, and reads their public halves. KMS keeps each private half.
 package kms
 
 import (
@@ -29,14 +29,32 @@ func SigningKeys(deploymentSettings settings.Settings) []SigningKey {
 	}
 }
 
-// Policy returns the key policy of every signing key. It lets IAM policies grant every action, and
-// its explicit deny of kms:Sign to every principal but the build instances' role overrides any
-// grant, so only that role signs. aws:PrincipalArn lets it name the role before the role exists.
+// BuilderKey returns the key that signs the builder image, apart from SigningKeys because its
+// policy differs.
+func BuilderKey(deploymentSettings settings.Settings) SigningKey {
+	return SigningKey{deploymentSettings.BuilderKey, "ECC_NIST_P256", "Signs the builder image", false}
+}
+
+// Policy returns the key policy of every key of SigningKeys, under which only the build
+// instances' role signs.
 func Policy(accountID string) string {
+	return signerPolicy(accountID, string(commands.AppendQuoted(nil, "arn:aws:iam::"+accountID+":role/bootc-build")))
+}
+
+// BuilderPolicy returns the builder key's policy, under which only the publisher instances' role and
+// the principal of callerARN sign.
+func BuilderPolicy(accountID string, callerARN string) string {
+	return signerPolicy(accountID, string(append(commands.AppendQuoted(append(commands.AppendQuoted([]byte("["),
+		"arn:aws:iam::"+accountID+":role/bootc-publisher"), ','), callerARN), ']')))
+}
+
+// signerPolicy lets IAM policies grant every action, and its explicit deny of kms:Sign to every
+// principal outside the JSON value signers overrides any grant. aws:PrincipalArn lets it name a
+// role before the role exists.
+func signerPolicy(accountID string, signers string) string {
 	out := []byte(`{"Statement":[{"Action":"kms:*","Effect":"Allow","Principal":{"AWS":`)
 	out = commands.AppendQuoted(out, "arn:aws:iam::"+accountID+":root")
-	out = append(out, `},"Resource":"*"},{"Action":"kms:Sign","Condition":{"ArnNotEquals":{"aws:PrincipalArn":`...)
-	out = commands.AppendQuoted(out, "arn:aws:iam::"+accountID+":role/bootc-build")
+	out = append(out, `},"Resource":"*"},{"Action":"kms:Sign","Condition":{"ArnNotEquals":{"aws:PrincipalArn":`+signers...)
 	out = append(out, `}},"Effect":"Deny","Principal":{"AWS":"*"},"Resource":"*"}],"Version":"2012-10-17"}`...)
 	return string(out)
 }
