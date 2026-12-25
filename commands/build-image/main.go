@@ -140,7 +140,7 @@ func (b *build) buildAndPublish() error {
 	if err := run("podman", "build", "--layers=false", "--pull=never", "-f", "Containerfile", "--target", "site", "-o", "site", "."); err != nil {
 		return err
 	}
-	for _, target := range []string{"rootfs", "release-tools", "kernel-toolchain"} {
+	for _, target := range []string{"vm-resources-compile", "rootfs", "release-tools", "kernel-toolchain"} {
 		if err := stage(target, append(b.llvmArguments(), "--build-arg", "refpolicy_version="+b.newest.refpolicy, "--build-arg", "selinux_version="+b.newest.selinux)...); err != nil {
 			return err
 		}
