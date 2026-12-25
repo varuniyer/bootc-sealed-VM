@@ -35,5 +35,6 @@
     "BUILD_LOG": "build.log",
     "PUBLISHER_LOG": "publish-builder.log",
     "BUILD_PARAMETER_PATH": "/bootc-build/",
+    "BUILDER_DIGEST_PARAMETER": "builder-digest",
     "VM_PARAMETER_PATH": "/bootc-vm/"
 }

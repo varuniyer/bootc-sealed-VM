@@ -33,6 +33,8 @@ Parameters:
     Type: String
   BuildParameterPath:
     Type: String
+  BuilderDigestParameter:
+    Type: String
   VmParameterPath:
     Type: String
   BuildInstanceType:
@@ -231,7 +233,7 @@ Resources:
                 Action:
                   - ssm:GetParameters
                   - ssm:PutParameter
-                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BuildParameterPath}builder-digest
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BuildParameterPath}${BuilderDigestParameter}
               - Effect: Allow
                 Action: s3:PutObject
                 Resource: !Sub ${BuildLogBucket.Arn}/${PublisherLog}
@@ -1071,7 +1073,7 @@ Resources:
           - Parameter Store Change
         detail:
           name:
-            - !Sub ${BuildParameterPath}builder-digest
+            - !Sub ${BuildParameterPath}${BuilderDigestParameter}
           operation:
             - Update
       Targets:

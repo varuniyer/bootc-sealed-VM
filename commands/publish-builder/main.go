@@ -41,7 +41,7 @@ func publish(ctx context.Context, update bool) error {
 	if err := errors.Join(os.Setenv("AWS_REGION", settings["REGION"]), os.Setenv("AWS_DEFAULT_REGION", settings["REGION"])); err != nil {
 		return err
 	}
-	parameter := settings["BUILD_PARAMETER_PATH"] + "builder-digest"
+	parameter := settings["BUILD_PARAMETER_PATH"] + settings["BUILDER_DIGEST_PARAMETER"]
 	// The query prints the digest, or nothing while the parameter is absent.
 	values, err := execute.TrimmedOutput(exec.Command("aws", "ssm", "get-parameters", "--names", parameter, "--query", "Parameters[].Value", "--output", "text"))
 	if err != nil {

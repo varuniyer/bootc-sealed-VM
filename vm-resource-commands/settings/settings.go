@@ -48,6 +48,7 @@ type Settings struct {
 	TestInstanceName           string
 	PublisherInstanceName      string
 	BuildParameterPath         string
+	BuilderDigestParameter     string
 	VMParameterPath            string
 }
 
@@ -254,6 +255,8 @@ func Load(path string) (Settings, string) {
 			settings.PublisherLog, failure = readText(content, at, key, settings.PublisherLog)
 		case "BUILD_LOG":
 			settings.BuildLog, failure = readText(content, at, key, settings.BuildLog)
+		case "BUILDER_DIGEST_PARAMETER":
+			settings.BuilderDigestParameter, failure = readText(content, at, key, settings.BuilderDigestParameter)
 		case "BUILD_PARAMETER_PATH":
 			settings.BuildParameterPath, failure = readText(content, at, key, settings.BuildParameterPath)
 		case "VM_PARAMETER_PATH":
@@ -302,6 +305,7 @@ func Load(path string) (Settings, string) {
 		textFailure("TEST_INSTANCE_NAME", settings.TestInstanceName),
 		textFailure("PUBLISHER_LOG", settings.PublisherLog),
 		textFailure("BUILD_LOG", settings.BuildLog),
+		textFailure("BUILDER_DIGEST_PARAMETER", settings.BuilderDigestParameter),
 		textFailure("BUILD_PARAMETER_PATH", settings.BuildParameterPath),
 		textFailure("VM_PARAMETER_PATH", settings.VMParameterPath),
 	} {

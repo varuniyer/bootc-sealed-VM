@@ -29,7 +29,7 @@ func installFakeMachine(t *testing.T) *fakeMachine {
 	t.Helper()
 	root := t.TempDir()
 	for file, content := range map[string]string{
-		"settings.json": `{"REGION": "us-east-2", "BUILD_PARAMETER_PATH": "/bootc-build/", "BUILDER_KEY": "alias/builder"}`,
+		"settings.json": `{"REGION": "us-east-2", "BUILD_PARAMETER_PATH": "/bootc-build/", "BUILDER_KEY": "alias/builder", "BUILDER_DIGEST_PARAMETER": "builder-digest"}`,
 		"Containerfile": "FROM scratch\n", "signing-keys/key.asc": "key", "ca-bundle/main.go": "package main\n",
 		"containers/sigstore-attachments.yaml": "default-docker:\n",
 	} {

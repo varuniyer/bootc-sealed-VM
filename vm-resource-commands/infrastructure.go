@@ -72,6 +72,7 @@ func fixedStackParameters(s settings.Settings) []fixedStackParameter {
 		{parameter: "BuildInstanceName", setting: "BUILD_INSTANCE_NAME", value: s.BuildInstanceName},
 		{parameter: "BuildLog", setting: "BUILD_LOG", value: s.BuildLog},
 		{parameter: "BuildParameterPath", setting: "BUILD_PARAMETER_PATH", value: s.BuildParameterPath},
+		{parameter: "BuilderDigestParameter", setting: "BUILDER_DIGEST_PARAMETER", value: s.BuilderDigestParameter},
 		{parameter: "BuilderKey", setting: "BUILDER_KEY", value: s.BuilderKey},
 		{parameter: "ConfinedRepository", setting: "CONFINED_REPOSITORY", value: s.ConfinedRepository},
 		{parameter: "DavidRepository", setting: "DAVID_REPOSITORY", value: s.DavidRepository},
