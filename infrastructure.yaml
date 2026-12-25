@@ -630,7 +630,7 @@ Resources:
                   ExecStart=podman create --name go-release localhost/go-release true
                   ExecStart=podman cp go-release:/go /go
                   ExecStart=chcon -R -t bin_t /go/bin
-                  ExecStart=go -C commands run ./publish-builder update
+                  ExecStart=/go/bin/go -C commands run ./publish-builder update
                   ExecStopPost=-echo "The run ended with $SERVICE_RESULT."
                   ExecStopPost=-aws s3 cp --quiet /var/log/publish-builder.log "s3://${BuildLogBucket}/${PublisherLog}"
                   ExecStopPost=shutdown -h now
