@@ -15,8 +15,10 @@ var now = time.Now
 
 var pause = time.Sleep
 
-// httpClient uses no proxy and follows no redirect.
+// httpClient uses no proxy and follows no redirect. Its time limit fails a request that would otherwise keep
+// the boot waiting on a peer that holds the connection open without replying.
 var httpClient = &http.Client{
+	Timeout:       30 * time.Second,
 	Transport:     &http.Transport{},
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
