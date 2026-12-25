@@ -75,8 +75,8 @@ To publish releases, create a GitHub fine-grained personal access token whose on
 
 Each build tests its release on a VM before it publishes it (see [Release Test](architecture.md)), and `provision` requires what the test takes (see [Provision the VM](#3-provision-the-vm)):
 1. Add `RELEASE_TEST_DOMAIN` to `settings.json`, set to a domain that the test may name, apart from the deployment's domains, and push that commit with the others. The test reaches the VM by its address and its tailnet names, so the domain can stay without DNS records.
-2. Set up a tailnet apart from the deployment's with the settings, Services, approvals, and grants that the deployment's tailnet takes above, and `tag:bootc-vm` on the auth key.
-3. Create a reusable, pre-approved auth key in that tailnet, and run `./vm-resources set-release-test-tailscale-key`, which stores it as an encrypted parameter under `/bootc-build/`. Run the command again before the key expires, at most 90 days after its creation.
+2. Set up a tailnet apart from the deployment's with the settings, Services, approvals, and grants that the deployment's tailnet takes above.
+3. Create two auth keys in that tailnet, each reusable, pre-approved, and tagged `tag:bootc-vm`, and make one of them ephemeral too. Run `./vm-resources set-release-test-tailscale-key` for the non-ephemeral auth key and `./vm-resources set-release-test-ephemeral-tailscale-key` for the ephemeral one. The commands store them as encrypted parameters under `/bootc-build/`. Create both keys again and rerun both commands before the keys expire, at most 90 days after their creation.
 
 ## 2. Publish the First Builder
 

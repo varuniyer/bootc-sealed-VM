@@ -63,14 +63,23 @@ func (b *build) testRelease(vmAMIName string, release int, snapshot string) (fai
 	if len(published) == 1 && len(published[0]) == 2 && published[0][1] != "None" {
 		publishedImage, publishedRelease = published[0][0], published[0][1]
 	}
-	authKey, err := capture("aws", "ssm", "get-parameters", "--names", b.settings["BUILD_PARAMETER_PATH"]+b.settings["RELEASE_TEST_TAILSCALE_KEY_PARAMETER"],
-		"--with-decryption", "--query", "Parameters[].Value", "--output", "text")
+	fetchAuthKey := func(setting string) (string, error) {
+		return capture("aws", "ssm", "get-parameters", "--names", b.settings["BUILD_PARAMETER_PATH"]+b.settings[setting],
+			"--with-decryption", "--query", "Parameters[].Value", "--output", "text")
+	}
+	// Tailscale removes an ephemeral node that stays offline (https://tailscale.com/kb/1111/ephemeral-nodes), so the
+	// update VM, which keeps its node while stopped, takes the non-ephemeral auth key.
+	authKey, err := fetchAuthKey("RELEASE_TEST_TAILSCALE_KEY_PARAMETER")
+	if err != nil {
+		return err
+	}
+	ephemeralAuthKey, err := fetchAuthKey("RELEASE_TEST_EPHEMERAL_TAILSCALE_KEY_PARAMETER")
 	if err != nil {
 		return err
 	}
 	domain := b.settings["RELEASE_TEST_DOMAIN"]
-	if domain == "" || authKey == "" {
-		return errors.New("the release test needs RELEASE_TEST_DOMAIN in settings.json and the Tailscale auth key that vm-resources set-release-test-tailscale-key stores")
+	if domain == "" || authKey == "" || ephemeralAuthKey == "" {
+		return errors.New("the release test needs RELEASE_TEST_DOMAIN in settings.json and the Tailscale auth keys that vm-resources set-release-test-tailscale-key and set-release-test-ephemeral-tailscale-key store")
 	}
 
 	password, token := rand.Text(), rand.Text()
@@ -84,20 +93,11 @@ func (b *build) testRelease(vmAMIName string, release int, snapshot string) (fai
 	secrets := map[string]string{
 		"david-password-hash": passwordHash, "mail-password-hash": passwordhash.Format(true, salt, derived),
 		"gologdb-admin-password-hash": passwordHash, "relay-password": rand.Text(), "desec-token": rand.Text(),
-		"tailscale-auth-key": authKey,
 	}
 	if secrets["dkim-key"], err = capture("openssl", "genpkey", "-quiet", "-algorithm", "RSA", "-pkeyopt", "rsa_keygen_bits:2048"); err != nil {
 		return err
 	}
-	var pending strings.Builder
-	if err := json.NewEncoder(&pending).Encode(secrets); err != nil {
-		return err
-	}
-	for key, value := range map[string]string{
-		"domain": domain, "acme-email": "release-test@" + domain, "website-alias-domains": "www." + domain, "mail-alias-domains": ",",
-		"mail-user": releaseTestUser, "dkim-selector": "test", "relay-host": "relay." + domain, "relay-username": "RELEASETESTRELAYUSER",
-		"mta-sts-mode": "testing", "mta-sts-max-age": "86400", "pending-secrets": pending.String(),
-	} {
+	putParameter := func(key, value string) error {
 		// The secrets reach the AWS CLI in a file, apart from its command line.
 		request, err := json.Marshal(map[string]any{"Name": commands.ReleaseTestPath + key, "Value": value, "Type": "SecureString", "Overwrite": true})
 		if err != nil {
@@ -106,9 +106,29 @@ func (b *build) testRelease(vmAMIName string, release int, snapshot string) (fai
 		if err := os.WriteFile("release-test-parameter", request, 0o600); err != nil {
 			return err
 		}
-		if err := run("aws", "ssm", "put-parameter", "--cli-input-json", "file://release-test-parameter"); err != nil {
+		return run("aws", "ssm", "put-parameter", "--cli-input-json", "file://release-test-parameter")
+	}
+	// Every boot of a test VM stores the pending secrets, and a node that has yet to join takes their auth key. So
+	// each VM's auth key is put before that VM's launch or start.
+	putPendingSecrets := func(nodeAuthKey string) error {
+		secrets["tailscale-auth-key"] = nodeAuthKey
+		var pending strings.Builder
+		if err := json.NewEncoder(&pending).Encode(secrets); err != nil {
 			return err
 		}
+		return putParameter("pending-secrets", pending.String())
+	}
+	for key, value := range map[string]string{
+		"domain": domain, "acme-email": "release-test@" + domain, "website-alias-domains": "www." + domain, "mail-alias-domains": ",",
+		"mail-user": releaseTestUser, "dkim-selector": "test", "relay-host": "relay." + domain, "relay-username": "RELEASETESTRELAYUSER",
+		"mta-sts-mode": "testing", "mta-sts-max-age": "86400",
+	} {
+		if err := putParameter(key, value); err != nil {
+			return err
+		}
+	}
+	if err := putPendingSecrets(ephemeralAuthKey); err != nil {
+		return err
 	}
 	// A candidate that an earlier test left would otherwise install on a test VM's first boot.
 	if err := run("aws", "s3api", "delete-object", "--bucket", b.releaseTestBucket, "--key", "latest"); err != nil {
@@ -141,7 +161,7 @@ func (b *build) testRelease(vmAMIName string, release int, snapshot string) (fai
 	}
 	// The files keep the key and the password off the command lines. A node whose state is in memory is ephemeral.
 	for file, content := range map[string]string{
-		"release-test-key": authKey, "release-test-curl": `user = "` + releaseTestUser + ":" + password + `"` + "\n",
+		"release-test-key": ephemeralAuthKey, "release-test-curl": `user = "` + releaseTestUser + ":" + password + `"` + "\n",
 		"release-test-token": token, "release-test-message": "Subject: " + token + "\r\n\r\n" + token + "\r\n",
 	} {
 		if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
@@ -238,11 +258,17 @@ func (b *build) testRelease(vmAMIName string, release int, snapshot string) (fai
 	}
 
 	if updateVM == "" {
+		if err := putPendingSecrets(authKey); err != nil {
+			return err
+		}
 		if updateVM, err = b.launchTestVM(publishedImage); err != nil {
 			return err
 		}
 	} else {
 		if err := run("aws", "ec2", "wait", "instance-stopped", "--instance-ids", updateVM); err != nil {
+			return err
+		}
+		if err := putPendingSecrets(authKey); err != nil {
 			return err
 		}
 		if err := run("aws", "ec2", "start-instances", "--instance-ids", updateVM); err != nil {

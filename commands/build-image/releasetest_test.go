@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"os"
@@ -20,7 +21,7 @@ func releaseTestMachine(t *testing.T, instances string) (*fakeMachine, *build) {
 		t.Fatal(err)
 	}
 	for part, answer := range map[string]string{
-		"Values=bootc-vm --query": "ami-1\t3", "get-parameters": "tskey", "--filters Name=tag:Name,Values=bootc-release-test-vm": instances,
+		"Values=bootc-vm --query": "ami-1\t3", "release-test-tailscale-key": "tskey-non-ephemeral", "release-test-ephemeral-tailscale-key": "tskey-ephemeral", "--filters Name=tag:Name,Values=bootc-release-test-vm": instances,
 		"register-image":           "ami-candidate",
 		"--image-id ami-candidate": "i-candidate", "--image-id ami-1": "i-new", "PrivateIpAddress": "10.0.0.5", "status --json": `{"MagicDNSSuffix":"t.ts.net"}`,
 		"SEARCH SUBJECT": "* SEARCH 1", "%{http_code}": "308", "get-console-output": "erofs-verity-image release 4 is the newest",
@@ -39,6 +40,8 @@ func releaseTestMachine(t *testing.T, instances string) (*fakeMachine, *build) {
 	}
 	b := testBuild()
 	b.settings["RELEASE_TEST_DOMAIN"], b.settings["VM_INSTANCE_TYPE"] = "test.example", "m9g.medium"
+	b.settings["RELEASE_TEST_TAILSCALE_KEY_PARAMETER"] = "release-test-tailscale-key"
+	b.settings["RELEASE_TEST_EPHEMERAL_TAILSCALE_KEY_PARAMETER"] = "release-test-ephemeral-tailscale-key"
 	return m, b
 }
 
@@ -65,7 +68,7 @@ func TestReleaseTestBootsTheCandidateAndUpdatesTheTestVM(t *testing.T) {
 		}
 		last = at
 	}
-	if ran(m, "releases-bucket") || ran(m, "tskey") || ran(m, "delete-snapshot") {
+	if ran(m, "releases-bucket") || ran(m, "tskey-") || ran(m, "delete-snapshot") {
 		t.Errorf("touched the release bucket or the snapshot, or named the key on a command line: %q", m.lines)
 	}
 }
@@ -145,10 +148,60 @@ func TestReleaseTestReusesOnlyAStoppedVMOfThePublishedRelease(t *testing.T) {
 	}
 }
 
+func TestReleaseTestGivesOnlyTheUpdateVMTheNonEphemeralAuthKey(t *testing.T) {
+	for name, instances := range map[string]string{"new update VM": "", "stopped update VM": "i-kept\tstopped\t3"} {
+		t.Run(name, func(t *testing.T) {
+			_, b := releaseTestMachine(t, instances)
+			// booted holds, for each launch and start, the auth key of the pending secrets that the VM reads.
+			var pendingKey string
+			var booted []string
+			record := func(commandLine []string) {
+				switch line := strings.Join(commandLine, " "); {
+				case strings.Contains(line, "put-parameter"):
+					content, err := os.ReadFile("release-test-parameter")
+					var request struct{ Name, Value string }
+					var secrets map[string]string
+					if err = errors.Join(err, json.Unmarshal(content, &request)); err == nil && strings.HasSuffix(request.Name, "/pending-secrets") {
+						err = json.Unmarshal([]byte(request.Value), &secrets)
+						pendingKey = secrets["tailscale-auth-key"]
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+				case strings.Contains(line, "run-instances"), strings.Contains(line, "start-instances"):
+					booted = append(booted, pendingKey)
+				}
+			}
+			answeredRun, answeredCapture := run, capture
+			run = func(commandLine ...string) error {
+				record(commandLine)
+				return answeredRun(commandLine...)
+			}
+			capture = func(commandLine ...string) (string, error) {
+				record(commandLine)
+				return answeredCapture(commandLine...)
+			}
+			if err := b.testRelease(b.settings["VM_AMI_NAME"], 4, "snap-4"); err != nil {
+				t.Fatal(err)
+			}
+			client, err := os.ReadFile("release-test-key")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := []string{"tskey-ephemeral", "tskey-non-ephemeral"}; !slices.Equal(booted, want) || string(client) != "tskey-ephemeral" {
+				t.Errorf("the VMs booted with %q, and the client took %q", booted, client)
+			}
+		})
+	}
+}
+
 func TestReleaseTestWithoutWhatItNeeds(t *testing.T) {
 	for name, missing := range map[string]func(*fakeMachine, *build){
-		"domain": func(_ *fakeMachine, b *build) { b.settings["RELEASE_TEST_DOMAIN"] = "" },
-		"key":    func(m *fakeMachine, _ *build) { m.answers["get-parameters"] = "" },
+		"domain":   func(_ *fakeMachine, b *build) { b.settings["RELEASE_TEST_DOMAIN"] = "" },
+		"auth key": func(m *fakeMachine, _ *build) { m.answers["release-test-tailscale-key"] = "" },
+		"ephemeral auth key": func(m *fakeMachine, _ *build) {
+			m.answers["release-test-ephemeral-tailscale-key"] = ""
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m, b := releaseTestMachine(t, "")

@@ -25,7 +25,8 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - The update test passes on the second build: confined's reboot after `reboot-instances` ends in the candidate, the console output holds `release <n> is the newest`, and the file and message survive. It has run only against a fake.
 - The stack's role for build-image covers each call of both tests, the candidate AMI's registration and deregistration included.
 - The release test's VM gets the certificates of the three Services' names from Let's Encrypt's staging service, and curl and openssl verify them under letsencrypt/staging-roots.pem. It has run only against a fake, and the SELinux policy's read of tailscaled's environment file is untested. The first boot test must show a staging issuer, and the first boot of the deployment's VM a production one.
-- Each boot test adds a node to the test tailnet, and the update test's VM stays stopped between builds. A week of builds must show how the test tailnet treats the terminated nodes and whether it reaches the Services on the new VM.
+- The test tailnet approves an ephemeral node as the host of the three Services. No run has shown it. The first boot test must reach each Service.
+- Tailscale removes the ephemeral nodes of the boot test's VM and the test client, and the update test's VM keeps its node while stopped. A week of builds must show the test tailnet's machine list without boot test nodes whose last activity is over an hour old, the Services reached on each new VM, and the update VM joined under its first node.
 
 ## The first deployment of the sealed image
 
