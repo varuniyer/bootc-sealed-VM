@@ -21,10 +21,11 @@ func releaseTestMachine(t *testing.T, instances string) (*fakeMachine, *build) {
 		t.Fatal(err)
 	}
 	for part, answer := range map[string]string{
-		"Values=bootc-vm --query": "ami-1\t3", "release-test-tailscale-key": "tskey-non-ephemeral", "release-test-ephemeral-tailscale-key": "tskey-ephemeral", "--filters Name=tag:Name,Values=bootc-release-test-vm": instances,
+		"Values=bootc-vm --query": "ami-1\t3", "release-test-tailscale-key": "tskey-non-ephemeral", "release-test-ephemeral-tailscale-key": "tskey-ephemeral", "describe-instances --filters": instances,
 		"register-image":           "ami-candidate",
 		"--image-id ami-candidate": "i-candidate", "--image-id ami-1": "i-new", "PrivateIpAddress": "10.0.0.5", "status --json": `{"MagicDNSSuffix":"t.ts.net"}`,
-		"SEARCH SUBJECT": "* SEARCH 1", "%{http_code}": "308", "get-console-output": "erofs-verity-image release 4 is the newest",
+		"SEARCH SUBJECT": "* SEARCH 1", "%{http_code}": "308", "get-console-output": "erofs-verity-image release 4 is the newest\n" + downgradeRefusal,
+		"BlockDeviceMappings[0].Ebs.VolumeId": "vol-own", "create-snapshot": "snap-before", "create-replace-root-volume-task": "task-1", "describe-replace-root-volume-tasks": "succeeded",
 	} {
 		m.answers[part] = answer
 	}
@@ -57,7 +58,8 @@ func TestReleaseTestBootsTheCandidateAndUpdatesTheTestVM(t *testing.T) {
 	order := []string{"--key latest", "register-image --name bootc-vm-candidate", "--image-id ami-candidate", "--upload-file release-test-token",
 		"terminate-instances --instance-ids i-candidate", "wait instance-terminated --instance-ids i-candidate",
 		"run-instances --launch-template LaunchTemplateName=bootc-release-test-vm --image-id ami-1",
-		"--upload-file release-test-token", "--bucket test-bucket --key releases/4/image", "reboot-instances", "get-console-output",
+		"--upload-file release-test-token", "create-snapshot --volume-id vol-own", "--bucket test-bucket --key releases/4/image", "reboot-instances", "get-console-output",
+		"--snapshot-id snap-before", "get-console-output", "--volume-id vol-own --delete-replaced-root-volume", "SEARCH SUBJECT",
 		"create-tags --resources i-new --tags Key=release,Value=4", "stop-instances --instance-ids i-new", "deregister-image --image-id ami-candidate"}
 	last := -1
 	for _, part := range order {
@@ -104,6 +106,20 @@ func TestReleaseTestTerminatesAVMThatFails(t *testing.T) {
 		t.Fatal("the test passed")
 	}
 	if !ran(m, "terminate-instances --instance-ids i-new") || ran(m, "create-tags") || !ran(m, "deregister-image --image-id ami-candidate") {
+		t.Errorf("ran %q", m.lines)
+	}
+}
+
+func TestReleaseTestFailsAVMThatUnlocksVarAfterADowngrade(t *testing.T) {
+	m, b := releaseTestMachine(t, "")
+	m.answers["get-console-output"] = "release 4 is the newest"
+	m.answers["describe-snapshots"], m.answers["describe-volumes"] = "snap-before", "vol-own"
+	if err := b.testRelease(b.settings["VM_AMI_NAME"], 4, "snap-4"); err == nil {
+		t.Fatal("the test passed")
+	}
+	// The sweep takes the VM's detached volume and the snapshot once the VM has ended.
+	if at := m.index(t, "terminate-instances --instance-ids i-new"); at > m.index(t, "delete-volume --volume-id vol-own") ||
+		at > m.index(t, "delete-snapshot --snapshot-id snap-before") || ran(m, "create-tags") {
 		t.Errorf("ran %q", m.lines)
 	}
 }

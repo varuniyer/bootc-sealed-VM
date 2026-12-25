@@ -27,6 +27,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - The release test's VM gets the certificates of the three Services' names from Let's Encrypt's staging service, and curl and openssl verify them under letsencrypt/staging-roots.pem. It has run only against a fake, and the SELinux policy's read of tailscaled's environment file is untested. The first boot test must show a staging issuer, and the first boot of the deployment's VM a production one.
 - The test tailnet approves an ephemeral node as the host of the three Services. No run has shown it. The first boot test must reach each Service.
 - Tailscale removes the ephemeral nodes of the boot test's VM and the test client, and the update test's VM keeps its node while stopped. A week of builds must show the test tailnet's machine list without boot test nodes whose last activity is over an hour old, the Services reached on each new VM, and the update VM joined under its first node.
+- The downgrade test restores the VM's disk from before the update and requires `/var` refused. Its code has run only against a fake, and its IAM grants only through the IAM policy simulator, which cannot show whether a root volume replacement needs a further permission. The method refused the older release on an m9g.medium with a test kernel and init (2026-12-25), and the first release test with a published release must pass it on the deployment's image.
 
 ## The first deployment of the sealed image
 

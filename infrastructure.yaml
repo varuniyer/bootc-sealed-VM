@@ -366,6 +366,7 @@ Resources:
                   - ec2:DescribeVolumes
                   - ec2:DescribeImages
                   - ec2:DescribeSnapshots
+                  - ec2:DescribeReplaceRootVolumeTasks
                 Resource: '*'
               # The launch template tags a build instance's volumes with the instance's name, and
               # the build tags the snapshot and the AMI it creates with the VM AMI's name. A
@@ -440,6 +441,45 @@ Resources:
                   - ec2:RebootInstances
                   - ec2:TerminateInstances
                 Resource: '*'
+                Condition:
+                  StringEquals:
+                    ec2:ResourceTag/Name: bootc-release-test-vm
+              # The downgrade test snapshots the release test VM's volume, restores the snapshot as its root volume,
+              # and then restores the volume itself.
+              - Effect: Allow
+                Action: ec2:CreateSnapshot
+                Resource: !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:volume/*
+                Condition:
+                  StringEquals:
+                    ec2:ResourceTag/Name: bootc-release-test-vm
+              - Effect: Allow
+                Action: ec2:CreateSnapshot
+                Resource: !Sub arn:aws:ec2:${AWS::Region}::snapshot/*
+                Condition:
+                  StringEquals:
+                    aws:RequestTag/Name: bootc-release-test-vm
+              - Effect: Allow
+                Action: ec2:CreateReplaceRootVolumeTask
+                Resource:
+                  - !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:instance/*
+                  - !Sub arn:aws:ec2:${AWS::Region}::snapshot/*
+                Condition:
+                  StringEquals:
+                    ec2:ResourceTag/Name: bootc-release-test-vm
+              - Effect: Allow
+                Action: ec2:CreateReplaceRootVolumeTask
+                Resource:
+                  - !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:volume/*
+                  - !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:replace-root-volume-task/*
+              - Effect: Allow
+                Action: ec2:DeleteSnapshot
+                Resource: !Sub arn:aws:ec2:${AWS::Region}::snapshot/*
+                Condition:
+                  StringEquals:
+                    ec2:ResourceTag/Name: bootc-release-test-vm
+              - Effect: Allow
+                Action: ec2:DeleteVolume
+                Resource: !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:volume/*
                 Condition:
                   StringEquals:
                     ec2:ResourceTag/Name: bootc-release-test-vm
@@ -1264,6 +1304,10 @@ Resources:
               VolumeType: gp3
         TagSpecifications:
           - ResourceType: instance
+            Tags:
+              - Key: Name
+                Value: bootc-release-test-vm
+          - ResourceType: volume
             Tags:
               - Key: Name
                 Value: bootc-release-test-vm

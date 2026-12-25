@@ -23,6 +23,9 @@ const (
 	releaseTestUser   = "test"
 	// releaseTag is the key of the tag that holds a release number on the VM AMI and on the release test's VM.
 	releaseTag = "release"
+	// downgradeRefusal is what the console of the release test's VM holds once the TPM refuses /var to an older
+	// release at its release counter: PolicyNV, 0x149, answered with a policy failure, 0x126.
+	downgradeRefusal = "erofs-verity-image unlock-var: the TPM answered command 0x149 with code 0x126"
 	// stagingRootsFile names the file of Let's Encrypt's staging roots, under which the test VM's certificates chain.
 	stagingRootsFile = "letsencrypt/staging-roots.pem"
 )
@@ -49,9 +52,9 @@ func captureRows(commandLine ...string) ([][]string, error) {
 	return rows, err
 }
 
-// testRelease boots the candidate's snapshot on a new test VM, writes data there, and checks the services and the
-// data. Where the published release can run the test, it then repeats this on a VM of that release, updates the VM
-// to the candidate, and checks both again. Only a VM that a passed update test stopped is used again.
+// testRelease boots the candidate's snapshot on a new test VM, writes data, and checks the services and data. Where the
+// published release can run the test, it repeats this on that release's VM, updates it to the candidate, checks again,
+// and runs the downgrade test. Only a VM that a passed update test stopped is used again.
 func (b *build) testRelease(vmAMIName string, release int, snapshot string) (failure error) {
 	published, err := captureRows("aws", "ec2", "describe-images", "--owners", "self", "--filters", "Name=name,Values="+vmAMIName,
 		"--query", "Images[].[ImageId,Tags[?Key=='"+releaseTag+"'].Value|[0]]", "--output", "text")
@@ -275,8 +278,34 @@ func (b *build) testRelease(vmAMIName string, release int, snapshot string) (fai
 			return err
 		}
 	}
+	// Deferred first, this runs after the VM has stopped or ended. It deletes the downgrade test's snapshots and the
+	// release test's detached volumes, those that a stopped build left included.
+	defer func() {
+		for _, kind := range []struct{ list, identifiers, remove, identifierFlag, filter string }{
+			{"describe-snapshots", "Snapshots[].SnapshotId", "delete-snapshot", "--snapshot-id", "Name=status,Values=completed,pending,error"},
+			{"describe-volumes", "Volumes[].VolumeId", "delete-volume", "--volume-id", "Name=status,Values=available"},
+		} {
+			found, err := capture("aws", "ec2", kind.list, "--filters", "Name=tag:Name,Values="+commands.ReleaseTestName, kind.filter,
+				"--query", kind.identifiers, "--output", "text")
+			failure = errors.Join(failure, err)
+			for _, identifier := range strings.Fields(found) {
+				failure = errors.Join(failure, run("aws", "ec2", kind.remove, kind.identifierFlag, identifier))
+			}
+		}
+	}()
 	return onTestVM(updateVM, true, func(address string) error {
 		if err := writeAndCheck(publishedRelease, address); err != nil {
+			return err
+		}
+		volume, err := capture("aws", "ec2", "describe-instances", "--instance-ids", updateVM, "--query", "Reservations[0].Instances[0].BlockDeviceMappings[0].Ebs.VolumeId", "--output", "text")
+		if err != nil {
+			return err
+		}
+		beforeUpdate, err := capture("aws", "ec2", "create-snapshot",
+			"--volume-id", volume,
+			"--tag-specifications", "ResourceType=snapshot,Tags=[{Key=Name,Value="+commands.ReleaseTestName+"}]",
+			"--query", "SnapshotId", "--output", "text")
+		if err != nil {
 			return err
 		}
 		if err := b.publish(b.releaseTestBucket, release); err != nil {
@@ -287,20 +316,61 @@ func (b *build) testRelease(vmAMIName string, release int, snapshot string) (fai
 		if err := run("aws", "ec2", "reboot-instances", "--instance-ids", updateVM); err != nil {
 			return err
 		}
-		if err := retry(20, func() error {
-			console, err := capture("aws", "ec2", "get-console-output", "--latest", "--instance-id", updateVM, "--query", "Output", "--output", "text")
+		awaitConsole := func(line string) error {
+			return retry(20, func() error {
+				console, err := capture("aws", "ec2", "get-console-output", "--latest", "--instance-id", updateVM, "--query", "Output", "--output", "text")
+				if err != nil {
+					return err
+				}
+				if !strings.Contains(console, line) {
+					return fmt.Errorf("the test VM's console has yet to hold %q", line)
+				}
+				return nil
+			})
+		}
+		if err := awaitConsole("release " + strconv.Itoa(release) + " is the newest"); err != nil {
+			return err
+		}
+		checkCandidate := func() error {
+			if err := retry(10, func() error { return check(address) }); err != nil {
+				return fmt.Errorf("checking release %d: %w", release, err)
+			}
+			return nil
+		}
+		if err := checkCandidate(); err != nil {
+			return err
+		}
+		// The downgrade test restores the disk from before the update. A root volume replacement keeps the VM's NitroTPM and UEFI variables, so the TPM's counter outlasts the disk.
+		replaceRootVolume := func(source ...string) error {
+			task, err := capture(append([]string{"aws", "ec2", "create-replace-root-volume-task", "--instance-id", updateVM,
+				"--query", "ReplaceRootVolumeTask.ReplaceRootVolumeTaskId", "--output", "text"}, source...)...)
 			if err != nil {
 				return err
 			}
-			if !strings.Contains(console, "release "+strconv.Itoa(release)+" is the newest") {
-				return fmt.Errorf("the test VM has yet to run release %d", release)
-			}
-			return nil
-		}); err != nil {
+			return retry(10, func() error {
+				state, err := capture("aws", "ec2", "describe-replace-root-volume-tasks", "--replace-root-volume-task-ids", task,
+					"--query", "ReplaceRootVolumeTasks[0].TaskState", "--output", "text")
+				if err != nil || state != "succeeded" {
+					return errors.Join(err, fmt.Errorf("the root volume replacement is %q", state))
+				}
+				return nil
+			})
+		}
+		if err := run("aws", "ec2", "wait", "snapshot-completed", "--snapshot-ids", beforeUpdate); err != nil {
 			return err
 		}
-		if err := retry(10, func() error { return check(address) }); err != nil {
-			return fmt.Errorf("checking release %d: %w", release, err)
+		if err := replaceRootVolume("--snapshot-id", beforeUpdate); err != nil {
+			return err
+		}
+		if err := awaitConsole(downgradeRefusal); err != nil {
+			return fmt.Errorf("restoring the disk of release %s: %w", publishedRelease, err)
+		}
+		// The VM's own volume, with the data of the earlier releases, is restored for the next build.
+		if err := replaceRootVolume("--volume-id", volume, "--delete-replaced-root-volume"); err != nil {
+			return err
+		}
+		if err := checkCandidate(); err != nil {
+			return err
 		}
 		return run("aws", "ec2", "create-tags", "--resources", updateVM, "--tags", "Key="+releaseTag+",Value="+strconv.Itoa(release))
 	})
