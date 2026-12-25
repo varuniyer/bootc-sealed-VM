@@ -83,13 +83,13 @@ func signedManifest(file, publicKeyFile string) (string, error) {
 }
 
 // releaseContainer runs the command line in a container of the image with the release directory at releaseMount and
-// network access disabled.
+// network access disabled. erofs-verity-image run as PID 1 starts the initramfs's init, so podman's init takes PID 1.
 func releaseContainer(image string, options []string, commandLine ...string) error {
 	directory, err := filepath.Abs(releaseDirectory)
 	if err != nil {
 		return err
 	}
-	return run(append(append(append([]string{"podman", "run", "--rm", "--network=none", "-v", directory + ":" + releaseMount + ":Z"}, options...),
+	return run(append(append(append([]string{"podman", "run", "--rm", "--init", "--network=none", "-v", directory + ":" + releaseMount + ":Z"}, options...),
 		image), commandLine...)...)
 }
 
