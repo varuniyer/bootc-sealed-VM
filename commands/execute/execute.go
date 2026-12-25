@@ -40,3 +40,8 @@ func Output(command *exec.Cmd) (string, error) {
 	err := Run(command)
 	return stdout.String(), err
 }
+
+func TrimmedOutput(command *exec.Cmd) (string, error) {
+	output, err := Output(command)
+	return strings.TrimSpace(output), err
+}

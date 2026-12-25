@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"commands/kmskey"
 )
 
 // These are the signing algorithms and the message type that KMS takes.
@@ -77,16 +79,9 @@ func verifySignature(publicKeyFile, file, signatureFile string) error {
 }
 
 func writePublicKey(key, file string) error {
-	der, err := capture("aws", "kms", "get-public-key", "--key-id", key, "--query", "PublicKey", "--output", "text")
+	public, err := kmskey.PublicPEM(key)
 	if err != nil {
 		return err
 	}
-	decoded, err := base64.StdEncoding.DecodeString(der)
-	if err != nil {
-		return err
-	}
-	if _, err := x509.ParsePKIXPublicKey(decoded); err != nil {
-		return err
-	}
-	return os.WriteFile(file, pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: decoded}), 0o644)
+	return os.WriteFile(file, public, 0o644)
 }
