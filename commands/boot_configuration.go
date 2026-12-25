@@ -99,6 +99,22 @@ func BootConfiguration(stateDirectory string, runtimeDirectory string) bool {
 		return false
 	}
 
+	// TS_DEBUG_ENV_FILE in /etc/confined.json names this file for tailscaled. Only the release test VM's instance role
+	// selects Let's Encrypt's staging service. Each boot test starts from an empty /var and asks for new certificates
+	// of the same names, and production limits how often it issues them for one set of names.
+	parameterPath, ok := vmParameterPath()
+	if !ok {
+		return false
+	}
+	tailscaledEnvironment := ""
+	if parameterPath == ReleaseTestPath {
+		tailscaledEnvironment = "TS_DEBUG_ACME_DIRECTORY_URL=https://acme-staging-v02.api.letsencrypt.org/directory\n"
+	}
+	if !writeFile("/run/tailscaled-environment/environment", tailscaledEnvironment) {
+		logLine("Writing /run/tailscaled-environment/environment failed.")
+		return false
+	}
+
 	// confined appends each line of a service's arguments file to its command as one argument.
 	mailUser, ok := fetchWord("mail-user")
 	if !ok {

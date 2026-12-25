@@ -317,7 +317,8 @@
     {
       "name": "tailscaled",
       "environment": [
-        "TS_NO_LOGS_NO_SUPPORT=true"
+        "TS_NO_LOGS_NO_SUPPORT=true",
+        "TS_DEBUG_ENV_FILE=/run/tailscaled-environment/environment"
       ],
       "restart": true,
       "command": [

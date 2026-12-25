@@ -281,6 +281,33 @@ func TestStorePendingSecrets(t *testing.T) {
 	}
 }
 
+func TestOnlyTheReleaseTestVMTakesStagingCertificates(t *testing.T) {
+	for role, expected := range map[string]string{
+		"bootc-vm":              "",
+		"bootc-release-test-vm": "TS_DEBUG_ACME_DIRECTORY_URL=https://acme-staging-v02.api.letsencrypt.org/directory\n",
+	} {
+		m := installFakeMachine(t)
+		fetchInstanceRole = func() (string, bool) { return role, true }
+		path := "/bootc-vm/"
+		if role == "bootc-release-test-vm" {
+			path = "/bootc-release-test/"
+		}
+		m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"`+path+`"}`] = `{"Parameters":[]}`
+		for key, value := range map[string]string{
+			"domain": "test.example", "acme-email": "a@test.example", "website-alias-domains": "www.test.example", "mail-alias-domains": ",",
+			"mail-user": "test", "dkim-selector": "test", "relay-host": "relay.test.example", "relay-username": "RELEASETESTRELAYUSER",
+			"mta-sts-mode": "testing", "mta-sts-max-age": "86400",
+		} {
+			m.awsAnswers[`ssm AmazonSSM.GetParameter {"Name":"`+path+key+`","WithDecryption":true}`] = `{"Parameter":{"Value":"` + value + `"}}`
+		}
+		// The boot stops later, at the secrets that the fake's secret store lacks.
+		BootConfiguration("/state", "/run/boot-configuration")
+		if written, ok := m.files["/run/tailscaled-environment/environment"]; !ok || written != expected {
+			t.Errorf("role %s wrote %q, %v, want %q; logs %q", role, written, ok, expected, m.logs)
+		}
+	}
+}
+
 func TestParameterPathFollowsTheRole(t *testing.T) {
 	m := installFakeMachine(t)
 	fetchInstanceRole = func() (string, bool) { return "bootc-release-test-vm", true }
