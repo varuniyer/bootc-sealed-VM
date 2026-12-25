@@ -300,3 +300,25 @@ func TestProvisionAsksForNoSecretBeforeABuilderIsPublished(t *testing.T) {
 		t.Errorf("provision returned %q and wrote %v", failure, writes)
 	}
 }
+
+func TestProvisionStopsBeforeABuildWithoutWhatTheReleaseTestTakes(t *testing.T) {
+	for name, missing := range map[string]struct {
+		remove func(*fakeAccount)
+		want   string
+	}{
+		"domain": {func(account *fakeAccount) { account.settings.ReleaseTestDomain = nil }, "RELEASE_TEST_DOMAIN"},
+		"key": {func(account *fakeAccount) {
+			delete(account.parameters, account.settings.BuildParameterPath+account.settings.ReleaseTestTailscaleKeyParameter)
+		}, "set-release-test-tailscale-key"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			account := newFakeAccount(t)
+			missing.remove(account)
+			calls := len(account.aws.Calls)
+			failure := account.environment().provision()
+			if !strings.Contains(failure, missing.want) || len(account.writes(calls)) != 0 {
+				t.Errorf("provision gave %q and wrote %v", failure, account.writes(calls))
+			}
+		})
+	}
+}

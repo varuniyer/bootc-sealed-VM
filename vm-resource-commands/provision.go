@@ -51,6 +51,17 @@ func (env environment) provision() string {
 		machine.Log("The VM exists, so provision changes nothing. Run ./vm-resources apply-settings, change-mail-password, or change-relay-password to change it, or deprovision to remove it (see README).")
 		return ""
 	}
+	// Each build tests its release before publishing it, and a build whose test lacks either of these publishes nothing.
+	if s.ReleaseTestDomain == nil {
+		return "settings.json must set RELEASE_TEST_DOMAIN, which the release test takes. Set it, commit, and push main (see README)"
+	}
+	_, keyStored, failure := parameters.Fetch(s.BuildParameterPath, s.ReleaseTestTailscaleKeyParameter)
+	if failure != "" {
+		return failure
+	}
+	if !keyStored {
+		return "the release test's Tailscale auth key is missing. Run ./vm-resources set-release-test-tailscale-key first (see README)"
+	}
 	secretParameters := []struct {
 		parameter string
 		secret    string

@@ -49,6 +49,7 @@ type Settings struct {
 	PublisherInstanceName            string
 	BuildParameterPath               string
 	BuilderDigestParameter           string
+	ReleaseTestDomain                *string
 	ReleaseTestTailscaleKeyParameter string
 	VMParameterPath                  string
 }
@@ -161,7 +162,7 @@ func listFailure(key string, items []string, present bool) string {
 	return ""
 }
 
-// Load reads the settings file at path. It rejects an unknown key, a missing key, an empty string,
+// Load reads the settings file at path. It rejects an unknown key, a missing key other than RELEASE_TEST_DOMAIN, an empty string,
 // a number below 1, an empty or repeated list item, an MTA-STS mode outside RFC 8461, and an empty
 // WEBSITE_ALIAS_DOMAINS, whose domains are the address of the Caddyfile's redirect site.
 func Load(path string) (Settings, string) {
@@ -259,7 +260,13 @@ func Load(path string) (Settings, string) {
 		case "BUILDER_DIGEST_PARAMETER":
 			settings.BuilderDigestParameter, failure = readText(content, at, key, settings.BuilderDigestParameter)
 		case "RELEASE_TEST_DOMAIN":
-			// The operator adds this key to turn on the release test, and build-image alone reads it.
+			// Load accepts a file without this setting, so that the commands before provision run while the operator
+			// chooses the domain.
+			var domain string
+			if domain, failure = readText(content, at, key, ""); failure == "" {
+				failure = textFailure(key, domain)
+				settings.ReleaseTestDomain = &domain
+			}
 		case "RELEASE_TEST_TAILSCALE_KEY_PARAMETER":
 			settings.ReleaseTestTailscaleKeyParameter, failure = readText(content, at, key, settings.ReleaseTestTailscaleKeyParameter)
 		case "BUILD_PARAMETER_PATH":

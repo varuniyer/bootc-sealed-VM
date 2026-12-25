@@ -7,5 +7,6 @@ It also stops every build, deletes the VM AMI and a release test's candidate AMI
 It names the loss and proceeds only after you type `bootc-sealed-VM`. A rerun finishes a run that stopped, and with nothing of `provision`'s left it changes nothing. Follow these steps to reprovision the VM:
 1. Run `./vm-resources deprovision`.
 2. Delete the `bootc-vm` machine in the Tailscale admin console, so the new VM takes its name, and generate a new one-time auth key.
-3. Run `./vm-resources provision`.
-4. Connect as [Access](access.md) describes.
+3. Run `./vm-resources set-release-test-tailscale-key`, because `deprovision` deleted the stored key.
+4. Run `./vm-resources provision`.
+5. Connect as [Access](access.md) describes.

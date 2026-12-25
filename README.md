@@ -16,10 +16,11 @@ You need an AWS account, a domain on deSEC, and a Tailscale tailnet with MagicDN
    ```bash
    go -C commands run ./build-vm-resources
    ```
-2. Edit `settings.json`, then commit the change. [Deployment & Configuration](docs/deployment.md#1-prepare-the-machine-accounts-and-settings) describes each setting.
-3. Reserve the VM's address:
+2. Edit `settings.json`, adding `RELEASE_TEST_DOMAIN`, then commit the change. [Deployment & Configuration](docs/deployment.md#1-prepare-the-machine-accounts-and-settings) describes each setting and the release test's tailnet.
+3. Reserve the VM's address, and store a reusable auth key of the release test's tailnet:
    ```bash
    ./vm-resources reserve-address
+   ./vm-resources set-release-test-tailscale-key
    ```
 4. Create this repository's, the website's, and the six projects' CodeCommit repositories and push `main` to each. The commands below push this repository, and [Deployment & Configuration](docs/deployment.md#1-prepare-the-machine-accounts-and-settings) covers the other seven:
    ```bash

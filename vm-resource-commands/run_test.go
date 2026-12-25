@@ -133,6 +133,8 @@ func TestRunStoresTheReleaseTestTailscaleKey(t *testing.T) {
 	useRunAccount(t, account)
 	machine.UseTerminal(func(string, bool) (string, string) { return "tskey-test", "" })
 	name := account.settings.BuildParameterPath + account.settings.ReleaseTestTailscaleKeyParameter
+	// The command runs before the first provision, on an account whose key is deleted.
+	delete(account.parameters, name)
 	if status := Run([]string{"set-release-test-tailscale-key"}); status != 0 || account.parameters[name].value != "tskey-test" {
 		t.Fatalf("set-release-test-tailscale-key returned %d, stored %q", status, account.parameters[name].value)
 	}

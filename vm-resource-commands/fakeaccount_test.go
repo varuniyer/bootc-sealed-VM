@@ -126,9 +126,13 @@ func newFakeAccount(t *testing.T) *fakeAccount {
 	deploymentSettings.MailUser = "mailbox"
 	deploymentSettings.WebsiteAliasDomains = []string{"example.net", "www.example.org"}
 	deploymentSettings.MailAliasDomains = []string{"example.net"}
+	deploymentSettings.ReleaseTestDomain = aws.String("test.example")
 	account := &fakeAccount{
 		t: t, desec: desecfake.New(t, "example.org", "example.net"), settings: deploymentSettings,
-		parameters:   map[string]fakeParameter{deploymentSettings.BuildParameterPath + deploymentSettings.BuilderDigestParameter: {value: "sha256:0123"}},
+		parameters: map[string]fakeParameter{
+			deploymentSettings.BuildParameterPath + deploymentSettings.BuilderDigestParameter:           {value: "sha256:0123"},
+			deploymentSettings.BuildParameterPath + deploymentSettings.ReleaseTestTailscaleKeyParameter: {value: "tskey-auth-test"},
+		},
 		repositories: map[string]bool{},
 		addresses:    []ec2types.Address{{AllocationId: aws.String("eipalloc-1"), PublicIp: aws.String("192.0.2.7")}},
 		keys:         map[string]*fakeKey{}, aliases: map[string]string{}, changeSets: map[string]*fakeChangeSet{},
