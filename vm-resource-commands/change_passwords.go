@@ -44,7 +44,7 @@ func (env environment) changeMailPassword() string {
 }
 
 // smtpUserName names the IAM user whose access key logs solomail in to SES's SMTP interface.
-const smtpUserName = "bootc-ses-smtp"
+const smtpUserName = "sealed-go-linux-ses-smtp"
 
 // newRelayLogin gives smtpUserName one new access key, which replaces the user's earlier keys, and
 // returns the key's ID with the relay password that SES derives from its secret. The user may send

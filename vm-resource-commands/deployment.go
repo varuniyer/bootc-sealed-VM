@@ -17,7 +17,7 @@ const (
 	vmName       = "sealed-go-linux-vm"
 	dkimSelector = "mail"
 	// addressName tags the VM's Elastic IP address, which provision and apply-settings find by it.
-	addressName = "bootc-ip"
+	addressName = "sealed-go-linux-ip"
 	// vmDesecTokenName names the deSEC token that solomail writes its DNS records through.
 	vmDesecTokenName = "solomail"
 )
@@ -112,7 +112,7 @@ func findVMAMI(name string) (machine.Image, bool, string) {
 	return images[0], true, ""
 }
 
-// findAddress returns the bootc-ip address, which reserve-address allocates.
+// findAddress returns the sealed-go-linux-ip address, which reserve-address allocates.
 func findAddress() (machine.Address, string) {
 	addresses, failure := machine.DescribeAddressesNamed(addressName)
 	if failure != "" {

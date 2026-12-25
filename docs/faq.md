@@ -37,7 +37,7 @@ Run `./vm-resources change-mail-password` from a machine on the tailnet. It chan
 
 ## How do I change the relay password?
 
-Run `./vm-resources change-relay-password`. It gives the IAM user `bootc-ses-smtp` a new access key and deletes the old one. It sends the VM the relay password, which SES derives from the new key's secret, through `pending-secrets`. It records the key's ID and reboots the VM. Each run while no relay password is pending makes another key, and a run that stopped sends the pending one.
+Run `./vm-resources change-relay-password`. It gives the IAM user `sealed-go-linux-ses-smtp` a new access key and deletes the old one. It sends the VM the relay password, which SES derives from the new key's secret, through `pending-secrets`. It records the key's ID and reboots the VM. Each run while no relay password is pending makes another key, and a run that stopped sends the pending one.
 
 ## How do I rotate the signing keys?
 

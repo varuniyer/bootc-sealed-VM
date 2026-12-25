@@ -64,7 +64,7 @@ func TestRunReservesTheAddressOnce(t *testing.T) {
 	useRunAccount(t, account)
 	var log bytes.Buffer
 	machine.UseLog(&log)
-	if status := Run([]string{"reserve-address"}); status != 0 || len(account.addresses) != 1 || log.String() != "reserve-address allocated 192.0.2.8 as bootc-ip.\n" {
+	if status := Run([]string{"reserve-address"}); status != 0 || len(account.addresses) != 1 || log.String() != "reserve-address allocated 192.0.2.8 as sealed-go-linux-ip.\n" {
 		t.Fatalf("reserve-address returned %d, addresses %v, log %q", status, account.addresses, log.String())
 	}
 	calls := len(account.aws.Calls)

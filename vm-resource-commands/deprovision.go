@@ -11,7 +11,7 @@ import (
 	"vm-resources/text"
 )
 
-// deprovision removes the deployment once the operator confirms the loss. It keeps the bootc-ip
+// deprovision removes the deployment once the operator confirms the loss. It keeps the sealed-go-linux-ip
 // address, the CodeCommit repositories that builds clone, the MX records, and mail.<DOMAIN>'s A record. With nothing else of provision's left, it changes nothing.
 func (env environment) deprovision() string {
 	s := env.settings

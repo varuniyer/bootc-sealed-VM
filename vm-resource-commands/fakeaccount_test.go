@@ -391,7 +391,7 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 	case *ec2.AllocateAddressInput:
 		if len(request.TagSpecifications) != 1 || request.TagSpecifications[0].ResourceType != ec2types.ResourceTypeElasticIp ||
 			len(request.TagSpecifications[0].Tags) != 1 || aws.ToString(request.TagSpecifications[0].Tags[0].Key) != "Name" ||
-			aws.ToString(request.TagSpecifications[0].Tags[0].Value) != "bootc-ip" {
+			aws.ToString(request.TagSpecifications[0].Tags[0].Value) != "sealed-go-linux-ip" {
 			account.t.Fatalf("AllocateAddress took tags %+v", request.TagSpecifications)
 		}
 		address := ec2types.Address{AllocationId: aws.String(account.newID("eipalloc")), PublicIp: aws.String("192.0.2.8")}

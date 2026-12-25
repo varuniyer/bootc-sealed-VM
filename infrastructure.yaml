@@ -906,7 +906,7 @@ Resources:
   FedoraImagePolicy:
     Type: AWS::IAM::ManagedPolicy
     Properties:
-      ManagedPolicyName: bootc-fedora-images
+      ManagedPolicyName: sealed-go-linux-fedora-images
       PolicyDocument:
         Version: '2012-10-17'
         Statement:
