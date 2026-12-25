@@ -6,6 +6,7 @@ package main
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"runtime"
@@ -26,8 +27,17 @@ func newBuilder(sourcesDirectory, sysroot, work string) (*builder, error) {
 }
 
 func main() {
-	err := errors.New("usage: build-toolchain cross <signing keys> <sources> <sysroot> <work> | native <sources> <work>")
+	err := errors.New("usage: build-toolchain cross <signing keys> <sources> <sysroot> <work> | native <sources> <work> | versions")
 	switch arguments := os.Args[1:]; {
+	case len(arguments) == 1 && arguments[0] == "versions":
+		err = nil
+		for _, s := range sources {
+			var fetched newestRelease
+			if fetched, err = s.fetchNewestRelease(); err != nil {
+				break
+			}
+			fmt.Println(s.name, fetched.version, fetched.address)
+		}
 	case len(arguments) == 3 && arguments[0] == "native":
 		var b *builder
 		if err = os.MkdirAll(arguments[2], 0o755); err == nil {

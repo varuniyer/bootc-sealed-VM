@@ -199,6 +199,44 @@ func checkCPANEntry(list, author, name, file string) error {
 	return nil
 }
 
+// newestRelease is the newest release that a source's index names. Only Perl's names an upload to PAUSE.
+type newestRelease struct {
+	version, address string
+	perl             *perlUpload
+}
+
+// perlUpload is the uploading PAUSE account's directory, the archive's name, and the signed CHECKSUMS there.
+type perlUpload struct{ author, archive, checksums string }
+
+func (s source) fetchNewestRelease() (newestRelease, error) {
+	var answer string
+	var err error
+	if s.signature == "tag" {
+		answer, err = execute.Output(exec.Command("git", "ls-remote", "--tags", "--refs", s.url))
+	} else {
+		answer, err = fetch.Text(s.index)
+	}
+	if err != nil {
+		return newestRelease{}, err
+	}
+	if s.signature == "checksums" {
+		// The answer names a release's upload to a PAUSE account. PAUSE signs the CHECKSUMS of every account, so the
+		// list vouches for the upload, and the release managers' accounts here vouch for the uploader.
+		match := perlDownload.FindStringSubmatch(answer)
+		if match == nil || !slices.Contains([]string{"BOOK", "HAARG", "LEONT", "PEVANS", "SHAY"}, match[3]) {
+			return newestRelease{}, errors.New("MetaCPAN must name a stable Perl of a release manager")
+		}
+		author, archive := match[1]+"/"+match[2]+"/"+match[3], "perl-"+match[4]+".tar.gz"
+		base := "https://www.cpan.org/authors/id/" + author + "/"
+		return newestRelease{match[4], base + archive, &perlUpload{author, archive, base + "CHECKSUMS"}}, nil
+	}
+	version, ok := s.newestVersion(answer)
+	if !ok {
+		return newestRelease{}, errors.New(s.index + " must name a release of " + s.name)
+	}
+	return newestRelease{version: version, address: s.address(version)}, nil
+}
+
 // fetchSources downloads and unpacks the newest release of each source as outputDirectory/<name>. A
 // signature covers only the contents, so the archive must hold the directory of its release.
 func fetchSources(keysDirectory, outputDirectory string) error {
@@ -212,30 +250,16 @@ func fetchSources(keysDirectory, outputDirectory string) error {
 			return err
 		}
 		keyFile := filepath.Join(keysDirectory, s.keys)
-		var answer string
-		if s.signature == "tag" {
-			answer, err = execute.Output(exec.Command("git", "ls-remote", "--tags", "--refs", s.url))
-		} else {
-			answer, err = fetch.Text(s.index)
-		}
+		fetched, err := s.fetchNewestRelease()
 		if err != nil {
 			return err
 		}
-		var version, archive string
-		if s.signature == "checksums" {
-			// The answer names a release's upload to a PAUSE account. PAUSE signs the CHECKSUMS of every account, so the
-			// list vouches for the upload, and the release managers' accounts here vouch for the uploader.
-			match := perlDownload.FindStringSubmatch(answer)
-			if match == nil || !slices.Contains([]string{"BOOK", "HAARG", "LEONT", "PEVANS", "SHAY"}, match[3]) {
-				return errors.New("MetaCPAN must name a stable Perl of a release manager")
-			}
-			author := match[1] + "/" + match[2] + "/" + match[3]
-			version = match[4]
-			name := "perl-" + version + ".tar.gz"
-			base := "https://www.cpan.org/authors/id/" + author + "/"
-			archive = filepath.Join(work, name)
+		version := fetched.version
+		var archive string
+		if perl := fetched.perl; perl != nil {
+			archive = filepath.Join(work, perl.archive)
 			list, checked := filepath.Join(work, "CHECKSUMS"), filepath.Join(work, "checked")
-			if err := fetch.ToDirectory(work, base+name, base+"CHECKSUMS"); err != nil {
+			if err := fetch.ToDirectory(work, fetched.address, perl.checksums); err != nil {
 				return err
 			}
 			if err := signed.Cleartext(keyFile, list, checked); err != nil {
@@ -245,21 +269,17 @@ func fetchSources(keysDirectory, outputDirectory string) error {
 			if err != nil {
 				return err
 			}
-			if err := checkCPANEntry(string(content), author, name, archive); err != nil {
+			if err := checkCPANEntry(string(content), perl.author, perl.archive, archive); err != nil {
 				return err
 			}
 		} else {
-			var ok bool
-			if version, ok = s.newestVersion(answer); !ok {
-				return errors.New(s.index + " must name a release of " + s.name)
-			}
-			url := s.address(version)
+			address := fetched.address
 			switch s.signature {
 			case "tar":
-				archive, err = signed.Tar(keyFile, url, work)
+				archive, err = signed.Tar(keyFile, address, work)
 			case "tag":
 				clone, tag := filepath.Join(work, "clone"), "v"+version
-				if err := execute.Run(exec.Command("git", "clone", "-q", "--depth", "1", "--branch", tag, url, clone)); err != nil {
+				if err := execute.Run(exec.Command("git", "clone", "-q", "--depth", "1", "--branch", tag, address, clone)); err != nil {
 					return err
 				}
 				object, err := execute.Output(exec.Command("git", "-C", clone, "cat-file", "tag", tag))
@@ -287,8 +307,8 @@ func fetchSources(keysDirectory, outputDirectory string) error {
 					return err
 				}
 			default:
-				archive = filepath.Join(work, filepath.Base(url))
-				if err = fetch.ToDirectory(work, url, url+s.signature); err == nil {
+				archive = filepath.Join(work, filepath.Base(address))
+				if err = fetch.ToDirectory(work, address, address+s.signature); err == nil {
 					err = signed.Detached(keyFile, archive+s.signature, archive)
 				}
 			}
