@@ -57,7 +57,7 @@ func TestReleaseTestBootsTheCandidateAndUpdatesTheTestVM(t *testing.T) {
 	}
 	order := []string{"--key latest", "register-image --name bootc-vm-candidate", "--image-id ami-candidate", "get-console-output --latest --instance-id i-candidate", "--upload-file release-test-token",
 		"terminate-instances --instance-ids i-candidate", "wait instance-terminated --instance-ids i-candidate",
-		"run-instances --launch-template LaunchTemplateName=bootc-release-test-vm --image-id ami-1",
+		"run-instances --launch-template LaunchTemplateName=sealed-go-linux-release-test-vm --image-id ami-1",
 		"--upload-file release-test-token", "create-snapshot --volume-id vol-own", "--bucket test-bucket --key releases/4/image", "reboot-instances", "get-console-output",
 		"--snapshot-id snap-before", "get-console-output", "--volume-id vol-own --delete-replaced-root-volume", "SEARCH SUBJECT",
 		"create-tags --resources i-new --tags Key=release,Value=4", "stop-instances --instance-ids i-new", "deregister-image --image-id ami-candidate"}

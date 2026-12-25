@@ -248,7 +248,7 @@ Resources:
   ReleaseTestBucket:
     Type: AWS::S3::Bucket
     Properties:
-      BucketName: !Sub bootc-release-test-${AWS::AccountId}
+      BucketName: !Sub sealed-go-linux-release-test-${AWS::AccountId}
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true
@@ -443,7 +443,7 @@ Resources:
                 Resource: '*'
                 Condition:
                   StringEquals:
-                    ec2:ResourceTag/Name: bootc-release-test-vm
+                    ec2:ResourceTag/Name: sealed-go-linux-release-test-vm
               # The downgrade test snapshots the release test VM's volume, restores the snapshot as its root volume,
               # and then restores the volume itself.
               - Effect: Allow
@@ -451,13 +451,13 @@ Resources:
                 Resource: !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:volume/*
                 Condition:
                   StringEquals:
-                    ec2:ResourceTag/Name: bootc-release-test-vm
+                    ec2:ResourceTag/Name: sealed-go-linux-release-test-vm
               - Effect: Allow
                 Action: ec2:CreateSnapshot
                 Resource: !Sub arn:aws:ec2:${AWS::Region}::snapshot/*
                 Condition:
                   StringEquals:
-                    aws:RequestTag/Name: bootc-release-test-vm
+                    aws:RequestTag/Name: sealed-go-linux-release-test-vm
               - Effect: Allow
                 Action: ec2:CreateReplaceRootVolumeTask
                 Resource:
@@ -465,7 +465,7 @@ Resources:
                   - !Sub arn:aws:ec2:${AWS::Region}::snapshot/*
                 Condition:
                   StringEquals:
-                    ec2:ResourceTag/Name: bootc-release-test-vm
+                    ec2:ResourceTag/Name: sealed-go-linux-release-test-vm
               - Effect: Allow
                 Action: ec2:CreateReplaceRootVolumeTask
                 Resource:
@@ -476,13 +476,13 @@ Resources:
                 Resource: !Sub arn:aws:ec2:${AWS::Region}::snapshot/*
                 Condition:
                   StringEquals:
-                    ec2:ResourceTag/Name: bootc-release-test-vm
+                    ec2:ResourceTag/Name: sealed-go-linux-release-test-vm
               - Effect: Allow
                 Action: ec2:DeleteVolume
                 Resource: !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:volume/*
                 Condition:
                   StringEquals:
-                    ec2:ResourceTag/Name: bootc-release-test-vm
+                    ec2:ResourceTag/Name: sealed-go-linux-release-test-vm
               - Effect: Allow
                 Action: iam:PassRole
                 Resource: !GetAtt ReleaseTestRole.Arn
@@ -522,7 +522,7 @@ Resources:
   ReleaseTestSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Properties:
-      GroupName: bootc-release-test-vm
+      GroupName: sealed-go-linux-release-test-vm
       GroupDescription: Caddy from the build instances
       SecurityGroupIngress:
         - IpProtocol: tcp
@@ -1250,7 +1250,7 @@ Resources:
   ReleaseTestRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: bootc-release-test-vm
+      RoleName: sealed-go-linux-release-test-vm
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -1276,13 +1276,13 @@ Resources:
   ReleaseTestInstanceProfile:
     Type: AWS::IAM::InstanceProfile
     Properties:
-      InstanceProfileName: bootc-release-test-vm
+      InstanceProfileName: sealed-go-linux-release-test-vm
       Roles:
         - !Ref ReleaseTestRole
   ReleaseTestLaunchTemplate:
     Type: AWS::EC2::LaunchTemplate
     Properties:
-      LaunchTemplateName: bootc-release-test-vm
+      LaunchTemplateName: sealed-go-linux-release-test-vm
       LaunchTemplateData:
         IamInstanceProfile:
           Arn: !GetAtt ReleaseTestInstanceProfile.Arn
@@ -1306,11 +1306,11 @@ Resources:
           - ResourceType: instance
             Tags:
               - Key: Name
-                Value: bootc-release-test-vm
+                Value: sealed-go-linux-release-test-vm
           - ResourceType: volume
             Tags:
               - Key: Name
-                Value: bootc-release-test-vm
+                Value: sealed-go-linux-release-test-vm
 
   # Each port that admits traffic here must stay in confined.json's lists, because the VM's packet filter drops the rest.
   VmSecurityGroup:

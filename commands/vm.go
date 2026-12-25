@@ -7,7 +7,7 @@ import (
 
 // ReleaseTestName names the release test's VM, its instance role, and its launch template, and ReleaseTestPath
 // is the Parameter Store path of that VM's keys.
-const ReleaseTestName, ReleaseTestPath = "bootc-release-test-vm", "/sealed-go-linux-release-test/"
+const ReleaseTestName, ReleaseTestPath = "sealed-go-linux-release-test-vm", "/sealed-go-linux-release-test/"
 
 // Filter is one filter of an EC2 describe call, with one value.
 type Filter struct{ Name, Value string }

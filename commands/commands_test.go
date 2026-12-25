@@ -283,13 +283,13 @@ func TestStorePendingSecrets(t *testing.T) {
 
 func TestOnlyTheReleaseTestVMTakesStagingCertificates(t *testing.T) {
 	for role, expected := range map[string]string{
-		"bootc-vm":              "",
-		"bootc-release-test-vm": "TS_DEBUG_ACME_DIRECTORY_URL=https://acme-staging-v02.api.letsencrypt.org/directory\n",
+		"bootc-vm":                        "",
+		"sealed-go-linux-release-test-vm": "TS_DEBUG_ACME_DIRECTORY_URL=https://acme-staging-v02.api.letsencrypt.org/directory\n",
 	} {
 		m := installFakeMachine(t)
 		fetchInstanceRole = func() (string, bool) { return role, true }
 		path := "/sealed-go-linux-vm/"
-		if role == "bootc-release-test-vm" {
+		if role == "sealed-go-linux-release-test-vm" {
 			path = "/sealed-go-linux-release-test/"
 		}
 		m.awsAnswers[`ssm AmazonSSM.GetParametersByPath {"Path":"`+path+`"}`] = `{"Parameters":[]}`
@@ -310,7 +310,7 @@ func TestOnlyTheReleaseTestVMTakesStagingCertificates(t *testing.T) {
 
 func TestParameterPathFollowsTheRole(t *testing.T) {
 	m := installFakeMachine(t)
-	fetchInstanceRole = func() (string, bool) { return "bootc-release-test-vm", true }
+	fetchInstanceRole = func() (string, bool) { return "sealed-go-linux-release-test-vm", true }
 	m.awsAnswers[`ssm AmazonSSM.GetParameter {"Name":"/sealed-go-linux-release-test/domain","WithDecryption":true}`] = `{"Parameter":{"Value":"test.example"}}`
 	if value, ok := readParameterValue("domain"); !ok || value != "test.example" {
 		t.Errorf("readParameterValue = %q, %v", value, ok)
