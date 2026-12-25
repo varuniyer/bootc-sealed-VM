@@ -185,13 +185,17 @@ func (b *build) buildAndPublish() error {
 			return err
 		}
 	}
-	if err := b.testRelease(vmAMIName, release); err != nil {
+	err = b.testRelease(vmAMIName, release, snapshot)
+	if err == nil {
+		err = b.publish(b.releaseBucket, release)
+	}
+	if err != nil {
+		return errors.Join(err, run("aws", "ec2", "delete-snapshot", "--snapshot-id", snapshot))
+	}
+	if err := removeAMI(vmAMIName); err != nil {
 		return err
 	}
-	if err := b.publish(b.releaseBucket, release); err != nil {
-		return err
-	}
-	if err := b.replaceAMI(vmAMIName, release, snapshot); err != nil {
+	if _, err := b.registerAMI(vmAMIName, snapshot, release); err != nil {
 		return err
 	}
 	return b.publishReleaseOfBuild()

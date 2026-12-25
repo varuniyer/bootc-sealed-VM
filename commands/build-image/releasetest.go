@@ -47,20 +47,20 @@ func captureRows(commandLine ...string) ([][]string, error) {
 	return rows, err
 }
 
-// testRelease boots the newest published release on the test VM, writes data there, updates the VM to the
-// candidate, and checks the services and the data. It skips the test where the published release predates it.
-// Only a VM that a passed test stopped, holding the newest published release, is used again.
-func (b *build) testRelease(vmAMIName string, release int) (failure error) {
+// testRelease boots the candidate's snapshot on a new test VM, writes data there, and checks the services and the
+// data. Where the published release can run the test, it then repeats this on a VM of that release, updates the VM
+// to the candidate, and checks both again. Only a VM that a passed update test stopped is used again.
+func (b *build) testRelease(vmAMIName string, release int, snapshot string) (failure error) {
 	published, err := captureRows("aws", "ec2", "describe-images", "--owners", "self", "--filters", "Name=name,Values="+vmAMIName,
 		"--query", "Images[].[ImageId,Tags[?Key=='"+releaseTag+"'].Value|[0]]", "--output", "text")
 	if err != nil {
 		return err
 	}
-	if len(published) != 1 || len(published[0]) != 2 || published[0][1] == "None" {
-		fmt.Println("The published VM AMI lacks a release tag, which marks a release that can run the test, so the release is published untested.")
-		return nil
+	// The release tag marks a published release that can run the test.
+	var publishedImage, publishedRelease string
+	if len(published) == 1 && len(published[0]) == 2 && published[0][1] != "None" {
+		publishedImage, publishedRelease = published[0][0], published[0][1]
 	}
-	publishedRelease := published[0][1]
 	authKey, err := capture("aws", "ssm", "get-parameters", "--names", b.settings["BUILD_PARAMETER_PATH"]+b.settings["RELEASE_TEST_TAILSCALE_KEY_PARAMETER"],
 		"--with-decryption", "--query", "Parameters[].Value", "--output", "text")
 	if err != nil {
@@ -108,7 +108,7 @@ func (b *build) testRelease(vmAMIName string, release int) (failure error) {
 			return err
 		}
 	}
-	// A candidate that an earlier test left would otherwise install on the VM's first boot.
+	// A candidate that an earlier test left would otherwise install on a test VM's first boot.
 	if err := run("aws", "s3api", "delete-object", "--bucket", b.releaseTestBucket, "--key", "latest"); err != nil {
 		return err
 	}
@@ -119,46 +119,23 @@ func (b *build) testRelease(vmAMIName string, release int) (failure error) {
 	if err != nil {
 		return err
 	}
-	var vmID string
+	// Every other test VM is terminated, so one VM at a time serves the tailnet's Services.
+	var updateVM string
+	var stale []string
 	for _, instance := range instances {
 		if len(instance) != 3 {
 			return fmt.Errorf("describe-instances answered %q", instance)
 		}
-		if vmID == "" && strings.HasPrefix(instance[1], "stop") && instance[2] == publishedRelease {
-			vmID = instance[0]
+		if updateVM == "" && strings.HasPrefix(instance[1], "stop") && instance[2] == publishedRelease {
+			updateVM = instance[0]
 			continue
 		}
-		if err := run("aws", "ec2", "terminate-instances", "--instance-ids", instance[0]); err != nil {
-			return err
-		}
+		stale = append(stale, instance[0])
 	}
-	if vmID == "" {
-		if vmID, err = capture("aws", "ec2", "run-instances", "--launch-template", "LaunchTemplateName="+commands.ReleaseTestName, "--image-id", published[0][0],
-			"--instance-type", b.settings["VM_INSTANCE_TYPE"], "--query", "Instances[0].InstanceId", "--output", "text"); err != nil {
+	if len(stale) > 0 {
+		if err := terminate(stale...); err != nil {
 			return err
 		}
-	} else {
-		if err := run("aws", "ec2", "wait", "instance-stopped", "--instance-ids", vmID); err != nil {
-			return err
-		}
-		if err := run("aws", "ec2", "start-instances", "--instance-ids", vmID); err != nil {
-			return err
-		}
-	}
-	defer func() {
-		verb := "stop-instances"
-		if failure != nil {
-			verb = "terminate-instances"
-		}
-		failure = errors.Join(failure, run("aws", "ec2", verb, "--instance-ids", vmID))
-	}()
-
-	if err := run("aws", "ec2", "wait", "instance-running", "--instance-ids", vmID); err != nil {
-		return err
-	}
-	address, err := capture("aws", "ec2", "describe-instances", "--instance-ids", vmID, "--query", "Reservations[0].Instances[0].PrivateIpAddress", "--output", "text")
-	if err != nil {
-		return err
 	}
 	// The files keep the key and the password off the command lines. A node whose state is in memory is ephemeral.
 	for file, content := range map[string]string{
@@ -194,7 +171,7 @@ func (b *build) testRelease(vmAMIName string, release int) (failure error) {
 	file := "https://david." + node.MagicDNSSuffix + "/files/release-test-" + token
 	solomail := "solomail." + node.MagicDNSSuffix
 	mailbox := "imaps://" + solomail + "/INBOX"
-	check := func() error {
+	check := func(address string) error {
 		content, err := capture(append(curl, file)...)
 		if err != nil || content != token {
 			return errors.Join(err, fmt.Errorf("DAVid returned %q", content))
@@ -216,40 +193,119 @@ func (b *build) testRelease(vmAMIName string, release int) (failure error) {
 		}
 		return nil
 	}
-	if err := retry(20, func() error {
-		if err := run(append(curl, "--upload-file", "release-test-token", file)...); err != nil {
-			return err
+	writeAndCheck := func(running, address string) error {
+		if err := retry(20, func() error {
+			if err := run(append(curl, "--upload-file", "release-test-token", file)...); err != nil {
+				return err
+			}
+			return run(append(curl, "--upload-file", "release-test-message", mailbox)...)
+		}); err != nil {
+			return fmt.Errorf("writing data on release %s: %w", running, err)
 		}
-		return run(append(curl, "--upload-file", "release-test-message", mailbox)...)
-	}); err != nil {
-		return fmt.Errorf("writing data on release %s: %w", publishedRelease, err)
-	}
-	if err := retry(5, check); err != nil {
-		return fmt.Errorf("checking release %s: %w", publishedRelease, err)
-	}
-
-	if err := b.publish(b.releaseTestBucket, release); err != nil {
-		return err
-	}
-	// confined ignores the ACPI power button, so EC2 resets the VM after a few minutes, and the update check of the boot that
-	// follows installs the candidate.
-	if err := run("aws", "ec2", "reboot-instances", "--instance-ids", vmID); err != nil {
-		return err
-	}
-	if err := retry(20, func() error {
-		console, err := capture("aws", "ec2", "get-console-output", "--latest", "--instance-id", vmID, "--query", "Output", "--output", "text")
-		if err != nil {
-			return err
-		}
-		if !strings.Contains(console, "release "+strconv.Itoa(release)+" is the newest") {
-			return fmt.Errorf("the test VM has yet to run release %d", release)
+		if err := retry(5, func() error { return check(address) }); err != nil {
+			return fmt.Errorf("checking release %s: %w", running, err)
 		}
 		return nil
-	}); err != nil {
+	}
+
+	// A build that stopped during its test left its candidate registered.
+	candidateName := vmAMIName + commands.CandidateAMISuffix
+	if err := removeAMI(candidateName); err != nil {
 		return err
 	}
-	if err := retry(10, check); err != nil {
-		return fmt.Errorf("checking release %d: %w", release, err)
+	candidate, err := b.registerAMI(candidateName, snapshot, release)
+	if err != nil {
+		return err
 	}
-	return run("aws", "ec2", "create-tags", "--resources", vmID, "--tags", "Key="+releaseTag+",Value="+strconv.Itoa(release))
+	// The snapshot stays for the VM AMI.
+	defer func() { failure = errors.Join(failure, run("aws", "ec2", "deregister-image", "--image-id", candidate)) }()
+	if err := run("aws", "ec2", "wait", "image-available", "--image-ids", candidate); err != nil {
+		return err
+	}
+	vmID, err := b.launchTestVM(candidate)
+	if err != nil {
+		return err
+	}
+	if err := onTestVM(vmID, false, func(address string) error { return writeAndCheck(strconv.Itoa(release), address) }); err != nil {
+		return err
+	}
+	if publishedRelease == "" {
+		fmt.Println("No published release can run the update test, so the release takes the boot test alone.")
+		return nil
+	}
+
+	if updateVM == "" {
+		if updateVM, err = b.launchTestVM(publishedImage); err != nil {
+			return err
+		}
+	} else {
+		if err := run("aws", "ec2", "wait", "instance-stopped", "--instance-ids", updateVM); err != nil {
+			return err
+		}
+		if err := run("aws", "ec2", "start-instances", "--instance-ids", updateVM); err != nil {
+			return err
+		}
+	}
+	return onTestVM(updateVM, true, func(address string) error {
+		if err := writeAndCheck(publishedRelease, address); err != nil {
+			return err
+		}
+		if err := b.publish(b.releaseTestBucket, release); err != nil {
+			return err
+		}
+		// confined ignores the ACPI power button, so EC2 resets the VM after a few minutes, and the update check of the
+		// boot that follows installs the candidate.
+		if err := run("aws", "ec2", "reboot-instances", "--instance-ids", updateVM); err != nil {
+			return err
+		}
+		if err := retry(20, func() error {
+			console, err := capture("aws", "ec2", "get-console-output", "--latest", "--instance-id", updateVM, "--query", "Output", "--output", "text")
+			if err != nil {
+				return err
+			}
+			if !strings.Contains(console, "release "+strconv.Itoa(release)+" is the newest") {
+				return fmt.Errorf("the test VM has yet to run release %d", release)
+			}
+			return nil
+		}); err != nil {
+			return err
+		}
+		if err := retry(10, func() error { return check(address) }); err != nil {
+			return fmt.Errorf("checking release %d: %w", release, err)
+		}
+		return run("aws", "ec2", "create-tags", "--resources", updateVM, "--tags", "Key="+releaseTag+",Value="+strconv.Itoa(release))
+	})
+}
+
+// terminate ends the instances and waits, so that they serve none of the tailnet's Services.
+func terminate(instanceIDs ...string) error {
+	if err := run(append([]string{"aws", "ec2", "terminate-instances", "--instance-ids"}, instanceIDs...)...); err != nil {
+		return err
+	}
+	return run(append([]string{"aws", "ec2", "wait", "instance-terminated", "--instance-ids"}, instanceIDs...)...)
+}
+
+func (b *build) launchTestVM(imageID string) (string, error) {
+	return capture("aws", "ec2", "run-instances", "--launch-template", "LaunchTemplateName="+commands.ReleaseTestName, "--image-id", imageID,
+		"--instance-type", b.settings["VM_INSTANCE_TYPE"], "--query", "Instances[0].InstanceId", "--output", "text")
+}
+
+// onTestVM runs test with the VM's private address once the VM runs. It stops the VM where keep is set and test
+// passed, and otherwise terminates it.
+func onTestVM(vmID string, keep bool, test func(address string) error) (failure error) {
+	defer func() {
+		if keep && failure == nil {
+			failure = run("aws", "ec2", "stop-instances", "--instance-ids", vmID)
+			return
+		}
+		failure = errors.Join(failure, terminate(vmID))
+	}()
+	if err := run("aws", "ec2", "wait", "instance-running", "--instance-ids", vmID); err != nil {
+		return err
+	}
+	address, err := capture("aws", "ec2", "describe-instances", "--instance-ids", vmID, "--query", "Reservations[0].Instances[0].PrivateIpAddress", "--output", "text")
+	if err != nil {
+		return err
+	}
+	return test(address)
 }

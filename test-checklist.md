@@ -19,10 +19,13 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - Two publisher runs that overlap leave the later run's digest recorded, with a signature that verifies.
 - A replaced `builder-digest` parameter starts a build through the `bootc-build-builder` rule, and the first one starts none.
 
-## The first release test
+## The first release tests
 
-- build-image's release test passes on EC2 against a published release: the release test's VM joins the test tailnet and serves its Services, curl reaches them through the userspace client's HTTP proxy, confined's reboot after `reboot-instances` ends in the candidate, and the console output holds `release <n> is the newest`. It has run only against a fake.
-- The stack's role for build-image covers each call of the release test.
+- build-image's boot test passes on EC2 on the first build: the VM boots the candidate AMI, joins the test tailnet and serves its Services, and curl reaches them through the userspace client's HTTP proxy. It has run only against a fake.
+- The update test passes on the second build: confined's reboot after `reboot-instances` ends in the candidate, the console output holds `release <n> is the newest`, and the file and message survive. It has run only against a fake.
+- The stack's role for build-image covers each call of both tests, the candidate AMI's registration and deregistration included.
+- Each boot test's new VM asks Let's Encrypt, through Tailscale, for new certificates of the same three test names, and Let's Encrypt issues 5 per exact name set in 7 days and refills one every 34 hours (read 2026-12-24). The daily build and the builds that pushes start exceed that rate, so a week of builds must show whether boot tests fail for want of a certificate.
+- Each boot test adds a node to the test tailnet, and the update test's VM stays stopped between builds. A week of builds must show how the test tailnet treats the terminated nodes and whether it reaches the Services on the new VM.
 
 ## The first deployment of the sealed image
 

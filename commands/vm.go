@@ -9,6 +9,9 @@ import (
 // is the Parameter Store path of that VM's keys.
 const ReleaseTestName, ReleaseTestPath = "bootc-release-test-vm", "/bootc-release-test/"
 
+// CandidateAMISuffix follows VM_AMI_NAME in the name of the AMI that the release test boots before publication.
+const CandidateAMISuffix = "-candidate"
+
 // vmParameterPath returns the Parameter Store path of the VM's keys, which its instance role selects: the
 // deployment's VM, or the VM that tests a release before it is published, which runs the same image.
 func vmParameterPath() (string, bool) {

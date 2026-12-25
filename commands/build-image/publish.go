@@ -27,28 +27,33 @@ func (b *build) publish(bucket string, release int) error {
 	return run("aws", "s3api", "put-object", "--bucket", bucket, "--key", "latest", "--body", releaseDirectory+"/latest")
 }
 
-// replaceAMI makes the snapshot of the release's first disk the VM AMI, with the Secure Boot certificate as the
-// firmware's platform key, key exchange key, and signature database.
-func (b *build) replaceAMI(vmAMIName string, release int, snapshot string) error {
+// removeAMI deregisters the AMI of that name, if one exists, and deletes its snapshot.
+func removeAMI(name string) error {
+	image, err := capture("aws", "ec2", "describe-images", "--owners", "self", "--filters", "Name=name,Values="+name, "--query", "Images[].[ImageId,BlockDeviceMappings[0].Ebs.SnapshotId]", "--output", "text")
+	if err != nil {
+		return err
+	}
+	fields := strings.Fields(image)
+	if len(fields) != 2 {
+		return nil
+	}
+	if err := run("aws", "ec2", "deregister-image", "--image-id", fields[0]); err != nil {
+		return err
+	}
+	return run("aws", "ec2", "delete-snapshot", "--snapshot-id", fields[1])
+}
+
+// registerAMI registers the snapshot of a release's first disk as an AMI and returns its ID. The Secure Boot
+// certificate is the firmware's platform key, key exchange key, and signature database.
+func (b *build) registerAMI(name, snapshot string, release int) (string, error) {
 	certificate, err := secureBootCertificate()
 	if err != nil {
-		return err
+		return "", err
 	}
-	oldImage, err := capture("aws", "ec2", "describe-images", "--owners", "self", "--filters", "Name=name,Values="+vmAMIName, "--query", "Images[].[ImageId,BlockDeviceMappings[0].Ebs.SnapshotId]", "--output", "text")
-	if err != nil {
-		return err
-	}
-	if fields := strings.Fields(oldImage); len(fields) == 2 {
-		if err := run("aws", "ec2", "deregister-image", "--image-id", fields[0]); err != nil {
-			return err
-		}
-		if err := run("aws", "ec2", "delete-snapshot", "--snapshot-id", fields[1]); err != nil {
-			return err
-		}
-	}
+	// The build's role registers only an AMI whose Name tag is VM_AMI_NAME, the release test's candidate included.
 	// The GUID names the owner of the firmware's Secure Boot entries, and a fixed one keeps PCR 7 the same for every VM.
-	return run("aws", "ec2", "register-image",
-		"--name", vmAMIName,
+	return capture("aws", "ec2", "register-image",
+		"--name", name,
 		"--architecture", "arm64",
 		"--boot-mode", "uefi",
 		"--tpm-support", "v2.0",
@@ -56,8 +61,9 @@ func (b *build) replaceAMI(vmAMIName string, release int, snapshot string) error
 		"--virtualization-type", "hvm",
 		"--root-device-name", "/dev/sda1",
 		"--block-device-mappings", "DeviceName=/dev/sda1,Ebs={SnapshotId="+snapshot+",VolumeType=gp3}",
-		"--tag-specifications", "ResourceType=image,Tags=[{Key=Name,Value="+vmAMIName+"},{Key="+releaseTag+",Value="+strconv.Itoa(release)+"}]",
-		"--uefi-data", uefivars.Encode(certificate, "6e0c3a2a-58c5-4b0b-9d2f-7b7a3c1f4e11", time.Now()))
+		"--tag-specifications", "ResourceType=image,Tags=[{Key=Name,Value="+b.settings["VM_AMI_NAME"]+"},{Key="+releaseTag+",Value="+strconv.Itoa(release)+"}]",
+		"--uefi-data", uefivars.Encode(certificate, "6e0c3a2a-58c5-4b0b-9d2f-7b7a3c1f4e11", time.Now()),
+		"--query", "ImageId", "--output", "text")
 }
 
 // publishReleaseOfBuild writes what the release holds to inputsFile and publishes a GitHub release under the token
