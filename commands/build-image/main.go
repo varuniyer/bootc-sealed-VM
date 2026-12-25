@@ -155,13 +155,43 @@ func (b *build) buildAndPublish() error {
 	if err := b.makeRelease(release); err != nil {
 		return err
 	}
-	if err := b.testRelease(release); err != nil {
+	vmAMIName := b.settings["VM_AMI_NAME"]
+	volume, err := capture("aws", "ec2", "describe-volumes", "--filters", "Name=attachment.instance-id,Values="+b.instanceID, "Name=attachment.device,Values=/dev/sdf", "--query", "Volumes[0].VolumeId", "--output", "text")
+	if err != nil {
+		return err
+	}
+	if err := releaseContainer(stageImage("release-tools"), []string{"--privileged", "-v", "/dev:/dev"}, "erofs-verity-image", "disk", "-image", releaseMount+"/image",
+		"-kernel", releaseMount+"/kernel", "-signed-pcr-policy", releaseMount+"/signed-pcr-policy",
+		// The sizes are in MiB, and the command requires both.
+		"-esp-mebibytes", "1024", "-slot-mebibytes", "4096", "-output",
+		"/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_"+strings.Replace(volume, "-", "", 1)); err != nil {
+		return err
+	}
+	if err := run("sync"); err != nil {
+		return err
+	}
+	snapshot, err := capture("aws", "ec2", "create-snapshot",
+		"--volume-id", volume,
+		"--description", vmAMIName,
+		"--tag-specifications", "ResourceType=snapshot,Tags=[{Key=Name,Value="+vmAMIName+"}]",
+		"--query", "SnapshotId", "--output", "text")
+	if err != nil {
+		return err
+	}
+	// The waiter gives up after ten minutes, and a first snapshot of the volume can take longer.
+	wait := []string{"aws", "ec2", "wait", "snapshot-completed", "--snapshot-ids", snapshot}
+	if err := run(wait...); err != nil {
+		if err := run(wait...); err != nil {
+			return err
+		}
+	}
+	if err := b.testRelease(vmAMIName, release); err != nil {
 		return err
 	}
 	if err := b.publish(b.releaseBucket, release); err != nil {
 		return err
 	}
-	if err := b.replaceAMI(release); err != nil {
+	if err := b.replaceAMI(vmAMIName, release, snapshot); err != nil {
 		return err
 	}
 	return b.publishReleaseOfBuild()

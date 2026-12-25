@@ -50,8 +50,8 @@ func captureRows(commandLine ...string) ([][]string, error) {
 // testRelease boots the newest published release on the test VM, writes data there, updates the VM to the
 // candidate, and checks the services and the data. It skips the test where the published release predates it.
 // Only a VM that a passed test stopped, holding the newest published release, is used again.
-func (b *build) testRelease(release int) (failure error) {
-	published, err := captureRows("aws", "ec2", "describe-images", "--owners", "self", "--filters", "Name=name,Values="+b.settings["VM_AMI_NAME"],
+func (b *build) testRelease(vmAMIName string, release int) (failure error) {
+	published, err := captureRows("aws", "ec2", "describe-images", "--owners", "self", "--filters", "Name=name,Values="+vmAMIName,
 		"--query", "Images[].[ImageId,Tags[?Key=='"+releaseTag+"'].Value|[0]]", "--output", "text")
 	if err != nil {
 		return err

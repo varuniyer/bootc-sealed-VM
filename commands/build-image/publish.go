@@ -27,44 +27,14 @@ func (b *build) publish(bucket string, release int) error {
 	return run("aws", "s3api", "put-object", "--bucket", bucket, "--key", "latest", "--body", releaseDirectory+"/latest")
 }
 
-// replaceAMI writes the release's first disk to the instance's second volume, whose snapshot becomes the VM AMI,
-// with the Secure Boot certificate as the firmware's platform key, key exchange key, and signature database.
-func (b *build) replaceAMI(release int) error {
-	name := b.settings["VM_AMI_NAME"]
-	volume, err := capture("aws", "ec2", "describe-volumes", "--filters", "Name=attachment.instance-id,Values="+b.instanceID, "Name=attachment.device,Values=/dev/sdf", "--query", "Volumes[0].VolumeId", "--output", "text")
-	if err != nil {
-		return err
-	}
-	if err := releaseContainer(stageImage("release-tools"), []string{"--privileged", "-v", "/dev:/dev"}, "erofs-verity-image", "disk", "-image", releaseMount+"/image",
-		"-kernel", releaseMount+"/kernel", "-signed-pcr-policy", releaseMount+"/signed-pcr-policy",
-		// The sizes are in MiB, and the command requires both.
-		"-esp-mebibytes", "1024", "-slot-mebibytes", "4096", "-output",
-		"/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_"+strings.Replace(volume, "-", "", 1)); err != nil {
-		return err
-	}
-	if err := run("sync"); err != nil {
-		return err
-	}
-	snapshot, err := capture("aws", "ec2", "create-snapshot",
-		"--volume-id", volume,
-		"--description", name,
-		"--tag-specifications", "ResourceType=snapshot,Tags=[{Key=Name,Value="+name+"}]",
-		"--query", "SnapshotId", "--output", "text")
-	if err != nil {
-		return err
-	}
-	// The waiter gives up after ten minutes, and a first snapshot of the volume can take longer.
-	wait := []string{"aws", "ec2", "wait", "snapshot-completed", "--snapshot-ids", snapshot}
-	if err := run(wait...); err != nil {
-		if err := run(wait...); err != nil {
-			return err
-		}
-	}
+// replaceAMI makes the snapshot of the release's first disk the VM AMI, with the Secure Boot certificate as the
+// firmware's platform key, key exchange key, and signature database.
+func (b *build) replaceAMI(vmAMIName string, release int, snapshot string) error {
 	certificate, err := secureBootCertificate()
 	if err != nil {
 		return err
 	}
-	oldImage, err := capture("aws", "ec2", "describe-images", "--owners", "self", "--filters", "Name=name,Values="+name, "--query", "Images[].[ImageId,BlockDeviceMappings[0].Ebs.SnapshotId]", "--output", "text")
+	oldImage, err := capture("aws", "ec2", "describe-images", "--owners", "self", "--filters", "Name=name,Values="+vmAMIName, "--query", "Images[].[ImageId,BlockDeviceMappings[0].Ebs.SnapshotId]", "--output", "text")
 	if err != nil {
 		return err
 	}
@@ -78,7 +48,7 @@ func (b *build) replaceAMI(release int) error {
 	}
 	// The GUID names the owner of the firmware's Secure Boot entries, and a fixed one keeps PCR 7 the same for every VM.
 	return run("aws", "ec2", "register-image",
-		"--name", name,
+		"--name", vmAMIName,
 		"--architecture", "arm64",
 		"--boot-mode", "uefi",
 		"--tpm-support", "v2.0",
@@ -86,7 +56,7 @@ func (b *build) replaceAMI(release int) error {
 		"--virtualization-type", "hvm",
 		"--root-device-name", "/dev/sda1",
 		"--block-device-mappings", "DeviceName=/dev/sda1,Ebs={SnapshotId="+snapshot+",VolumeType=gp3}",
-		"--tag-specifications", "ResourceType=image,Tags=[{Key=Name,Value="+name+"},{Key="+releaseTag+",Value="+strconv.Itoa(release)+"}]",
+		"--tag-specifications", "ResourceType=image,Tags=[{Key=Name,Value="+vmAMIName+"},{Key="+releaseTag+",Value="+strconv.Itoa(release)+"}]",
 		"--uefi-data", uefivars.Encode(certificate, "6e0c3a2a-58c5-4b0b-9d2f-7b7a3c1f4e11", time.Now()))
 }
 

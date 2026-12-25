@@ -41,7 +41,7 @@ func ran(m *fakeMachine, part string) bool {
 
 func TestReleaseTestUpdatesTheTestVM(t *testing.T) {
 	m, b := releaseTestMachine(t, "")
-	if err := b.testRelease(4); err != nil {
+	if err := b.testRelease(b.settings["VM_AMI_NAME"], 4); err != nil {
 		t.Fatal(err)
 	}
 	order := []string{"--key latest", "run-instances --launch-template LaunchTemplateName=bootc-release-test-vm --image-id ami-1",
@@ -63,7 +63,7 @@ func TestReleaseTestUpdatesTheTestVM(t *testing.T) {
 func TestReleaseTestTerminatesAVMThatFails(t *testing.T) {
 	m, b := releaseTestMachine(t, "")
 	m.answers["get-console-output"] = "release 3 is the newest"
-	if err := b.testRelease(4); err == nil {
+	if err := b.testRelease(b.settings["VM_AMI_NAME"], 4); err == nil {
 		t.Fatal("the test passed")
 	}
 	if !ran(m, "terminate-instances --instance-ids i-new") || ran(m, "create-tags") {
@@ -73,7 +73,7 @@ func TestReleaseTestTerminatesAVMThatFails(t *testing.T) {
 
 func TestReleaseTestReusesOnlyAStoppedVMOfThePublishedRelease(t *testing.T) {
 	m, b := releaseTestMachine(t, "i-old\tstopped\t2\ni-busy\trunning\t3\ni-kept\tstopped\t3")
-	if err := b.testRelease(4); err != nil {
+	if err := b.testRelease(b.settings["VM_AMI_NAME"], 4); err != nil {
 		t.Fatal(err)
 	}
 	if !ran(m, "terminate-instances --instance-ids i-old") || !ran(m, "terminate-instances --instance-ids i-busy") ||
@@ -85,11 +85,11 @@ func TestReleaseTestReusesOnlyAStoppedVMOfThePublishedRelease(t *testing.T) {
 func TestReleaseTestWithoutWhatItNeeds(t *testing.T) {
 	m, b := releaseTestMachine(t, "")
 	b.settings["RELEASE_TEST_DOMAIN"] = ""
-	if err := b.testRelease(4); err == nil || ran(m, "run-instances") {
+	if err := b.testRelease(b.settings["VM_AMI_NAME"], 4); err == nil || ran(m, "run-instances") {
 		t.Errorf("an unset domain: %v, %q", err, m.lines)
 	}
 	m.answers["describe-images"] = "ami-1\tNone"
-	if err := b.testRelease(4); err != nil || ran(m, "run-instances") {
+	if err := b.testRelease(b.settings["VM_AMI_NAME"], 4); err != nil || ran(m, "run-instances") {
 		t.Errorf("a release that predates the test: %v, %q", err, m.lines)
 	}
 }
