@@ -45,6 +45,6 @@ Reprovision (see [Reprovisioning](reprovisioning.md)), which replaces the Secure
 
 Reprovision also after a build you no longer trust. Such a build could sign with every key while its credentials lasted (see [Signing Keys](hardening.md#boot-chain-and-disk)), and the entries it added to the RPM bucket stay in use (see [RPM Cache](architecture.md)). Reprovisioning empties the RPM bucket and makes new keys.
 
-## What if an update fails to boot?
+## What if a release fails?
 
-A new release boots on trial. When it fails before its boot check passes, the VM returns to the previous release, and after three tries it passes over the new one (see [Failed Boots](hardening.md#boot-chain-and-disk)). Read the console output to find the cause and fix it in the repository, and the next release installs. A release that passed its boot check and then fails restarts the VM again and again, and the fix takes a reprovision.
+The VM stays on it. A release whose services fail still installs the next one (see [Automatic Updates](architecture.md)): read the console output to find the cause, fix it in the repository, and push. A release that fails before the update check, in the initramfs, the unlock or mount of `/var`, or the network, reboots again and again. Its repair is a newer release written to the VM's volume from another instance (see [Failures](https://github.com/varuniyer/EROFS-verity-image/blob/main/docs/design.md#failures)), or a reprovision, which deletes `/var`.

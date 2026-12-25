@@ -182,7 +182,6 @@
         "address": "169.254.169.254",
         "services": [
           "boot-configuration",
-          "boot-check",
           "update"
         ]
       }
@@ -225,6 +224,32 @@
       "connect_udp_ports": [],
       "bind_udp_ports": [],
       "allowed_sockets": []
+    },
+    {
+      "name": "update",
+      "command": [
+        "/usr/libexec/erofs-verity-image",
+        "update",
+        "-exit-zero-on-failure"
+      ],
+      "wait": true,
+      "every_seconds": 3600,
+      "capabilities": [
+        "CAP_SYS_ADMIN",
+        "CAP_SYS_BOOT"
+      ],
+      "connect_tcp_ports": [
+        53,
+        80,
+        443
+      ],
+      "bind_tcp_ports": [],
+      "connect_udp_ports": [
+        53
+      ],
+      "bind_udp_ports": [
+        0
+      ]
     },
     {
       "name": "boot-configuration",
@@ -526,55 +551,6 @@
         "tcp4",
         "udp4",
         "unix"
-      ]
-    },
-    {
-      "name": "update",
-      "command": [
-        "/usr/libexec/erofs-verity-image",
-        "update"
-      ],
-      "every_seconds": 3600,
-      "capabilities": [
-        "CAP_SYS_ADMIN",
-        "CAP_SYS_BOOT"
-      ],
-      "connect_tcp_ports": [
-        53,
-        80,
-        443
-      ],
-      "bind_tcp_ports": [],
-      "connect_udp_ports": [
-        53
-      ],
-      "bind_udp_ports": [
-        0
-      ]
-    },
-    {
-      "name": "boot-check",
-      "command": [
-        "/usr/libexec/erofs-verity-image",
-        "boot-check",
-        "-timeout",
-        "5m"
-      ],
-      "capabilities": [
-        "CAP_SYS_ADMIN",
-        "CAP_SYS_BOOT"
-      ],
-      "connect_tcp_ports": [
-        53,
-        80,
-        443
-      ],
-      "bind_tcp_ports": [],
-      "connect_udp_ports": [
-        53
-      ],
-      "bind_udp_ports": [
-        0
       ]
     }
   ]

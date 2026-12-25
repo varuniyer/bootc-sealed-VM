@@ -21,8 +21,8 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 
 ## The first deployment of the sealed image
 
+- A release whose later services fail still installs the next one. A VM running a release whose boot configuration fails must install a newer release from the bucket.
 - Secure Boot is on. The image booted on EC2 from an AMI whose UEFI variables hold a test certificate, and its console omits the Secure Boot state. The first boot must show the firmware's state.
-- boot-check ends within its timeout. On 2026-12-24 a VM on trial, lacking an instance role, still lacked a result in its log 9 minutes after boot. A boot on trial must log a passed or failed boot check.
 
 - PHC-clock-sync, Caddy, the network wait, and the boot configuration run under their generated system call filters. The first boot must show each started with no failed service, a synchronized clock, a certificate for each Caddy name, and the boot configuration's files written. A missing call fails with "Operation not permitted", and network and boot-configuration then reboot the VM.
 - The kernel arguments and sysctls hold on the sealed image while GoLogDB, DAVid, SoloMail, Caddy, and tailscaled run. The first boot must show every sysctl read back and no failed service.

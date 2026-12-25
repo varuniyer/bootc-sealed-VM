@@ -24,7 +24,7 @@
 - `confined.json` holds the init's steps and services (see [Init](architecture.md)).
 - `commands/vm-boot/` is the `vm-boot` binary, whose boot-configuration service runs as root on each boot and renders configuration files from Parameter Store and the secret store (see [Secret Handling](hardening.md#secrets)).
 - The `vm-boot` binary's tailscale-up service joins the tailnet and publishes the ports of DAVid, SoloMail, and GoLogDB (see [Access](access.md)).
-- `erofs-verity-image` creates and unlocks `/var`, updates the VM, and checks each boot (see [Releases on the VM](architecture.md)).
+- `erofs-verity-image` creates and unlocks `/var` and updates the VM (see [Releases on the VM](architecture.md)).
 - `vm-setup enable-phc` turns the clock on (see [Clock](hardening.md#host)).
 - `vm-setup var-directories` makes the directories and links under `/var` and the services' directories at each boot (see [Init](architecture.md)).
 
