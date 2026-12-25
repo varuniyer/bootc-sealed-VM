@@ -130,8 +130,9 @@ func newFakeAccount(t *testing.T) *fakeAccount {
 	account := &fakeAccount{
 		t: t, desec: desecfake.New(t, "example.org", "example.net"), settings: deploymentSettings,
 		parameters: map[string]fakeParameter{
-			deploymentSettings.BuildParameterPath + deploymentSettings.BuilderDigestParameter:           {value: "sha256:0123"},
-			deploymentSettings.BuildParameterPath + deploymentSettings.ReleaseTestTailscaleKeyParameter: {value: "tskey-auth-test"},
+			deploymentSettings.BuildParameterPath + deploymentSettings.BuilderDigestParameter:                    {value: "sha256:0123"},
+			deploymentSettings.BuildParameterPath + deploymentSettings.ReleaseTestTailscaleKeyParameter:          {value: "tskey-auth-test"},
+			deploymentSettings.BuildParameterPath + deploymentSettings.ReleaseTestEphemeralTailscaleKeyParameter: {value: "tskey-auth-ephemeral"},
 		},
 		repositories: map[string]bool{},
 		addresses:    []ec2types.Address{{AllocationId: aws.String("eipalloc-1"), PublicIp: aws.String("192.0.2.7")}},

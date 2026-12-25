@@ -241,8 +241,11 @@ var commandTable = []command{
 	{name: "set-github-token", summary: "Store the GitHub token under which each build publishes its release", run: noArguments(func(env environment) string {
 		return storeSecret(env.settings.BuildParameterPath, env.settings.GitHubTokenParameter, "GitHub token with write access to the contents of "+env.settings.GitHubRepository)
 	})},
-	{name: "set-release-test-tailscale-key", summary: "Store the Tailscale auth key with which each build tests its release", run: noArguments(func(env environment) string {
+	{name: "set-release-test-tailscale-key", summary: "Store the Tailscale auth key of the release test's update VM", run: noArguments(func(env environment) string {
 		return storeSecret(env.settings.BuildParameterPath, env.settings.ReleaseTestTailscaleKeyParameter, "reusable auth key of the release test's tailnet")
+	})},
+	{name: "set-release-test-ephemeral-tailscale-key", summary: "Store the ephemeral Tailscale auth key of the release test's other nodes", run: noArguments(func(env environment) string {
+		return storeSecret(env.settings.BuildParameterPath, env.settings.ReleaseTestEphemeralTailscaleKeyParameter, "reusable, ephemeral auth key of the release test's tailnet")
 	})},
 }
 
@@ -266,7 +269,7 @@ func usageText() string {
 		if commandTable[i].usage != "" {
 			line = line + " " + commandTable[i].usage
 		}
-		for len(line) < 32 {
+		for len(line) < 40 {
 			line = line + " "
 		}
 		usage = usage + "\n  " + line + " " + commandTable[i].summary

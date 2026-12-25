@@ -37,5 +37,6 @@
     "BUILD_PARAMETER_PATH": "/bootc-build/",
     "BUILDER_DIGEST_PARAMETER": "builder-digest",
     "RELEASE_TEST_TAILSCALE_KEY_PARAMETER": "release-test-tailscale-key",
+    "RELEASE_TEST_EPHEMERAL_TAILSCALE_KEY_PARAMETER": "release-test-ephemeral-tailscale-key",
     "VM_PARAMETER_PATH": "/bootc-vm/"
 }

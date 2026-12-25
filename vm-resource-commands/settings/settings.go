@@ -12,46 +12,47 @@ import (
 
 // Settings takes settings.json's keys, which the build reads too.
 type Settings struct {
-	Region                           string
-	VMInstanceType                   string
-	VMBootVolumeSize                 int
-	BuildInstanceType                string
-	PublisherInstanceType            string
-	TestInstanceType                 string
-	BuildFedoraRelease               int
-	Domain                           string
-	ACMEEmail                        string
-	WebsiteAliasDomains              []string
-	MailUser                         string
-	MailAliasDomains                 []string
-	MTASTSMode                       string
-	MTASTSMaxAge                     int
-	WebsiteRepository                string
-	ConfinedRepository               string
-	DavidRepository                  string
-	SolomailRepository               string
-	GologdbRepository                string
-	PHCClockSyncRepository           string
-	ErofsVerityImageRepository       string
-	VMAMIName                        string
-	Repository                       string
-	GitHubRepository                 string
-	GitHubTokenParameter             string
-	SecurebootKey                    string
-	PCRKey                           string
-	ImageKey                         string
-	RPMCacheKey                      string
-	BuilderKey                       string
-	BuildInstanceName                string
-	BuildLog                         string
-	PublisherLog                     string
-	TestInstanceName                 string
-	PublisherInstanceName            string
-	BuildParameterPath               string
-	BuilderDigestParameter           string
-	ReleaseTestDomain                *string
-	ReleaseTestTailscaleKeyParameter string
-	VMParameterPath                  string
+	Region                                    string
+	VMInstanceType                            string
+	VMBootVolumeSize                          int
+	BuildInstanceType                         string
+	PublisherInstanceType                     string
+	TestInstanceType                          string
+	BuildFedoraRelease                        int
+	Domain                                    string
+	ACMEEmail                                 string
+	WebsiteAliasDomains                       []string
+	MailUser                                  string
+	MailAliasDomains                          []string
+	MTASTSMode                                string
+	MTASTSMaxAge                              int
+	WebsiteRepository                         string
+	ConfinedRepository                        string
+	DavidRepository                           string
+	SolomailRepository                        string
+	GologdbRepository                         string
+	PHCClockSyncRepository                    string
+	ErofsVerityImageRepository                string
+	VMAMIName                                 string
+	Repository                                string
+	GitHubRepository                          string
+	GitHubTokenParameter                      string
+	SecurebootKey                             string
+	PCRKey                                    string
+	ImageKey                                  string
+	RPMCacheKey                               string
+	BuilderKey                                string
+	BuildInstanceName                         string
+	BuildLog                                  string
+	PublisherLog                              string
+	TestInstanceName                          string
+	PublisherInstanceName                     string
+	BuildParameterPath                        string
+	BuilderDigestParameter                    string
+	ReleaseTestDomain                         *string
+	ReleaseTestTailscaleKeyParameter          string
+	ReleaseTestEphemeralTailscaleKeyParameter string
+	VMParameterPath                           string
 }
 
 // CodeCommitRepositories returns the names of the CodeCommit repositories whose main each build clones.
@@ -269,6 +270,8 @@ func Load(path string) (Settings, string) {
 			}
 		case "RELEASE_TEST_TAILSCALE_KEY_PARAMETER":
 			settings.ReleaseTestTailscaleKeyParameter, failure = readText(content, at, key, settings.ReleaseTestTailscaleKeyParameter)
+		case "RELEASE_TEST_EPHEMERAL_TAILSCALE_KEY_PARAMETER":
+			settings.ReleaseTestEphemeralTailscaleKeyParameter, failure = readText(content, at, key, settings.ReleaseTestEphemeralTailscaleKeyParameter)
 		case "BUILD_PARAMETER_PATH":
 			settings.BuildParameterPath, failure = readText(content, at, key, settings.BuildParameterPath)
 		case "VM_PARAMETER_PATH":
@@ -320,6 +323,7 @@ func Load(path string) (Settings, string) {
 		textFailure("BUILDER_DIGEST_PARAMETER", settings.BuilderDigestParameter),
 		textFailure("BUILD_PARAMETER_PATH", settings.BuildParameterPath),
 		textFailure("RELEASE_TEST_TAILSCALE_KEY_PARAMETER", settings.ReleaseTestTailscaleKeyParameter),
+		textFailure("RELEASE_TEST_EPHEMERAL_TAILSCALE_KEY_PARAMETER", settings.ReleaseTestEphemeralTailscaleKeyParameter),
 		textFailure("VM_PARAMETER_PATH", settings.VMParameterPath),
 	} {
 		if failure != "" {

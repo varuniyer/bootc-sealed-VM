@@ -55,12 +55,17 @@ func (env environment) provision() string {
 	if s.ReleaseTestDomain == nil {
 		return "settings.json must set RELEASE_TEST_DOMAIN, which the release test takes. Set it, commit, and push main (see README)"
 	}
-	_, keyStored, failure := parameters.Fetch(s.BuildParameterPath, s.ReleaseTestTailscaleKeyParameter)
-	if failure != "" {
-		return failure
-	}
-	if !keyStored {
-		return "the release test's Tailscale auth key is missing. Run ./vm-resources set-release-test-tailscale-key first (see README)"
+	for _, key := range []struct{ parameter, command string }{
+		{s.ReleaseTestTailscaleKeyParameter, "set-release-test-tailscale-key"},
+		{s.ReleaseTestEphemeralTailscaleKeyParameter, "set-release-test-ephemeral-tailscale-key"},
+	} {
+		_, keyStored, failure := parameters.Fetch(s.BuildParameterPath, key.parameter)
+		if failure != "" {
+			return failure
+		}
+		if !keyStored {
+			return "one of the release test's Tailscale auth keys is missing. Run ./vm-resources " + key.command + " first (see README)"
+		}
 	}
 	secretParameters := []struct {
 		parameter string

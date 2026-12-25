@@ -310,6 +310,9 @@ func TestProvisionStopsBeforeABuildWithoutWhatTheReleaseTestTakes(t *testing.T) 
 		"key": {func(account *fakeAccount) {
 			delete(account.parameters, account.settings.BuildParameterPath+account.settings.ReleaseTestTailscaleKeyParameter)
 		}, "set-release-test-tailscale-key"},
+		"ephemeral key": {func(account *fakeAccount) {
+			delete(account.parameters, account.settings.BuildParameterPath+account.settings.ReleaseTestEphemeralTailscaleKeyParameter)
+		}, "set-release-test-ephemeral-tailscale-key"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			account := newFakeAccount(t)

@@ -128,15 +128,20 @@ func TestRunStoresTheGitHubTokenOnce(t *testing.T) {
 	}
 }
 
-func TestRunStoresTheReleaseTestTailscaleKey(t *testing.T) {
+func TestRunStoresEachReleaseTestTailscaleKey(t *testing.T) {
 	account := newFakeAccount(t)
 	useRunAccount(t, account)
-	machine.UseTerminal(func(string, bool) (string, string) { return "tskey-test", "" })
-	name := account.settings.BuildParameterPath + account.settings.ReleaseTestTailscaleKeyParameter
-	// The command runs before the first provision, on an account whose key is deleted.
-	delete(account.parameters, name)
-	if status := Run([]string{"set-release-test-tailscale-key"}); status != 0 || account.parameters[name].value != "tskey-test" {
-		t.Fatalf("set-release-test-tailscale-key returned %d, stored %q", status, account.parameters[name].value)
+	for command, parameter := range map[string]string{
+		"set-release-test-tailscale-key":           account.settings.ReleaseTestTailscaleKeyParameter,
+		"set-release-test-ephemeral-tailscale-key": account.settings.ReleaseTestEphemeralTailscaleKeyParameter,
+	} {
+		machine.UseTerminal(func(string, bool) (string, string) { return command, "" })
+		name := account.settings.BuildParameterPath + parameter
+		// The command runs before the first provision, on an account whose key is deleted.
+		delete(account.parameters, name)
+		if status := Run([]string{command}); status != 0 || account.parameters[name].value != command {
+			t.Fatalf("%s returned %d, stored %q", command, status, account.parameters[name].value)
+		}
 	}
 }
 
