@@ -19,7 +19,7 @@ func sortedByKey(pairs []machine.KeyValue) []machine.KeyValue {
 }
 
 // Name is the stack that infrastructure.yaml defines.
-const Name = "bootc"
+const Name = "sealed-go-linux"
 
 // Present reports whether CloudFormation holds the stack, in any status.
 func Present() (bool, string) {

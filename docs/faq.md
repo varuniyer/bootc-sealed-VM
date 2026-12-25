@@ -16,7 +16,7 @@ The tailscale-up service retries until Tailscale accepts the auth key, and the c
 
 Nothing logs in to a build instance, so the log it uploads when it ends is the only record of a failed build, and the log bucket keeps the latest build's log alone. After you set the region (see [Prepare the Machine, Accounts, and Settings](deployment.md#1-prepare-the-machine-accounts-and-settings)), start a build with:
 ```bash
-build_state_machine_arn=$(aws cloudformation describe-stacks --stack-name bootc --query "Stacks[0].Outputs[?OutputKey=='BuildStateMachineArn'].OutputValue" --output text)
+build_state_machine_arn=$(aws cloudformation describe-stacks --stack-name sealed-go-linux --query "Stacks[0].Outputs[?OutputKey=='BuildStateMachineArn'].OutputValue" --output text)
 aws stepfunctions start-execution --state-machine-arn "$build_state_machine_arn"
 ```
 Read the log of the latest build that ended with:

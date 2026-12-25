@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: '2010-09-09'
 Description: >-
   This template defines the deployment's AWS resources, apart from the VM and those that
   the build and the vm-resources commands create outside the stack. vm-resources
-  provision and apply-settings deploy it as the bootc stack.
+  provision and apply-settings deploy it as the sealed-go-linux stack.
 
 Parameters:
   Repository:

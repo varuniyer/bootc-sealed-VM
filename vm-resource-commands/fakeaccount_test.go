@@ -461,9 +461,9 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 
 	case *cloudformation.DescribeStacksInput:
 		if account.stack == nil {
-			return nil, &smithy.GenericAPIError{Code: "ValidationError", Message: "Stack with id bootc does not exist"}
+			return nil, &smithy.GenericAPIError{Code: "ValidationError", Message: "Stack with id sealed-go-linux does not exist"}
 		}
-		described := cloudformationtypes.Stack{StackName: aws.String("bootc"), StackStatus: account.stack.status}
+		described := cloudformationtypes.Stack{StackName: aws.String("sealed-go-linux"), StackStatus: account.stack.status}
 		for _, key := range slices.Sorted(maps.Keys(account.stack.parameters)) {
 			described.Parameters = append(described.Parameters, cloudformationtypes.Parameter{ParameterKey: aws.String(key), ParameterValue: aws.String(account.stack.parameters[key])})
 		}
@@ -482,7 +482,7 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 			account.stack = &fakeStack{status: cloudformationtypes.StackStatusReviewInProgress}
 		}
 		if account.stack.status == cloudformationtypes.StackStatusRollbackComplete {
-			return nil, &smithy.GenericAPIError{Code: "ValidationError", Message: "Stack:bootc is in ROLLBACK_COMPLETE state and can not be updated."}
+			return nil, &smithy.GenericAPIError{Code: "ValidationError", Message: "Stack:sealed-go-linux is in ROLLBACK_COMPLETE state and can not be updated."}
 		}
 		changeSet := &fakeChangeSet{template: aws.ToString(request.TemplateBody), parameters: parameters, status: cloudformationtypes.ChangeSetStatusCreateComplete}
 		if changeSet.template == account.stack.template && maps.Equal(parameters, account.stack.parameters) {
