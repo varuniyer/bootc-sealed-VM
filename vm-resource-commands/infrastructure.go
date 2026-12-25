@@ -47,6 +47,7 @@ func (env environment) deployStack(subnet string, allocationID string) string {
 	}
 	stackParameters := []machine.KeyValue{
 		{Key: "BuildInstanceType", Value: env.settings.BuildInstanceType}, {Key: "TestInstanceType", Value: env.settings.TestInstanceType},
+		{Key: "PublisherInstanceType", Value: env.settings.PublisherInstanceType},
 		{Key: "RpmCacheKey", Value: env.settings.RPMCacheKey},
 		{Key: "VmAmiName", Value: env.settings.VMAMIName}, {Key: "Subnet", Value: subnet}, {Key: "AddressAllocationId", Value: allocationID},
 	}
@@ -79,6 +80,8 @@ func fixedStackParameters(s settings.Settings) []fixedStackParameter {
 		{parameter: "ImageKey", setting: "IMAGE_KEY", value: s.ImageKey},
 		{parameter: "PcrKey", setting: "PCR_KEY", value: s.PCRKey},
 		{parameter: "PhcClockSyncRepository", setting: "PHC_CLOCK_SYNC_REPOSITORY", value: s.PHCClockSyncRepository},
+		{parameter: "PublisherInstanceName", setting: "PUBLISHER_INSTANCE_NAME", value: s.PublisherInstanceName},
+		{parameter: "PublisherLog", setting: "PUBLISHER_LOG", value: s.PublisherLog},
 		{parameter: "Repository", setting: "REPOSITORY", value: s.Repository},
 		{parameter: "SecurebootKey", setting: "SECUREBOOT_KEY", value: s.SecurebootKey},
 		{parameter: "SolomailRepository", setting: "SOLOMAIL_REPOSITORY", value: s.SolomailRepository},

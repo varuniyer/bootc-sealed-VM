@@ -38,6 +38,7 @@ Then edit these settings in `settings.json`:
 - `REGION` is the AWS region of the deployment's resources.
 - `VM_INSTANCE_TYPE` and `VM_BOOT_VOLUME_SIZE` set the VM's instance type and the size of its EBS boot volume in GiB. The ESP takes 1 GiB, each of the two root slots takes 4 GiB, and `/var` takes the rest. The image is arm64, so `VM_INSTANCE_TYPE` must be a Graviton type, and one that AWS lists for precision time placement groups (see [Clock](hardening.md#host)).
 - `TEST_INSTANCE_TYPE` sets the Graviton instance type of the test instances (see [Tests](architecture.md)).
+- `PUBLISHER_INSTANCE_TYPE` sets the Graviton instance type of the publisher instances, which boot the same AMI as the build instances.
 - `BUILD_INSTANCE_TYPE` and `BUILD_FEDORA_RELEASE` set the Graviton instance type of the build instances and the Fedora release whose newest arm64 cloud AMI they boot.
 - `DOMAIN` is the primary domain, which Caddy serves and SoloMail receives mail for, and it fills `{$DOMAIN}` in the Caddyfile.
 - `ACME_EMAIL` is the email address for Caddy's ACME account.

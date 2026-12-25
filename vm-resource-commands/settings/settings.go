@@ -16,6 +16,7 @@ type Settings struct {
 	VMInstanceType             string
 	VMBootVolumeSize           int
 	BuildInstanceType          string
+	PublisherInstanceType      string
 	TestInstanceType           string
 	BuildFedoraRelease         int
 	Domain                     string
@@ -43,7 +44,9 @@ type Settings struct {
 	BuilderKey                 string
 	BuildInstanceName          string
 	BuildLog                   string
+	PublisherLog               string
 	TestInstanceName           string
+	PublisherInstanceName      string
 	BuildParameterPath         string
 	VMParameterPath            string
 }
@@ -187,6 +190,8 @@ func Load(path string) (Settings, string) {
 			settings.VMInstanceType, failure = readText(content, at, key, settings.VMInstanceType)
 		case "VM_BOOT_VOLUME_SIZE":
 			settings.VMBootVolumeSize, failure = readInteger(content, at, key, settings.VMBootVolumeSize)
+		case "PUBLISHER_INSTANCE_TYPE":
+			settings.PublisherInstanceType, failure = readText(content, at, key, settings.PublisherInstanceType)
 		case "BUILD_INSTANCE_TYPE":
 			settings.BuildInstanceType, failure = readText(content, at, key, settings.BuildInstanceType)
 		case "TEST_INSTANCE_TYPE":
@@ -241,8 +246,12 @@ func Load(path string) (Settings, string) {
 			settings.BuilderKey, failure = readText(content, at, key, settings.BuilderKey)
 		case "BUILD_INSTANCE_NAME":
 			settings.BuildInstanceName, failure = readText(content, at, key, settings.BuildInstanceName)
+		case "PUBLISHER_INSTANCE_NAME":
+			settings.PublisherInstanceName, failure = readText(content, at, key, settings.PublisherInstanceName)
 		case "TEST_INSTANCE_NAME":
 			settings.TestInstanceName, failure = readText(content, at, key, settings.TestInstanceName)
+		case "PUBLISHER_LOG":
+			settings.PublisherLog, failure = readText(content, at, key, settings.PublisherLog)
 		case "BUILD_LOG":
 			settings.BuildLog, failure = readText(content, at, key, settings.BuildLog)
 		case "BUILD_PARAMETER_PATH":
@@ -261,6 +270,7 @@ func Load(path string) (Settings, string) {
 		textFailure("REGION", settings.Region),
 		textFailure("VM_INSTANCE_TYPE", settings.VMInstanceType),
 		countFailure("VM_BOOT_VOLUME_SIZE", settings.VMBootVolumeSize),
+		textFailure("PUBLISHER_INSTANCE_TYPE", settings.PublisherInstanceType),
 		textFailure("BUILD_INSTANCE_TYPE", settings.BuildInstanceType),
 		textFailure("TEST_INSTANCE_TYPE", settings.TestInstanceType),
 		countFailure("BUILD_FEDORA_RELEASE", settings.BuildFedoraRelease),
@@ -288,7 +298,9 @@ func Load(path string) (Settings, string) {
 		textFailure("RPM_CACHE_KEY", settings.RPMCacheKey),
 		textFailure("BUILDER_KEY", settings.BuilderKey),
 		textFailure("BUILD_INSTANCE_NAME", settings.BuildInstanceName),
+		textFailure("PUBLISHER_INSTANCE_NAME", settings.PublisherInstanceName),
 		textFailure("TEST_INSTANCE_NAME", settings.TestInstanceName),
+		textFailure("PUBLISHER_LOG", settings.PublisherLog),
 		textFailure("BUILD_LOG", settings.BuildLog),
 		textFailure("BUILD_PARAMETER_PATH", settings.BuildParameterPath),
 		textFailure("VM_PARAMETER_PATH", settings.VMParameterPath),

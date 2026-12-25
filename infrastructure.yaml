@@ -39,9 +39,15 @@ Parameters:
     Type: String
   TestInstanceType:
     Type: String
+  PublisherInstanceType:
+    Type: String
   BuildInstanceName:
     Type: String
   TestInstanceName:
+    Type: String
+  PublisherInstanceName:
+    Type: String
+  PublisherLog:
     Type: String
   VmAmiName:
     Type: String
@@ -228,7 +234,7 @@ Resources:
                 Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BuildParameterPath}builder-digest
               - Effect: Allow
                 Action: s3:PutObject
-                Resource: !Sub ${BuildLogBucket.Arn}/publish-builder.log
+                Resource: !Sub ${BuildLogBucket.Arn}/${PublisherLog}
   PublisherInstanceProfile:
     Type: AWS::IAM::InstanceProfile
     Properties:
@@ -474,6 +480,187 @@ Resources:
             power_state:
               mode: reboot
 
+  PublisherLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: bootc-publisher
+      LaunchTemplateData:
+        ImageId: !Sub resolve:ssm:${BuildParameterPath}build-instance-ami-id
+        InstanceType: !Ref PublisherInstanceType
+        SecurityGroupIds:
+          - !GetAtt BuildSecurityGroup.GroupId
+        IamInstanceProfile:
+          Arn: !GetAtt PublisherInstanceProfile.Arn
+        InstanceInitiatedShutdownBehavior: terminate
+        MetadataOptions:
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+        BlockDeviceMappings:
+          - DeviceName: /dev/sda1
+            Ebs:
+              VolumeSize: 60
+              VolumeType: gp3
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - Key: Name
+                Value: !Ref PublisherInstanceName
+        UserData:
+          Fn::Base64: !Sub |
+            #cloud-config
+            # cloud-init writes the unit and reboots, and systemd runs each of its commands as an argument list, stopping
+            # at the first failure.
+            write_files:
+              - path: /etc/systemd/system/multi-user.target.d/publisher.conf
+                content: |
+                  [Unit]
+                  Wants=publisher.service
+              - path: /etc/systemd/system/publisher.service
+                content: |
+                  [Unit]
+                  Wants=network-online.target
+                  After=network-online.target
+                  [Service]
+                  Type=oneshot
+                  # The steps up to go-version repeat build.service's, because each launch template's user data stands alone.
+                  Environment=HOME=/root CGO_ENABLED=0 PATH=/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+                  WorkingDirectory=-/root/bootc-sealed-vm
+                  StandardOutput=append:/root/publish-builder.log
+                  StandardError=append:/root/publish-builder.log
+                  # The instance terminates when it powers off, at the latest after three hours.
+                  ExecStart=shutdown -h +180
+                  ExecStart=dnf install -y -q git-core awscli2 podman
+                  ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/bootc-sealed-vm
+                  ExecStart=touch go-version
+                  ExecStart=mkdir -p /root/.config/containers/registries.d
+                  ExecStart=cp containers/sigstore-attachments.yaml /root/.config/containers/registries.d/
+                  ExecStart=podman pull -q --signature-policy containers/base-image-policy.json registry.access.redhat.com/ubi10/go-toolset:latest
+                  ExecStart=podman build -q --layers=false --pull=never --target go-release -t localhost/go-release .
+                  ExecStart=podman create --name go-release localhost/go-release true
+                  ExecStart=podman cp go-release:/go /go
+                  ExecStart=go -C commands run ./publish-builder update
+                  ExecStopPost=-echo "The run ended with $SERVICE_RESULT."
+                  ExecStopPost=-aws s3 cp --quiet /root/publish-builder.log "s3://${BuildLogBucket}/${PublisherLog}"
+                  ExecStopPost=shutdown -h now
+            power_state:
+              mode: reboot
+
+  # A run of this machine terminates its instance if it still runs after 3 hours and 10 minutes, because user data
+  # may omit its own timer.
+  PublisherStateMachineRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: bootc-publisher-state-machine
+      ManagedPolicyArns:
+        - !Ref FedoraImagePolicy
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: states.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: run-publisher-instance
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: ec2:RunInstances
+                Resource: '*'
+                Condition:
+                  ArnEquals:
+                    ec2:LaunchTemplate: !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:launch-template/${PublisherLaunchTemplate}
+              - Effect: Allow
+                Action: ec2:CreateTags
+                Resource: '*'
+                Condition:
+                  StringEquals:
+                    ec2:CreateAction: RunInstances
+              - Effect: Allow
+                Action: iam:PassRole
+                Resource: !GetAtt PublisherRole.Arn
+              - Effect: Allow
+                Action: ssm:GetParameters
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BuildParameterPath}build-instance-ami-id
+              - Effect: Allow
+                Action: ec2:DescribeInstances
+                Resource: '*'
+              - Effect: Allow
+                Action: ec2:TerminateInstances
+                Resource: !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:instance/*
+                Condition:
+                  StringEquals:
+                    ec2:ResourceTag/Name: !Ref PublisherInstanceName
+  PublisherStateMachine:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      StateMachineName: bootc-publisher
+      RoleArn: !GetAtt PublisherStateMachineRole.Arn
+      Definition:
+        StartAt: RunPublisherInstance
+        States:
+          RunPublisherInstance:
+            Type: Task
+            Resource: arn:aws:states:::aws-sdk:ec2:runInstances
+            Parameters:
+              LaunchTemplate:
+                LaunchTemplateId: !Ref PublisherLaunchTemplate
+                Version: !GetAtt PublisherLaunchTemplate.LatestVersionNumber
+              MinCount: 1
+              MaxCount: 1
+              TagSpecifications:
+                - ResourceType: instance
+                  Tags:
+                    - Key: PublisherRun
+                      Value.$: $$.Execution.Name
+            ResultPath: $.instance
+            Next: WaitForInstance
+          WaitForInstance:
+            Type: Wait
+            Seconds: 11400
+            Next: FindInstance
+          FindInstance:
+            Type: Task
+            Resource: arn:aws:states:::aws-sdk:ec2:describeInstances
+            Parameters:
+              Filters:
+                - Name: tag:PublisherRun
+                  Values.$: States.Array($$.Execution.Name)
+                - Name: instance-state-name
+                  Values: [pending, running, stopping, stopped]
+            ResultSelector:
+              ids.$: $.Reservations[*].Instances[*].InstanceId
+            ResultPath: $.found
+            Retry:
+              - ErrorEquals: [States.ALL]
+                IntervalSeconds: 10
+                BackoffRate: 2
+                MaxDelaySeconds: 300
+                MaxAttempts: 100
+            Next: CheckInstance
+          CheckInstance:
+            Type: Choice
+            Choices:
+              - Variable: $.found.ids[0]
+                IsPresent: true
+                Next: TerminateInstance
+            Default: InstanceEnded
+          TerminateInstance:
+            Type: Task
+            Resource: arn:aws:states:::aws-sdk:ec2:terminateInstances
+            Parameters:
+              InstanceIds.$: $.found.ids
+            Retry:
+              - ErrorEquals: [States.ALL]
+                IntervalSeconds: 10
+                BackoffRate: 2
+                MaxDelaySeconds: 300
+                MaxAttempts: 100
+            End: true
+          InstanceEnded:
+            Type: Succeed
+
   # A test instance runs third-party test code, so it takes a role apart from the build instances'.
   TestRole:
     Type: AWS::IAM::Role
@@ -581,10 +768,27 @@ Resources:
             power_state:
               mode: reboot
 
+  # Fedora's account owns the AMI that vm-resources records under build-instance-ami-id, so a state machine's
+  # launch fails while the parameter names another account's AMI.
+  FedoraImagePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: bootc-fedora-images
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Action: ec2:RunInstances
+            Resource: !Sub arn:aws:ec2:${AWS::Region}::image/*
+            Condition:
+              StringNotEquals:
+                ec2:Owner: '125523088429'
   BuildStateMachineRole:
     Type: AWS::IAM::Role
     Properties:
       RoleName: bootc-build-state-machine
+      ManagedPolicyArns:
+        - !Ref FedoraImagePolicy
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -605,14 +809,6 @@ Resources:
                     ec2:LaunchTemplate:
                       - !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:launch-template/${BuildLaunchTemplate}
                       - !Sub arn:aws:ec2:${AWS::Region}:${AWS::AccountId}:launch-template/${TestLaunchTemplate}
-              # Fedora's account owns the AMI that vm-resources records under build-instance-ami-id, so
-              # a launch fails while the parameter names another account's AMI.
-              - Effect: Deny
-                Action: ec2:RunInstances
-                Resource: !Sub arn:aws:ec2:${AWS::Region}::image/*
-                Condition:
-                  StringNotEquals:
-                    ec2:Owner: '125523088429'
               - Effect: Allow
                 Action: ec2:CreateTags
                 Resource: '*'
@@ -783,7 +979,9 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: states:StartExecution
-                Resource: !Ref BuildStateMachine
+                Resource:
+                  - !Ref BuildStateMachine
+                  - !Ref PublisherStateMachine
   # The daily build includes the latest package updates. The VM fetches it within an hour
   # of its publication, as confined.json's update service runs.
   DailyBuild:
@@ -794,6 +992,16 @@ Resources:
       Targets:
         - Id: build
           Arn: !Ref BuildStateMachine
+          RoleArn: !GetAtt BuildRuleRole.Arn
+  # A new release of an upstream source changes the builder.
+  DailyPublisher:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: bootc-publisher-daily
+      ScheduleExpression: cron(30 23 * * ? *)
+      Targets:
+        - Id: publisher
+          Arn: !Ref PublisherStateMachine
           RoleArn: !GetAtt BuildRuleRole.Arn
   PushBuild:
     Type: AWS::Events::Rule
@@ -821,6 +1029,51 @@ Resources:
             - branch
           referenceName:
             - main
+      Targets:
+        - Id: build
+          Arn: !Ref BuildStateMachine
+          RoleArn: !GetAtt BuildRuleRole.Arn
+
+  # A push to this repository may change the files that the builder comes from.
+  PushPublisher:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: bootc-publisher-push
+      EventPattern:
+        source:
+          - aws.codecommit
+        detail-type:
+          - CodeCommit Repository State Change
+        resources:
+          - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${Repository}
+        detail:
+          event:
+            - referenceCreated
+            - referenceUpdated
+          referenceType:
+            - branch
+          referenceName:
+            - main
+      Targets:
+        - Id: publisher
+          Arn: !Ref PublisherStateMachine
+          RoleArn: !GetAtt BuildRuleRole.Arn
+  # A newer builder starts a build. The first one, which the operator publishes, creates the parameter, and
+  # provision starts that build once the deployment holds what it needs.
+  BuilderBuild:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: bootc-build-builder
+      EventPattern:
+        source:
+          - aws.ssm
+        detail-type:
+          - Parameter Store Change
+        detail:
+          name:
+            - !Sub ${BuildParameterPath}builder-digest
+          operation:
+            - Update
       Targets:
         - Id: build
           Arn: !Ref BuildStateMachine
