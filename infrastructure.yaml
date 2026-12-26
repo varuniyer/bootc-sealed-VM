@@ -593,18 +593,9 @@ Resources:
                   StandardOutput=append:/var/log/build.log
                   # The instance terminates when it powers off, which it does once the build ends and at the latest after three hours. The state machine terminates it if this unit fails to start.
                   ExecStart=shutdown -h +180
-                  ExecStart=dnf install -y -q git-core podman
+                  ExecStart=dnf install -y -q git-core
                   ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/sealed-Go-Linux
-                  # install-go fills an empty go-version with go.dev's newest release, and the go-release stage takes that.
-                  ExecStart=touch go-version
-                  ExecStart=mkdir -p /root/.config/containers/registries.d
-                  ExecStart=cp containers/sigstore-attachments.yaml /root/.config/containers/registries.d/
-                  ExecStart=podman pull -q --signature-policy containers/base-image-policy.json registry.access.redhat.com/ubi10/go-toolset:latest
-                  ExecStart=podman build -q --layers=false --pull=never --target go-release -t localhost/go-release .
-                  ExecStart=podman create --name go-release localhost/go-release true
-                  ExecStart=podman cp go-release:/go /go
-                  ExecStart=chcon -R -t bin_t /go/bin
-                  ExecStart=podman cp go-release:/go-version .
+                  ExecStart=/bin/bash instance/fetch-go.sh
                   ExecStart=/go/bin/go -C commands run ./start-build ${AWS::Region} website=${WebsiteRepository} signed-go-build=${SignedGoBuildRepository} \
                       project-sources/confined=${ConfinedRepository} project-sources/david=${DavidRepository} project-sources/solomail=${SolomailRepository} \
                       project-sources/gologdb=${GologdbRepository} project-sources/phc-clock-sync=${PhcClockSyncRepository} project-sources/erofs-verity-image=${ErofsVerityImageRepository}
@@ -877,24 +868,15 @@ Resources:
                   After=network-online.target
                   [Service]
                   Type=oneshot
-                  # The steps up to go-version repeat build.service's, because each launch template's user data stands alone.
+                  # The steps through fetch-go.sh repeat build.service's, because each launch template's user data stands alone.
                   Environment=HOME=/root CGO_ENABLED=0
                   WorkingDirectory=-/root/sealed-Go-Linux
                   StandardOutput=append:/var/log/test.log
                   # The instance terminates when it powers off, at the latest after two and a half hours. The state machine terminates it if this unit fails to start.
                   ExecStart=shutdown -h +150
-                  ExecStart=dnf install -y -q git-core podman
+                  ExecStart=dnf install -y -q git-core
                   ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/sealed-Go-Linux
-                  # install-go fills an empty go-version with go.dev's newest release, and the go-release stage takes that.
-                  ExecStart=touch go-version
-                  ExecStart=mkdir -p /root/.config/containers/registries.d
-                  ExecStart=cp containers/sigstore-attachments.yaml /root/.config/containers/registries.d/
-                  ExecStart=podman pull -q --signature-policy containers/base-image-policy.json registry.access.redhat.com/ubi10/go-toolset:latest
-                  ExecStart=podman build -q --layers=false --pull=never --target go-release -t localhost/go-release .
-                  ExecStart=podman create --name go-release localhost/go-release true
-                  ExecStart=podman cp go-release:/go /go
-                  ExecStart=chcon -R -t bin_t /go/bin
-                  ExecStart=podman cp go-release:/go-version .
+                  ExecStart=/bin/bash instance/fetch-go.sh
                   ExecStart=/go/bin/go -C commands run ./test-projects ${AWS::Region} ${BuildLogBucket} \
                       project-sources/confined=${ConfinedRepository} project-sources/david=${DavidRepository} project-sources/solomail=${SolomailRepository} \
                       project-sources/gologdb=${GologdbRepository} project-sources/phc-clock-sync=${PhcClockSyncRepository} project-sources/erofs-verity-image=${ErofsVerityImageRepository}

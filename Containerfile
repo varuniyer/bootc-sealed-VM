@@ -8,7 +8,7 @@ ARG bootstrap=toolchain-bootstrap
 ARG go_toolset=registry.access.redhat.com/ubi10/go-toolset:latest
 
 # The other stages that compile take this stage's Go, which install-go accepts only under Google's signature. Each
-# instance's user data verifies the signature on Red Hat's image, whose Go runs install-go, and builds this stage.
+# instance takes the same release from its user data's instance/fetch-go.sh.
 FROM ${go_toolset} AS go-release
 USER 0
 COPY commands/ /commands/

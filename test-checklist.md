@@ -5,6 +5,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 ## The builds and the stack
 
 - The RPM bucket's second policy statement denies `s3:PutObject` and `s3:DeleteObject` to every principal other than the `sealed-go-linux-build` role. A write from another principal must fail on the RPM bucket. The IAM policy simulator accepted the statement.
+- instance/fetch-go.sh unpacks on an instance only the archive that Google's key signs, and stops on a VERSION file of another release. It ran into a scratch directory outside an instance, without its `chcon` step, and its runs have checked only an archive with a good signature and the named release.
 - The test of Caddy's Go version accepts the latest Caddy release. The first build's caddy-compile stage must pass it. It must run on a build instance.
 - The state machine launches a build under its role's policy, which denies `ec2:RunInstances` on an AMI that Fedora's account does not own. The first build must start.
 - `vm-resources provision` reports a failed execution it started before a build instance or VM AMI appears. The fake account verified failure reporting and delayed visibility of both executions and instances. In a test account, check the same wait with the operator's `states:DescribeExecution` permission and a launch that fails.
