@@ -181,7 +181,7 @@ func (env environment) deprovision() string {
 	if stackListed {
 		for _, output := range described.Outputs {
 			switch output.Key {
-			case "BuildRpmBucket", "ReleaseBucket", "ReleaseTestBucket":
+			case "BuildRpmBucket", "BuilderBucket", "ReleaseBucket", "ReleaseTestBucket":
 				failure = machine.DeleteBucketPolicy(output.Value)
 				if failure != "" {
 					return failure

@@ -185,6 +185,33 @@ Resources:
           {"rulePriority": 3, "action": {"type": "expire"},
            "selection": {"tagStatus": "untagged", "countType": "sinceImagePushed", "countUnit": "days", "countNumber": 7}}]}
 
+  # publish-builder writes the builder's image here under the builder key's signature.
+  BuilderBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub sealed-go-linux-builder-${AWS::AccountId}
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+  BuilderBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref BuilderBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Deny
+            Principal: '*'
+            Action:
+              - s3:PutObject
+              - s3:DeleteObject
+            Resource: !Sub ${BuilderBucket.Arn}/*
+            Condition:
+              ArnNotEquals:
+                aws:PrincipalArn: !GetAtt PublisherRole.Arn
+
   # A publisher instance runs publish-builder, which compiles upstream's releases in containers, so its role
   # stays apart from the build's role and its keys.
   PublisherRole:
@@ -205,7 +232,12 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: codecommit:GitPull
-                Resource: !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${Repository}
+                Resource:
+                  - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${Repository}
+                  - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${SignedGoBuildRepository}
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub ${BuilderBucket.Arn}/*
               - Effect: Allow
                 Action: ecr:GetAuthorizationToken
                 Resource: '*'
@@ -648,7 +680,7 @@ Resources:
                   [Service]
                   Type=oneshot
                   # The steps up to go-version repeat build.service's, because each launch template's user data stands alone.
-                  Environment=HOME=/root CGO_ENABLED=0 PATH=/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+                  Environment=HOME=/root CGO_ENABLED=0 BUILDER_BUCKET=${BuilderBucket} PATH=/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
                   WorkingDirectory=-/root/sealed-Go-Linux
                   StandardOutput=append:/var/log/publish-builder.log
                   StandardError=append:/var/log/publish-builder.log
@@ -656,6 +688,7 @@ Resources:
                   ExecStart=shutdown -h +180
                   ExecStart=dnf install -y -q git-core podman
                   ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/sealed-Go-Linux
+                  ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${SignedGoBuildRepository} /root/signed-go-build
                   ExecStart=touch go-version
                   ExecStart=mkdir -p /root/.config/containers/registries.d
                   ExecStart=cp containers/sigstore-attachments.yaml /root/.config/containers/registries.d/
@@ -1349,6 +1382,8 @@ Outputs:
     Value: !Ref BuildLogBucket
   BuildRpmBucket:
     Value: !Ref BuildRpmBucket
+  BuilderBucket:
+    Value: !Ref BuilderBucket
   ReleaseBucket:
     Value: !Ref ReleaseBucket
   ReleaseTestBucket:

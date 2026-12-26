@@ -78,7 +78,7 @@ func TestPublishRecordsTheDigestOnlyOnceItsSignatureVerifies(t *testing.T) {
 		t.Fatal(err)
 	}
 	previous := -1
-	for _, step := range []string{"--target source-builder", "podman push", "cosign sign --yes --key awskms:///alias/builder", "--signature-policy", "put-parameter --name /sealed-go-linux-build/builder-digest --value " + pushed} {
+	for _, step := range []string{"--target source-builder", "podman push", "cosign sign --yes --key awskms:///alias/builder", "--signature-policy", "mkfs.erofs", "signed-go-build publish", "put-parameter --name /sealed-go-linux-build/builder-digest --value " + pushed} {
 		// The base image's pull also names a signature policy, so the step is searched after the previous one.
 		position := slices.IndexFunc(m.lines[previous+1:], func(line string) bool { return strings.Contains(line, step) })
 		if position < 0 {

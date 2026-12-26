@@ -169,6 +169,28 @@ func publish(ctx context.Context) error {
 	if err := builder.Pull(ctx, repository, image, publicKey, directory); err != nil {
 		return err
 	}
+	if err := execute.Run(exec.CommandContext(ctx, "podman", "run", "--rm", "--network=none", "--mount", "type=image,source="+builder.LocalImage+",destination=/builder",
+		"-v", directory+":/output:Z", builder.LocalImage, "mkfs.erofs", "/output/builder.erofs", "/builder")); err != nil {
+		return err
+	}
+	signedGoBuild := filepath.Join(directory, "signed-go-build")
+	if err := execute.Run(exec.CommandContext(ctx, "go", "-C", "/root/signed-go-build", "build", "-o", signedGoBuild, ".")); err != nil {
+		return err
+	}
+	instanceGo, err := execute.TrimmedOutput(exec.CommandContext(ctx, "go", "env", "GOVERSION"))
+	if err != nil {
+		return err
+	}
+	commit, err := execute.TrimmedOutput(exec.CommandContext(ctx, "git", "rev-parse", "HEAD"))
+	if err != nil {
+		return err
+	}
+	fmt.Println("publish-builder: publishing the builder of commit", commit)
+	if err := execute.Run(exec.CommandContext(ctx, signedGoBuild, "publish", "-region", settings["REGION"], "-bucket", os.Getenv("BUILDER_BUCKET"),
+		"-key", settings["BUILDER_KEY"], "-name", "source-builder", "-commit", commit, "-version", "go="+instanceGo,
+		"-version", "inputs="+strings.TrimPrefix(tag, "inputs-"), filepath.Join(directory, "builder.erofs"))); err != nil {
+		return err
+	}
 	if err := execute.Run(exec.Command("aws", "ssm", "put-parameter", "--name", parameter, "--value", string(digest), "--type", "String", "--overwrite")); err != nil {
 		return err
 	}
