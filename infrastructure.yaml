@@ -185,7 +185,7 @@ Resources:
           {"rulePriority": 3, "action": {"type": "expire"},
            "selection": {"tagStatus": "untagged", "countType": "sinceImagePushed", "countUnit": "days", "countNumber": 7}}]}
 
-  # publish-builder writes the builder's image here under the builder key's signature.
+  # publish-builder writes the builder's image here under the builder key's signature, and the builds fetch it.
   BuilderBucket:
     Type: AWS::S3::Bucket
     Properties:
@@ -372,22 +372,17 @@ Resources:
               - Effect: Allow
                 Action: s3:PutObject
                 Resource: !Sub ${BuildLogBucket.Arn}/${BuildLog}
-              # The build's tools come from the builder, which it pulls under the builder key's signature.
+              # The build's tools come from the builder, which it fetches under the builder key's signature.
               - Effect: Allow
-                Action: ecr:GetAuthorizationToken
-                Resource: '*'
-              - Effect: Allow
-                Action:
-                  - ecr:DescribeRepositories
-                  - ecr:BatchGetImage
-                  - ecr:GetDownloadUrlForLayer
-                Resource: !GetAtt BuilderRepository.Arn
+                Action: s3:GetObject
+                Resource: !Sub ${BuilderBucket.Arn}/*
               - Effect: Allow
                 Action: s3:ListBucket
                 Resource:
                   - !GetAtt BuildRpmBucket.Arn
                   - !GetAtt ReleaseBucket.Arn
                   - !GetAtt BuildLogBucket.Arn
+                  - !GetAtt BuilderBucket.Arn
               - Effect: Allow
                 Action:
                   - s3:GetObject
@@ -619,7 +614,7 @@ Resources:
                   After=network-online.target
                   [Service]
                   Type=oneshot
-                  Environment=HOME=/root CGO_ENABLED=0 RELEASE_BUCKET=${ReleaseBucket} RELEASE_TEST_BUCKET=${ReleaseTestBucket} RPM_BUCKET=${BuildRpmBucket} BUILD_LOG_BUCKET=${BuildLogBucket}
+                  Environment=HOME=/root CGO_ENABLED=0 RELEASE_BUCKET=${ReleaseBucket} RELEASE_TEST_BUCKET=${ReleaseTestBucket} RPM_BUCKET=${BuildRpmBucket} BUILD_LOG_BUCKET=${BuildLogBucket} BUILDER_BUCKET=${BuilderBucket}
                   WorkingDirectory=-/root/sealed-Go-Linux
                   # SELinux lets systemd create a log under /var/log, and execute a copied program once it is labeled bin_t.
                   StandardOutput=append:/var/log/build.log

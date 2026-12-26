@@ -1,4 +1,4 @@
-# publish-builder publishes the source-builder stage's image, which build-image pulls as localhost/source-builder.
+# publish-builder publishes the source-builder stage's image, which build-image fetches from the builder bucket and mounts.
 # Every RUN uses exec form.
 
 # The toolchain stage's bootstrap is the one input of its compile that upstream's source leaves unstated.

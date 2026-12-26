@@ -32,7 +32,7 @@ const (
 type build struct {
 	settings                             map[string]string
 	releaseBucket, rpmBucket, logBucket  string
-	releaseTestBucket                    string
+	releaseTestBucket, builderBucket     string
 	buildRun, instanceID                 string
 	goVersion, caddyTag, websiteVersions string
 	newest                               versions
@@ -234,9 +234,10 @@ func newBuild() (*build, error) {
 		return nil, err
 	}
 	b := &build{settings: settings, goVersion: strings.TrimSpace(string(goVersion)), releaseBucket: os.Getenv("RELEASE_BUCKET"),
-		rpmBucket: os.Getenv("RPM_BUCKET"), logBucket: os.Getenv("BUILD_LOG_BUCKET"), releaseTestBucket: os.Getenv("RELEASE_TEST_BUCKET")}
-	if b.releaseBucket == "" || b.rpmBucket == "" || b.logBucket == "" || b.releaseTestBucket == "" {
-		return nil, errors.New("RELEASE_BUCKET, RPM_BUCKET, BUILD_LOG_BUCKET, or RELEASE_TEST_BUCKET is unset")
+		rpmBucket: os.Getenv("RPM_BUCKET"), logBucket: os.Getenv("BUILD_LOG_BUCKET"), releaseTestBucket: os.Getenv("RELEASE_TEST_BUCKET"),
+		builderBucket: os.Getenv("BUILDER_BUCKET")}
+	if b.releaseBucket == "" || b.rpmBucket == "" || b.logBucket == "" || b.releaseTestBucket == "" || b.builderBucket == "" {
+		return nil, errors.New("RELEASE_BUCKET, RPM_BUCKET, BUILD_LOG_BUCKET, RELEASE_TEST_BUCKET, or BUILDER_BUCKET is unset")
 	}
 	fetchMetadata, ok := instanceMetadata()
 	if !ok {
@@ -255,11 +256,7 @@ func newBuild() (*build, error) {
 }
 
 func main() {
-	err := run("dnf", "install", "-y", "-q", "podman")
-	var b *build
-	if err == nil {
-		b, err = newBuild()
-	}
+	b, err := newBuild()
 	if err == nil {
 		err = b.terminateOlderBuilds()
 	}

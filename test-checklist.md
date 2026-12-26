@@ -21,7 +21,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - A project test on a test instance gets AccessDenied for `kms:Sign` on the builder key and for a push to ECR.
 - Two publisher runs that overlap leave the later run's digest recorded, with a signature that verifies.
 - A replaced `builder-digest` parameter starts a build through the `sealed-go-linux-build-builder` rule, and the first one starts none.
-- A build instance mounts the pulled builder, assembles every stage from it under SELinux enforcing, relinks the kernel, runs the release tools without a network, and runs the image's tailscaled for the release test. `build-image` has run only against a fake machine.
+- A build instance mounts the fetched builder, assembles every stage from it under SELinux enforcing, relinks the kernel, runs the release tools without a network, and runs the image's tailscaled for the release test. `build-image` has run only against a fake machine.
 - A stage's command gets no answer from IMDS in the unit that `build-stage` runs in.
 
 ## The first release tests

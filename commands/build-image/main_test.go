@@ -333,7 +333,7 @@ func TestNewBuild(t *testing.T) {
 	instanceMetadata = func() (func(string) (string, bool), bool) {
 		return func(path string) (string, bool) { return "of " + path, true }, true
 	}
-	for _, name := range []string{"RELEASE_BUCKET", "RPM_BUCKET", "BUILD_LOG_BUCKET", "RELEASE_TEST_BUCKET", "AWS_DEFAULT_REGION"} {
+	for _, name := range []string{"RELEASE_BUCKET", "RPM_BUCKET", "BUILD_LOG_BUCKET", "RELEASE_TEST_BUCKET", "BUILDER_BUCKET", "AWS_DEFAULT_REGION"} {
 		t.Setenv(name, name)
 	}
 	if err := errors.Join(os.WriteFile("settings.json", []byte(`{"VM_AMI_NAME":"vm"}`), 0o644), os.WriteFile("go-version", []byte("go1.27.5\n"), 0o644)); err != nil {
