@@ -151,10 +151,18 @@ func (b *build) buildAndPublish() error {
 	if err := os.Remove(versionsFile); err != nil {
 		return err
 	}
-	for _, target := range []string{"vm-resources-compile", "rootfs", "release-tools", "kernel-toolchain"} {
+	for _, target := range []string{"vm-resources-compile", "rootfs", "kernel-toolchain"} {
 		if err := stage(target, append(b.llvmArguments(), "--build-arg", "refpolicy_version="+b.newest.refpolicy, "--build-arg", "selinux_version="+b.newest.selinux)...); err != nil {
 			return err
 		}
+	}
+	// The release tools read the rootfs stage's tree on the instance.
+	mountPoint, err := capture("podman", "image", "mount", stageImage("rootfs"))
+	if err != nil {
+		return err
+	}
+	if err := os.Symlink(strings.TrimSpace(mountPoint), rootfsTree); err != nil {
+		return err
 	}
 	if err := b.waitForVerdict(); err != nil {
 		return err
@@ -171,8 +179,8 @@ func (b *build) buildAndPublish() error {
 	if err != nil {
 		return err
 	}
-	if err := releaseContainer(stageImage("release-tools"), []string{"--privileged", "-v", "/dev:/dev"}, "erofs-verity-image", "disk", "-image", releaseMount+"/image",
-		"-kernel", releaseMount+"/kernel", "-signed-pcr-policy", releaseMount+"/signed-pcr-policy",
+	if err := releaseTool("disk", "-image", releaseDirectory+"/image",
+		"-kernel", releaseDirectory+"/kernel", "-signed-pcr-policy", releaseDirectory+"/signed-pcr-policy",
 		// The sizes are in MiB, and the command requires both.
 		"-esp-mebibytes", "1024", "-slot-mebibytes", "4096", "-output",
 		"/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_"+strings.Replace(volume, "-", "", 1)); err != nil {

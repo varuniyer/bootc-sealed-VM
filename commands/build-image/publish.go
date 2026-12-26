@@ -74,16 +74,16 @@ const dependenciesFile = "dependencies.txt"
 // publishReleaseOfBuild writes the image's dependencies to dependenciesFile and has signed-go-build publish a GitHub
 // release under the token that set-github-token stores, which reaches it in its environment.
 func (b *build) publishReleaseOfBuild() error {
-	tailscaleVersion, err := capture("podman", "run", "--rm", "--network=none", stageImage("rootfs"), "tailscale", "version")
+	tailscaleVersion, err := capture(rootfsTree+"/usr/bin/tailscale", "version")
 	if err != nil {
 		return err
 	}
 	// ca-bundle's first line states the version of the module that holds the certificates.
-	versionLine, err := capture("podman", "run", "--rm", "--network=none", "--mount", "type=image,source="+stageImage("rootfs")+",destination=/rootfs",
-		builder.LocalImage, "head", "-n", "1", "/rootfs/etc/ssl/certs/ca-certificates.crt")
+	certificates, err := os.ReadFile(rootfsTree + "/etc/ssl/certs/ca-certificates.crt")
 	if err != nil {
 		return err
 	}
+	versionLine, _, _ := strings.Cut(string(certificates), "\n")
 	certificatesVersion, ok := strings.CutPrefix(strings.TrimSpace(versionLine), "x509roots/fallback ")
 	if !ok {
 		return errors.New("ca-certificates.crt must start with its module and version")

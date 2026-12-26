@@ -156,11 +156,6 @@ var _ = declare(&stage{name: "kernel", argumentNames: []string{"kernel_version",
 	r.run("build-kernel")
 }})
 
-var _ = declare(&stage{name: "release-tools", steps: func(r *stageRoot) {
-	r.from(sourceBuilder)
-	r.copy("/usr/local/bin/", "project-binaries/erofs-verity-image")
-}})
-
 var vmResourcesCompile = declare(&stage{name: "vm-resources-compile", steps: func(r *stageRoot) {
 	r.from(goToolset)
 	// The Go image's own user, whose home holds the sources.

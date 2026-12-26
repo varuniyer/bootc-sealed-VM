@@ -16,11 +16,12 @@ import (
 )
 
 const (
-	// releaseDirectory holds one release's files on the build instance, and each container mounts it at releaseMount.
+	// releaseDirectory holds one release's files on the build instance.
 	releaseDirectory = "release"
-	releaseMount     = "/release"
-	// treeMount is where the release-tools image's containers hold the rootfs stage's tree.
-	treeMount = "/tree"
+	// rootfsTree is the rootfs stage's tree, which each release's image is made from.
+	rootfsTree = "rootfs-tree"
+	// Each kernel-toolchain container mounts the release directory at releaseMount.
+	releaseMount = "/release"
 )
 
 // nextRelease returns the number after the newest of the release bucket's release directories and its latest
@@ -89,19 +90,19 @@ func signedManifest(file, publicKeyFile string) (string, error) {
 }
 
 // releaseContainer runs the command line in a container of the image with the release directory at releaseMount and
-// network access disabled. erofs-verity-image run as PID 1 starts the initramfs's init, so podman's init takes PID 1.
+// network access disabled.
 func releaseContainer(image string, options []string, commandLine ...string) error {
 	directory, err := filepath.Abs(releaseDirectory)
 	if err != nil {
 		return err
 	}
-	return run(append(append(append([]string{"podman", "run", "--rm", "--init", "--network=none", "-v", directory + ":" + releaseMount + ":Z"}, options...),
+	return run(append(append(append([]string{"podman", "run", "--rm", "--network=none", "-v", directory + ":" + releaseMount + ":Z"}, options...),
 		image), commandLine...)...)
 }
 
-// releaseTool runs the command line in the release-tools image, with the rootfs stage's tree at treeMount.
-func releaseTool(commandLine ...string) error {
-	return releaseContainer(stageImage("release-tools"), []string{"--mount", "type=image,source=" + stageImage("rootfs") + ",destination=" + treeMount}, commandLine...)
+// releaseTool runs the erofs-verity-image that this build compiled, with network access disabled.
+func releaseTool(arguments ...string) error {
+	return run(append([]string{"unshare", "--net", projectBinaries + "/erofs-verity-image"}, arguments...)...)
 }
 
 // secureBootCertificate returns the DER of the certificate that the firmware trusts, which the release directory
@@ -136,13 +137,17 @@ func (b *build) makeRelease(release int) error {
 		return err
 	}
 	number := strconv.Itoa(release)
-	tool := []string{"erofs-verity-image"}
+	// The initramfs takes the program itself as its init, by an absolute path.
+	init, err := filepath.Abs(projectBinaries + "/erofs-verity-image")
+	if err != nil {
+		return err
+	}
 	for _, step := range [][]string{
-		{"initramfs", "-modules", treeMount + "/usr/lib/modules/" + filepath.Base(modules[0]), "-init", "/usr/local/bin/erofs-verity-image", "-output", releaseMount + "/initramfs.cpio.gz"},
-		{"make-image", "-root", treeMount, "-file-contexts", treeMount + "/etc/selinux/refpolicy/contexts/files/file_contexts", "-output", releaseMount + "/image", "-verity", releaseMount + "/verity.json"},
-		{"kernel-config", "-cmdline", releaseMount + "/cmdline", "-verity", releaseMount + "/verity.json", "-release", number, "-initramfs", releaseMount + "/initramfs.cpio.gz", "-output", releaseMount + "/kernel.config"},
+		{"initramfs", "-modules", rootfsTree + "/usr/lib/modules/" + filepath.Base(modules[0]), "-init", init, "-output", releaseDirectory + "/initramfs.cpio.gz"},
+		{"make-image", "-root", rootfsTree, "-file-contexts", rootfsTree + "/etc/selinux/refpolicy/contexts/files/file_contexts", "-output", releaseDirectory + "/image", "-verity", releaseDirectory + "/verity.json"},
+		{"kernel-config", "-cmdline", releaseDirectory + "/cmdline", "-verity", releaseDirectory + "/verity.json", "-release", number, "-initramfs", releaseDirectory + "/initramfs.cpio.gz", "-output", releaseDirectory + "/kernel.config"},
 	} {
-		if err := releaseTool(append(tool, step...)...); err != nil {
+		if err := releaseTool(step...); err != nil {
 			return err
 		}
 	}
@@ -152,7 +157,7 @@ func (b *build) makeRelease(release int) error {
 	if err != nil {
 		return err
 	}
-	if err := kconfig.MergeFiles(tree+"/base.config", releaseDirectory+"/kernel.config", tree+"/.config"); err != nil {
+	if err := kconfig.MergeFiles(kernelTreeDirectory+"/base.config", releaseDirectory+"/kernel.config", kernelTreeDirectory+"/.config"); err != nil {
 		return err
 	}
 	for _, step := range [][]string{
@@ -196,7 +201,7 @@ func (b *build) makeRelease(release int) error {
 	if err := os.WriteFile(releaseDirectory+"/kernel", signed, 0o644); err != nil {
 		return err
 	}
-	if err := releaseTool("erofs-verity-image", "pcr-policy", "-kernel", releaseMount+"/kernel", "-pcr-policy", releaseMount+"/pcr-policy.json", "-approved-policy", releaseMount+"/approved"); err != nil {
+	if err := releaseTool("pcr-policy", "-kernel", releaseDirectory+"/kernel", "-pcr-policy", releaseDirectory+"/pcr-policy.json", "-approved-policy", releaseDirectory+"/approved"); err != nil {
 		return err
 	}
 	if err := signWithKMS(b.key("PCR_KEY"), rsaSigning, rawMessage, releaseDirectory+"/approved", releaseDirectory+"/pcr.signature"); err != nil {
@@ -206,10 +211,10 @@ func (b *build) makeRelease(release int) error {
 		return err
 	}
 	for _, step := range [][]string{
-		{"signed-pcr-policy", "-pcr-policy", releaseMount + "/pcr-policy.json", "-signature", releaseMount + "/pcr.signature", "-public-key", treeMount + "/etc/" + pcrPublicKeyFile, "-output", releaseMount + "/signed-pcr-policy"},
-		{"manifest", "-release", number, "-image", releaseMount + "/image", "-kernel", releaseMount + "/kernel", "-signed-pcr-policy", releaseMount + "/signed-pcr-policy", "-output", releaseMount + "/manifest"},
+		{"signed-pcr-policy", "-pcr-policy", releaseDirectory + "/pcr-policy.json", "-signature", releaseDirectory + "/pcr.signature", "-public-key", rootfsTree + "/etc/" + pcrPublicKeyFile, "-output", releaseDirectory + "/signed-pcr-policy"},
+		{"manifest", "-release", number, "-image", releaseDirectory + "/image", "-kernel", releaseDirectory + "/kernel", "-signed-pcr-policy", releaseDirectory + "/signed-pcr-policy", "-output", releaseDirectory + "/manifest"},
 	} {
-		if err := releaseTool(append(tool, step...)...); err != nil {
+		if err := releaseTool(step...); err != nil {
 			return err
 		}
 	}
@@ -226,6 +231,6 @@ func (b *build) makeRelease(release int) error {
 		return err
 	}
 	// latest verifies the signature under the image's image.pub.
-	return releaseTool("erofs-verity-image", "latest", "-manifest", releaseMount+"/manifest", "-signature", releaseMount+"/manifest.signature",
-		"-public-key", treeMount+"/etc/"+imagePublicKeyFile, "-output", releaseMount+"/latest")
+	return releaseTool("latest", "-manifest", releaseDirectory+"/manifest", "-signature", releaseDirectory+"/manifest.signature",
+		"-public-key", rootfsTree+"/etc/"+imagePublicKeyFile, "-output", releaseDirectory+"/latest")
 }

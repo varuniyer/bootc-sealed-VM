@@ -125,10 +125,6 @@ COPY signing-keys/linux.asc /signing-keys/
 ARG kernel_version
 RUN ["build-kernel"]
 
-# build-image runs erofs-verity-image in this image, without a network, around each signature that KMS makes.
-FROM localhost/source-builder AS release-tools
-COPY project-binaries/erofs-verity-image /usr/local/bin/
-
 # build-vm-resources builds the vm-resources-binary stage as its own target and writes the
 # binary out of it. go.sum pins every module, and the checksum database checks each module the compile downloads.
 FROM ${go_toolset} AS vm-resources-compile

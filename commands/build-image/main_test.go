@@ -36,8 +36,8 @@ func installFakeMachine(t *testing.T) *fakeMachine {
 	t.Helper()
 	t.Chdir(t.TempDir())
 	m := &fakeMachine{answers: map[string]string{}}
-	savedRun, savedCapture, savedPause := run, capture, pause
-	t.Cleanup(func() { run, capture, pause = savedRun, savedCapture, savedPause })
+	savedRun, savedCapture, savedPause, savedStart := run, capture, pause, start
+	t.Cleanup(func() { run, capture, pause, start = savedRun, savedCapture, savedPause, savedStart })
 	record := func(commandLine []string) (string, error) {
 		line := strings.Join(commandLine, " ")
 		m.lines = append(m.lines, line)
@@ -57,6 +57,10 @@ func installFakeMachine(t *testing.T) *fakeMachine {
 	run = func(commandLine ...string) error { _, err := record(commandLine); return err }
 	capture = func(commandLine ...string) (string, error) { return record(commandLine) }
 	pause = func(time.Duration) { m.pauses++ }
+	start = func(commandLine ...string) (func() error, error) {
+		_, err := record(commandLine)
+		return func() error { return run("stop", commandLine[0]) }, err
+	}
 	return m
 }
 
@@ -358,10 +362,19 @@ func TestTerminateOlderBuilds(t *testing.T) {
 	}
 }
 
+// writeVersionFiles writes the file of the rootfs tree that a release's dependencies come from.
+func writeVersionFiles(t *testing.T) {
+	t.Helper()
+	file := rootfsTree + "/etc/ssl/certs/ca-certificates.crt"
+	if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, []byte("x509roots/fallback v0.1\n"), 0o644)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestGitHubReleaseDependencies(t *testing.T) {
 	m := installFakeMachine(t)
 	m.answers["tailscale version"] = "1.106.7\n  commit: x"
-	m.answers["ca-certificates.crt"] = "x509roots/fallback v0.1"
+	writeVersionFiles(t)
 	m.answers["builder-versions"] = "builder gcc 16.1.0"
 	b := testBuild()
 	b.websiteVersions = "website Hugo v0.1.0\n"
@@ -381,7 +394,7 @@ func TestGitHubReleaseDependencies(t *testing.T) {
 func TestPublishReleaseRunsSignedGoBuildWithTheTokenInItsEnvironment(t *testing.T) {
 	m := installFakeMachine(t)
 	m.answers["ssm get-parameters"] = "secret"
-	m.answers["ca-certificates.crt"] = "x509roots/fallback v0.1"
+	writeVersionFiles(t)
 	b := testBuild()
 	b.settings["GITHUB_REPOSITORY"] = "o/r"
 	recorded := run
@@ -403,7 +416,7 @@ func TestPublishReleaseRunsSignedGoBuildWithTheTokenInItsEnvironment(t *testing.
 
 func TestPublishReleaseWithoutAToken(t *testing.T) {
 	m := installFakeMachine(t)
-	m.answers["ca-certificates.crt"] = "x509roots/fallback v0.1"
+	writeVersionFiles(t)
 	if err := testBuild().publishReleaseOfBuild(); err != nil || slices.ContainsFunc(m.lines, func(line string) bool { return strings.HasPrefix(line, "git ") }) {
 		t.Errorf("returned %v after %q", err, m.lines)
 	}

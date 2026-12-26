@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	// releaseTestClient is the container that joins the test tailnet, through whose HTTP proxy the checks connect.
+	// releaseTestClient is the hostname under which a tailscaled joins the test tailnet, whose HTTP proxy the checks use.
 	releaseTestClient = "release-test-client"
 	releaseTestProxy  = "localhost:1055"
 	releaseTestUser   = "test"
@@ -188,15 +188,17 @@ func (b *build) testRelease(vmAMIName string, release int, snapshot string) (fai
 			return err
 		}
 	}
-	if err := run("podman", "run", "-d", "--rm", "--network=host", "--name", releaseTestClient, "-v", "./release-test-key:/release-test-key:ro,Z",
-		stageImage("rootfs"), "tailscaled", "--tun=userspace-networking", "--state=mem:", "--socket=/tmp/tailscaled.sock",
-		"--outbound-http-proxy-listen="+releaseTestProxy); err != nil {
+	// The client runs the image's own tailscaled, in userspace, which leaves the instance's network as it is.
+	const socket = "release-test-tailscaled.sock"
+	stop, err := start(rootfsTree+"/usr/bin/tailscaled", "--tun=userspace-networking", "--state=mem:", "--socket="+socket,
+		"--outbound-http-proxy-listen="+releaseTestProxy)
+	if err != nil {
 		return err
 	}
-	defer func() { failure = errors.Join(failure, run("podman", "rm", "--force", releaseTestClient)) }()
-	client := []string{"podman", "exec", releaseTestClient, "tailscale", "--socket=/tmp/tailscaled.sock"}
+	defer func() { failure = errors.Join(failure, stop()) }()
+	client := []string{rootfsTree + "/usr/bin/tailscale", "--socket=" + socket}
 	if err := retry(2, func() error {
-		return run(append(client, "up", "--auth-key=file:/release-test-key", "--hostname="+releaseTestClient, "--accept-routes", "--timeout=30s")...)
+		return run(append(client, "up", "--auth-key=file:release-test-key", "--hostname="+releaseTestClient, "--accept-routes", "--timeout=30s")...)
 	}); err != nil {
 		return err
 	}

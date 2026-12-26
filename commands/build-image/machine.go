@@ -28,6 +28,23 @@ var capture = func(commandLine ...string) (string, error) {
 	return execute.TrimmedOutput(exec.Command(commandLine[0], commandLine[1:]...))
 }
 
+// start runs the command line beside the build, which the function that it returns must end before the build does.
+var start = func(commandLine ...string) (func() error, error) {
+	command := exec.Command(commandLine[0], commandLine[1:]...)
+	command.Stdout, command.Stderr = os.Stdout, os.Stderr
+	if err := command.Start(); err != nil {
+		return nil, fmt.Errorf("%s: %w", strings.Join(commandLine, " "), err)
+	}
+	return func() error {
+		if err := command.Process.Kill(); err != nil {
+			return err
+		}
+		// Wait reports the kill itself.
+		_ = command.Wait()
+		return nil
+	}, nil
+}
+
 var pause = time.Sleep
 
 var instanceMetadata = commands.InstanceMetadata
