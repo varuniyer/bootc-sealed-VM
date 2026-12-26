@@ -7,6 +7,12 @@ import (
 
 const cgoDisabled = "CGO_ENABLED=0"
 
+// sourceBuilderName names the stage that -source-builder replaces.
+const sourceBuilderName = "source-builder"
+
+// sourceBuilderPath is the source-builder stage's PATH, which a fetched tree of it takes too.
+const sourceBuilderPath = "/usr/local/bin:/usr/sbin:/usr/bin"
+
 // goEnvironment puts the Go of /go first on the PATH, uses only that local toolchain, and compiles static binaries.
 var goEnvironment = []string{"PATH=/go/bin:/usr/local/bin:/usr/sbin:/usr/bin", "GOTOOLCHAIN=local", cgoDisabled}
 
@@ -57,15 +63,15 @@ var caCertificates = declare(&stage{name: "ca-certificates", steps: func(r *stag
 	r.run("go", "run", ".", "/ca-certificates.crt")
 }})
 
-var sourceBuilder = declare(&stage{name: "source-builder", argumentNames: []string{"jobs"}, steps: func(r *stageRoot) {
+var sourceBuilder = declare(&stage{name: sourceBuilderName, argumentNames: []string{"jobs"}, steps: func(r *stageRoot) {
 	r.copyFrom(toolchain, "/", "/sysroot/")
 	r.copyFrom(toolchainCompile, "/usr/local/bin/", "/usr/local/bin/build-toolchain")
 	r.copyFrom(caCertificates, "/etc/ssl/certs/", "/ca-certificates.crt")
-	r.setEnvironment("PATH=/usr/local/bin:/usr/sbin:/usr/bin")
+	r.setEnvironment("PATH=" + sourceBuilderPath)
 	// The command reads the toolchain stage's sources in place.
 	r.step(func() error {
 		directory, _, err := r.assemble(toolchain)
-		r.binds = append(r.binds, bind{filepath.Join(rootfsDirectory(directory), "/toolchain/sources"), "/toolchain/sources"})
+		r.binds = append(r.binds, bind{Source: filepath.Join(rootfsDirectory(directory), "/toolchain/sources"), Target: "/toolchain/sources"})
 		return err
 	})
 	r.run("build-toolchain", "native", "/toolchain/sources", "/toolchain/work")

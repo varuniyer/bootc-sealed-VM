@@ -47,10 +47,12 @@ type result struct {
 	WorkingDirectory string
 }
 
+// An assembler with a sourceBuilderTree takes that directory as the source-builder stage's tree.
 type assembler struct {
 	arguments               map[string]string
 	context, work, confined string
 	stepCgroup              string
+	sourceBuilderTree       *string
 }
 
 func rootfsDirectory(directory string) string { return filepath.Join(directory, "rootfs") }
@@ -65,6 +67,16 @@ func (b assembler) assemble(stage *stage) (string, result, error) {
 		key += "-" + argument + "=" + strings.NewReplacer("/", "_", ":", "_").Replace(given[argument])
 	}
 	directory := filepath.Join(b.work, key)
+	if stage.name == sourceBuilderName && b.sourceBuilderTree != nil {
+		assembled.Environment["PATH"] = sourceBuilderPath
+		if err := os.MkdirAll(directory, 0o700); err != nil {
+			return "", assembled, err
+		}
+		if err := os.Symlink(*b.sourceBuilderTree, rootfsDirectory(directory)); err != nil && !errors.Is(err, fs.ErrExist) {
+			return "", assembled, err
+		}
+		return directory, assembled, nil
+	}
 	record, err := os.ReadFile(filepath.Join(directory, resultFile))
 	if err == nil {
 		return directory, assembled, json.Unmarshal(record, &assembled)
@@ -232,10 +244,11 @@ func (r *stageRoot) changeDirectory(name string) {
 	})
 }
 
-// A bind is one of a confined configuration's read-only mounts.
+// A bind is one of a confined configuration's mounts.
 type bind struct {
-	Source string `json:"source"`
-	Target string `json:"target"`
+	Source   string `json:"source"`
+	Target   string `json:"target"`
+	Writable bool   `json:"writable,omitempty"`
 }
 
 func (r *stageRoot) run(command ...string) {
@@ -269,7 +282,7 @@ func (r *stageRoot) run(command ...string) {
 		if r.disconnected {
 			service["private_network_namespace"] = struct{}{}
 		} else {
-			binds = append(binds, bind{"/etc/resolv.conf", "/etc/resolv.conf"})
+			binds = append(binds, bind{Source: "/etc/resolv.conf", Target: "/etc/resolv.conf"})
 		}
 		binds = append(binds, r.binds...)
 		service["environment"] = func() (variables []string) {
@@ -339,20 +352,65 @@ func main() {
 	context := flag.String("context", ".", "Name the directory that context copies read.")
 	work := flag.String("work", "", "Name the directory that holds the assembled stages.")
 	confined := flag.String("confined", "/usr/local/bin/confined-init", "Name the confined init program.")
+	var inStage, workingDirectory *string
+	flag.Func("in", "Name the stage in whose root the command after -- runs, with only a loopback interface.", func(text string) error {
+		inStage = &text
+		return nil
+	})
+	flag.Func("working-directory", "Name the directory of the stage's root where -in's command starts.", func(text string) error {
+		workingDirectory = &text
+		return nil
+	})
+	var binds []bind
+	for name, writable := range map[string]bool{"bind": false, "bind-writable": true} {
+		flag.Func(name, "Mount SOURCE:TARGET into -in's root.", func(text string) error {
+			source, target, ok := strings.Cut(text, ":")
+			if !ok {
+				return errors.New("A bind takes the form SOURCE:TARGET.")
+			}
+			absolute, err := filepath.Abs(source)
+			binds = append(binds, bind{Source: absolute, Target: target, Writable: writable})
+			return err
+		})
+	}
+	var sourceBuilderTree *string
+	flag.Func("source-builder", "Use this directory as the source-builder stage's tree.", func(text string) error {
+		absolute, err := filepath.Abs(text)
+		sourceBuilderTree = &absolute
+		return err
+	})
+	copies := map[string]string{}
+	flag.Func("output", "Copy SOURCE:DESTINATION out of the last stage.", func(text string) error {
+		source, destination, ok := strings.Cut(text, ":")
+		if !ok {
+			return errors.New("An output takes the form SOURCE:DESTINATION.")
+		}
+		copies[source] = destination
+		return nil
+	})
 	flag.Parse()
-	if *work == "" || flag.NArg() == 0 {
-		log.Fatal("Run the program as: build-stage -work DIRECTORY [flags] STAGE... [NAME=value...]")
+	operands, command := flag.Args(), []string(nil)
+	if separator := slices.Index(operands, "--"); separator >= 0 {
+		operands, command = operands[:separator], operands[separator+1:]
 	}
 	arguments := map[string]string{}
 	var targets []*stage
-	for _, operand := range flag.Args() {
+	findStage := func(name string) *stage {
+		index := slices.IndexFunc(stages, func(s *stage) bool { return s.name == name })
+		if index < 0 {
+			log.Fatalf("The program has no stage named %s.", name)
+		}
+		return stages[index]
+	}
+	for _, operand := range operands {
 		if name, value, ok := strings.Cut(operand, "="); ok {
 			arguments[name] = value
-		} else if index := slices.IndexFunc(stages, func(s *stage) bool { return s.name == operand }); index >= 0 {
-			targets = append(targets, stages[index])
 		} else {
-			log.Fatalf("The program has no stage named %s.", operand)
+			targets = append(targets, findStage(operand))
 		}
+	}
+	if *work == "" || (inStage == nil) != (command == nil) || (inStage == nil) == (len(targets) == 0) {
+		log.Fatal("Run the program as: build-stage -work DIRECTORY [flags] STAGE... [NAME=value...], or with -in STAGE [NAME=value...] -- COMMAND...")
 	}
 	// A cgroup with children holds processes only in those children, so the program moves into one beside the steps'.
 	membership, err := os.ReadFile("/proc/self/cgroup")
@@ -369,16 +427,42 @@ func main() {
 	if err := os.WriteFile(delegated+"/cgroup.subtree_control", []byte("+memory +pids +cpu"), 0o644); err != nil {
 		log.Fatal(err)
 	}
-	directory, err := filepath.Abs(*work)
+	workDirectory, err := filepath.Abs(*work)
 	if err != nil {
 		log.Fatal(err)
 	}
-	if err := os.MkdirAll(directory, 0o700); err != nil {
+	if err := os.MkdirAll(workDirectory, 0o700); err != nil {
 		log.Fatal(err)
 	}
-	b := assembler{arguments: arguments, context: *context, work: directory, confined: *confined, stepCgroup: delegated + "/step"}
+	b := assembler{arguments: arguments, context: *context, work: workDirectory, confined: *confined, stepCgroup: delegated + "/step", sourceBuilderTree: sourceBuilderTree}
+	if inStage != nil {
+		entered := findStage(*inStage)
+		stageDirectory, assembled, err := b.assemble(entered)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if workingDirectory != nil {
+			assembled.WorkingDirectory = *workingDirectory
+		}
+		r := &stageRoot{assembler: b, stage: entered, rootfsPath: rootfsDirectory(stageDirectory), assembled: &assembled,
+			binds: binds, disconnected: true}
+		if r.run(command...); r.failure != nil {
+			log.Fatal(r.failure)
+		}
+		return
+	}
+	var last string
 	for _, target := range targets {
-		if _, _, err := b.assemble(target); err != nil {
+		if last, _, err = b.assemble(target); err != nil {
+			log.Fatal(err)
+		}
+	}
+	for source, destination := range copies {
+		if err := os.MkdirAll(destination, 0o755); err != nil {
+			log.Fatal(err)
+		}
+		r := &stageRoot{assembler: b, rootfsPath: destination}
+		if err := r.copyTree(rootfsDirectory(last), []string{source}, "/", nil); err != nil {
 			log.Fatal(err)
 		}
 	}
