@@ -6,7 +6,7 @@ I want the running VM to hold only what a signed build put there. Five choices f
 
 ### One image is the whole OS
 
-The VM's OS is one filesystem image that `Containerfile` and `vm-setup image` define, Podman builds, and each build signs and publishes. It holds a kernel built from kernel.org's stable release, the SELinux reference policy, Mozilla's CA certificates, and Go programs: the `confined` init, my servers, Caddy, and Tailscale.
+The VM's OS is one filesystem image that the stages of `build-stage/` and `vm-setup image` define, and each build signs and publishes. It holds a kernel built from kernel.org's stable release, the SELinux reference policy, Mozilla's CA certificates, and Go programs: the `confined` init, my servers, Caddy, and Tailscale.
 
 [EROFS-verity-image](https://github.com/varuniyer/EROFS-verity-image) makes that image the VM's root. It lays out two root slots, installs each newer release into the unused one, and boots it (see [Automatic Updates](architecture.md)). dm-verity gives the image one root hash, which the signed kernel holds (see [A sealed boot chain](#a-sealed-boot-chain)).
 
