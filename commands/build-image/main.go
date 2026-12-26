@@ -12,6 +12,7 @@ import (
 
 	"commands"
 	"commands/sources"
+	"commands/versionlist"
 )
 
 // These are the directories and the tree configuration's files that more than one step names, all under the working
@@ -27,12 +28,12 @@ const (
 
 // build holds what the steps of one build share.
 type build struct {
-	settings                            map[string]string
-	releaseBucket, rpmBucket, logBucket string
-	releaseTestBucket                   string
-	buildRun, instanceID                string
-	goVersion, caddyTag                 string
-	newest                              versions
+	settings                             map[string]string
+	releaseBucket, rpmBucket, logBucket  string
+	releaseTestBucket                    string
+	buildRun, instanceID                 string
+	goVersion, caddyTag, websiteVersions string
+	newest                               versions
 }
 
 // key returns the KMS key alias of the setting.
@@ -138,6 +139,16 @@ func (b *build) buildAndPublish() error {
 	}
 	// The rootfs stage takes the site from the build context.
 	if err := run("podman", "build", "--layers=false", "--pull=never", "-f", "Containerfile", "--target", "site", "-o", "site", "."); err != nil {
+		return err
+	}
+	// The website's tools are listed for the release notes, apart from the files that the image serves.
+	versionsFile := filepath.Join("site", versionlist.WebsiteFile)
+	websiteVersions, err := os.ReadFile(versionsFile)
+	if err != nil {
+		return err
+	}
+	b.websiteVersions = string(websiteVersions)
+	if err := os.Remove(versionsFile); err != nil {
 		return err
 	}
 	for _, target := range []string{"vm-resources-compile", "rootfs", "release-tools", "kernel-toolchain"} {

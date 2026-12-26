@@ -23,7 +23,7 @@ ENV PATH=/go/bin:/usr/sbin:/usr/bin GOTOOLCHAIN=local CGO_ENABLED=0
 RUN ["go", "build", "-trimpath", "-o", "/usr/local/bin/", "./build-toolchain"]
 
 # --build-arg bootstrap names another image that holds gcc, g++, make, gawk, m4, python3, perl, git, gpg, gpgv, xz,
-# and the GNU base tools.
+# rpm, and the GNU base tools.
 FROM ${go_toolset} AS toolchain-bootstrap
 USER 0
 RUN ["dnf", "install", "-y", "--setopt=install_weak_deps=False", "gcc", "gcc-c++", "make", "gawk", "m4", "python3", "perl-interpreter", "git-core", "diffutils", "findutils", "patch", "sed", "grep", "tar", "xz", "gzip", "gnupg2"]

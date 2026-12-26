@@ -1,6 +1,8 @@
 package main
 
 import (
+	"commands/builder"
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -8,6 +10,7 @@ import (
 	"time"
 
 	"commands/uefivars"
+	"commands/versionlist"
 )
 
 // publish uploads the release's files to its own directory and then moves latest, so latest names only files that
@@ -75,11 +78,26 @@ func (b *build) publishReleaseOfBuild() error {
 	if err != nil {
 		return err
 	}
+	// ca-bundle's first line states the version of the module that holds the certificates.
+	versionLine, err := capture("podman", "run", "--rm", "--network=none", "--mount", "type=image,source="+stageImage("rootfs")+",destination=/rootfs",
+		builder.LocalImage, "head", "-n", "1", "/rootfs/etc/ssl/certs/ca-certificates.crt")
+	if err != nil {
+		return err
+	}
+	certificatesVersion, ok := strings.CutPrefix(strings.TrimSpace(versionLine), "x509roots/fallback ")
+	if !ok {
+		return errors.New("ca-certificates.crt must start with its module and version")
+	}
 	var dependencies strings.Builder
 	for _, dependency := range [][2]string{{"Go", b.goVersion}, {"Caddy", b.caddyTag}, {"Tailscale", strings.SplitN(tailscaleVersion, "\n", 2)[0]},
-		{"Linux", b.newest.kernel}, {"LLVM", b.newest.llvm}, {"refpolicy", b.newest.refpolicy}, {"SELinux", b.newest.selinux}} {
+		{"Linux", b.newest.kernel}, {"refpolicy", b.newest.refpolicy}, {"SELinux", b.newest.selinux}, {"CA-certificates", certificatesVersion}} {
 		dependencies.WriteString("dependency " + dependency[0] + " " + dependency[1] + "\n")
 	}
+	builderVersions, err := capture("podman", "run", "--rm", "--network=none", builder.LocalImage, "cat", versionlist.BuilderFile)
+	if err != nil {
+		return err
+	}
+	dependencies.WriteString(versionlist.Line(versionlist.BuilderKeyword, "LLVM", b.newest.llvm) + strings.TrimSpace(builderVersions) + "\n" + b.websiteVersions)
 	if err := os.WriteFile(dependenciesFile, []byte(dependencies.String()), 0o644); err != nil {
 		return err
 	}

@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 
 	"commands/execute"
+	"commands/versionlist"
 )
 
 // newBuilder returns a builder that runs one compiler for each CPU, or as many as the jobs variable states.
@@ -58,6 +60,24 @@ func main() {
 		}
 		if err == nil {
 			err = b.cross()
+		}
+		var versions string
+		if err == nil {
+			versions, err = versionlist.ListPackageLines()
+		}
+		for _, s := range sources {
+			var line []byte
+			if err == nil {
+				line, err = os.ReadFile(filepath.Join(sourcesDirectory, s.name) + versionSuffix)
+			}
+			versions += string(line)
+		}
+		file := filepath.Join(sysroot, versionlist.BuilderFile)
+		if err == nil {
+			err = os.MkdirAll(filepath.Dir(file), 0o755)
+		}
+		if err == nil {
+			err = os.WriteFile(file, []byte(versions), 0o644)
 		}
 	}
 	if err != nil {

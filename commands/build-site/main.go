@@ -18,6 +18,7 @@ import (
 	"commands/execute"
 	"commands/fetch"
 	"commands/signed"
+	"commands/versionlist"
 )
 
 // texDirectory is where install-tl puts TeX Live.
@@ -127,6 +128,31 @@ func build(keyFile, siteDirectory string) error {
 		return err
 	}
 	if err := run("cp", "-a", "public/.", siteDirectory); err != nil {
+		return err
+	}
+	lines, err := versionlist.ListPackageLines()
+	if err != nil {
+		return err
+	}
+	hugo, err := execute.Output(exec.Command("hugo", "version"))
+	if err != nil {
+		return err
+	}
+	// The line reads "hugo v<version>[+extended] <platform> ...".
+	fields := strings.Fields(hugo)
+	if len(fields) < 2 {
+		return errors.New("hugo version printed " + hugo)
+	}
+	lines += versionlist.Line(versionlist.WebsiteKeyword, "Hugo", strings.SplitN(fields[1], "+", 2)[0])
+	packages, err := execute.Output(exec.Command(texDirectory+"/bin/aarch64-linux/tlmgr", "info", "--only-installed", "--data", "name,localrev"))
+	if err != nil {
+		return err
+	}
+	for _, line := range strings.Fields(packages) {
+		name, revision, _ := strings.Cut(line, ",")
+		lines += versionlist.Line(versionlist.WebsiteKeyword, "TeXLive-"+name, revision)
+	}
+	if err := os.WriteFile(filepath.Join(siteDirectory, versionlist.WebsiteFile), []byte(lines), 0o644); err != nil {
 		return err
 	}
 	return run("cp", "cv/CV.pdf", siteDirectory)

@@ -6,6 +6,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"os"
+	"runtime/debug"
 
 	"golang.org/x/crypto/x509roots/fallback/bundle"
 )
@@ -14,7 +15,15 @@ func main() {
 	err := errors.New("usage: ca-bundle <file>")
 	if len(os.Args) == 2 {
 		// A PEM file cannot state a root's distrust-after date, so it holds the root without one.
+		// The text before the first block states the module's version, which the release notes read.
 		var certificates []byte
+		if information, ok := debug.ReadBuildInfo(); ok {
+			for _, module := range information.Deps {
+				if module.Path == "golang.org/x/crypto/x509roots/fallback" {
+					certificates = []byte("x509roots/fallback " + module.Version + "\n")
+				}
+			}
+		}
 		for root := range bundle.Roots() {
 			certificates = append(certificates, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: root.Certificate})...)
 		}

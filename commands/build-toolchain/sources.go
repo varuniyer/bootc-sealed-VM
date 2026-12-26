@@ -16,6 +16,7 @@ import (
 	"commands/execute"
 	"commands/fetch"
 	"commands/signed"
+	"commands/versionlist"
 )
 
 // source is one upstream release: index lists releases, listed's first group matches a version, address fills in url,
@@ -237,6 +238,9 @@ func (s source) fetchNewestRelease() (newestRelease, error) {
 	return newestRelease{version: version, address: s.address(version)}, nil
 }
 
+// versionSuffix ends the name of the file beside each source's tree that states its version.
+const versionSuffix = ".version"
+
 // fetchSources downloads and unpacks the newest release of each source as outputDirectory/<name>. A
 // signature covers only the contents, so the archive must hold the directory of its release.
 func fetchSources(keysDirectory, outputDirectory string) error {
@@ -325,6 +329,9 @@ func fetchSources(keysDirectory, outputDirectory string) error {
 			unpacked = strings.Replace(*s.topDirectory, "{version}", version, 1)
 		}
 		if err := os.Rename(filepath.Join(work, unpacked), tree); err != nil {
+			return err
+		}
+		if err := os.WriteFile(tree+versionSuffix, []byte(versionlist.Line(versionlist.BuilderKeyword, s.name, version)), 0o644); err != nil {
 			return err
 		}
 		if err := os.RemoveAll(work); err != nil {

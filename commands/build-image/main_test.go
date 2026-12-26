@@ -361,14 +361,18 @@ func TestTerminateOlderBuilds(t *testing.T) {
 func TestGitHubReleaseDependencies(t *testing.T) {
 	m := installFakeMachine(t)
 	m.answers["tailscale version"] = "1.106.7\n  commit: x"
+	m.answers["ca-certificates.crt"] = "x509roots/fallback v0.1"
+	m.answers["builder-versions"] = "builder gcc 16.1.0"
 	b := testBuild()
+	b.websiteVersions = "website Hugo v0.1.0\n"
 	b.caddyTag, b.newest = "v2.11.9", versions{kernel: "7.3.11", llvm: "23.1.8", refpolicy: "2.20260922", selinux: "3.12.1"}
 	if err := b.publishReleaseOfBuild(); err != nil {
 		t.Fatal(err)
 	}
 	dependencies, err := os.ReadFile(dependenciesFile)
 	want := "dependency Go go1.27.5\ndependency Caddy v2.11.9\ndependency Tailscale 1.106.7\ndependency Linux 7.3.11\n" +
-		"dependency LLVM 23.1.8\ndependency refpolicy 2.20260922\ndependency SELinux 3.12.1\n"
+		"dependency refpolicy 2.20260922\ndependency SELinux 3.12.1\ndependency CA-certificates v0.1\n" +
+		"builder LLVM 23.1.8\nbuilder gcc 16.1.0\nwebsite Hugo v0.1.0\n"
 	if err != nil || string(dependencies) != want {
 		t.Errorf("dependencies.txt holds %q (%v)", dependencies, err)
 	}
@@ -377,6 +381,7 @@ func TestGitHubReleaseDependencies(t *testing.T) {
 func TestPublishReleaseRunsSignedGoBuildWithTheTokenInItsEnvironment(t *testing.T) {
 	m := installFakeMachine(t)
 	m.answers["ssm get-parameters"] = "secret"
+	m.answers["ca-certificates.crt"] = "x509roots/fallback v0.1"
 	b := testBuild()
 	b.settings["GITHUB_REPOSITORY"] = "o/r"
 	recorded := run
@@ -398,6 +403,7 @@ func TestPublishReleaseRunsSignedGoBuildWithTheTokenInItsEnvironment(t *testing.
 
 func TestPublishReleaseWithoutAToken(t *testing.T) {
 	m := installFakeMachine(t)
+	m.answers["ca-certificates.crt"] = "x509roots/fallback v0.1"
 	if err := testBuild().publishReleaseOfBuild(); err != nil || slices.ContainsFunc(m.lines, func(line string) bool { return strings.HasPrefix(line, "git ") }) {
 		t.Errorf("returned %v after %q", err, m.lines)
 	}
