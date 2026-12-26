@@ -1,7 +1,6 @@
 package main
 
 import (
-	"commands/builder"
 	"errors"
 	"fmt"
 	"os"
@@ -93,11 +92,11 @@ func (b *build) publishReleaseOfBuild() error {
 		{"Linux", b.newest.kernel}, {"refpolicy", b.newest.refpolicy}, {"SELinux", b.newest.selinux}, {"CA-certificates", certificatesVersion}} {
 		dependencies.WriteString("dependency " + dependency[0] + " " + dependency[1] + "\n")
 	}
-	builderVersions, err := capture("podman", "run", "--rm", "--network=none", builder.LocalImage, "cat", versionlist.BuilderFile)
+	builderVersions, err := os.ReadFile(builderTree + versionlist.BuilderFile)
 	if err != nil {
 		return err
 	}
-	dependencies.WriteString(versionlist.Line(versionlist.BuilderKeyword, "LLVM", b.newest.llvm) + strings.TrimSpace(builderVersions) + "\n" + b.websiteVersions)
+	dependencies.WriteString(versionlist.Line(versionlist.BuilderKeyword, "LLVM", b.newest.llvm) + strings.TrimSpace(string(builderVersions)) + "\n" + b.websiteVersions)
 	if err := os.WriteFile(dependenciesFile, []byte(dependencies.String()), 0o644); err != nil {
 		return err
 	}

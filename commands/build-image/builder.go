@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"strings"
 
 	"commands/builder"
 	"commands/kmskey"
@@ -35,4 +36,19 @@ func (b *build) pullBuilder() error {
 		return err
 	}
 	return run("podman", "tag", image, builder.LocalImage)
+}
+
+// builderTree links to the builder's mounted tree, under the working directory.
+const builderTree = "builder-tree"
+
+// mountBuilder pulls the builder and mounts its tree, which build-stage and the release's notes read.
+func (b *build) mountBuilder() error {
+	if err := b.pullBuilder(); err != nil {
+		return err
+	}
+	mountPoint, err := capture("podman", "image", "mount", builder.LocalImage)
+	if err != nil {
+		return err
+	}
+	return os.Symlink(strings.TrimSpace(mountPoint), builderTree)
 }

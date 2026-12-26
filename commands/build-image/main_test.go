@@ -17,6 +17,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"commands/versionlist"
 )
 
 // fakeMachine records each command line and answers it from a key of answers that the line contains. key answers
@@ -362,20 +364,21 @@ func TestTerminateOlderBuilds(t *testing.T) {
 	}
 }
 
-// writeVersionFiles writes the file of the rootfs tree that a release's dependencies come from.
-func writeVersionFiles(t *testing.T) {
+// writeVersionFiles writes the files of the rootfs and builder trees that a release's dependencies come from.
+func writeVersionFiles(t *testing.T, builderVersions string) {
 	t.Helper()
-	file := rootfsTree + "/etc/ssl/certs/ca-certificates.crt"
-	if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, []byte("x509roots/fallback v0.1\n"), 0o644)); err != nil {
-		t.Fatal(err)
+	for file, content := range map[string]string{rootfsTree + "/etc/ssl/certs/ca-certificates.crt": "x509roots/fallback v0.1\n",
+		builderTree + versionlist.BuilderFile: builderVersions} {
+		if err := errors.Join(os.MkdirAll(filepath.Dir(file), 0o755), os.WriteFile(file, []byte(content), 0o644)); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
 func TestGitHubReleaseDependencies(t *testing.T) {
 	m := installFakeMachine(t)
 	m.answers["tailscale version"] = "1.106.7\n  commit: x"
-	writeVersionFiles(t)
-	m.answers["builder-versions"] = "builder gcc 16.1.0"
+	writeVersionFiles(t, "builder gcc 16.1.0\n")
 	b := testBuild()
 	b.websiteVersions = "website Hugo v0.1.0\n"
 	b.caddyTag, b.newest = "v2.11.9", versions{kernel: "7.3.11", llvm: "23.1.8", refpolicy: "2.20260922", selinux: "3.12.1"}
@@ -394,7 +397,7 @@ func TestGitHubReleaseDependencies(t *testing.T) {
 func TestPublishReleaseRunsSignedGoBuildWithTheTokenInItsEnvironment(t *testing.T) {
 	m := installFakeMachine(t)
 	m.answers["ssm get-parameters"] = "secret"
-	writeVersionFiles(t)
+	writeVersionFiles(t, "")
 	b := testBuild()
 	b.settings["GITHUB_REPOSITORY"] = "o/r"
 	recorded := run
@@ -416,7 +419,7 @@ func TestPublishReleaseRunsSignedGoBuildWithTheTokenInItsEnvironment(t *testing.
 
 func TestPublishReleaseWithoutAToken(t *testing.T) {
 	m := installFakeMachine(t)
-	writeVersionFiles(t)
+	writeVersionFiles(t, "")
 	if err := testBuild().publishReleaseOfBuild(); err != nil || slices.ContainsFunc(m.lines, func(line string) bool { return strings.HasPrefix(line, "git ") }) {
 		t.Errorf("returned %v after %q", err, m.lines)
 	}

@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"commands"
+	"commands/buildstage"
+	"commands/execute"
 	"commands/sources"
 	"commands/versionlist"
 )
@@ -117,7 +119,14 @@ func (b *build) buildAndPublish() error {
 	if err := b.writeTreeConfiguration(); err != nil {
 		return err
 	}
-	if err := b.pullBuilder(); err != nil {
+	// These compile build-stage and the confined init that it runs each stage's commands under, from the tested
+	// confined sources.
+	for _, commandLine := range buildstage.CompileCommands(execute.GoDirectory+"/go", projectSourcesDirectory+"/confined") {
+		if err := run(commandLine...); err != nil {
+			return err
+		}
+	}
+	if err := b.mountBuilder(); err != nil {
 		return err
 	}
 	var err error
@@ -138,7 +147,7 @@ func (b *build) buildAndPublish() error {
 		return err
 	}
 	// The rootfs stage takes the site from the build context.
-	if err := run("podman", "build", "--layers=false", "--pull=never", "-f", "Containerfile", "--target", "site", "-o", "site", "."); err != nil {
+	if err := stage("-output", "/:site", "site"); err != nil {
 		return err
 	}
 	// The website's tools are listed for the release notes, apart from the files that the image serves.
@@ -151,17 +160,8 @@ func (b *build) buildAndPublish() error {
 	if err := os.Remove(versionsFile); err != nil {
 		return err
 	}
-	for _, target := range []string{"vm-resources-compile", "rootfs", "kernel-toolchain"} {
-		if err := stage(target, append(b.llvmArguments(), "--build-arg", "refpolicy_version="+b.newest.refpolicy, "--build-arg", "selinux_version="+b.newest.selinux)...); err != nil {
-			return err
-		}
-	}
-	// The release tools read the rootfs stage's tree on the instance.
-	mountPoint, err := capture("podman", "image", "mount", stageImage("rootfs"))
-	if err != nil {
-		return err
-	}
-	if err := os.Symlink(strings.TrimSpace(mountPoint), rootfsTree); err != nil {
+	if err := stage(append(b.llvmArguments(), "refpolicy_version="+b.newest.refpolicy, "selinux_version="+b.newest.selinux,
+		"vm-resources-compile", "rootfs", "kernel-toolchain")...); err != nil {
 		return err
 	}
 	if err := b.waitForVerdict(); err != nil {

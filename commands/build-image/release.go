@@ -12,6 +12,7 @@ import (
 
 	"commands"
 	"commands/authenticode"
+	"commands/buildstage"
 	"commands/kconfig"
 )
 
@@ -19,9 +20,9 @@ const (
 	// releaseDirectory holds one release's files on the build instance.
 	releaseDirectory = "release"
 	// rootfsTree is the rootfs stage's tree, which each release's image is made from.
-	rootfsTree = "rootfs-tree"
-	// Each kernel-toolchain container mounts the release directory at releaseMount.
-	releaseMount = "/release"
+	rootfsTree = buildstage.StagesDirectory + "/rootfs/rootfs"
+	// The kernel relink's command sees the kernel tree and the release's files at these paths.
+	kernelMount, releaseMount = "/kernel-tree", "/release"
 )
 
 // nextRelease returns the number after the newest of the release bucket's release directories and its latest
@@ -89,17 +90,6 @@ func signedManifest(file, publicKeyFile string) (string, error) {
 	return manifest, verifySignature(publicKeyFile, file+".manifest", file+".signature")
 }
 
-// releaseContainer runs the command line in a container of the image with the release directory at releaseMount and
-// network access disabled.
-func releaseContainer(image string, options []string, commandLine ...string) error {
-	directory, err := filepath.Abs(releaseDirectory)
-	if err != nil {
-		return err
-	}
-	return run(append(append(append([]string{"podman", "run", "--rm", "--network=none", "-v", directory + ":" + releaseMount + ":Z"}, options...),
-		image), commandLine...)...)
-}
-
 // releaseTool runs the erofs-verity-image that this build compiled, with network access disabled.
 func releaseTool(arguments ...string) error {
 	return run(append([]string{"unshare", "--net", projectBinaries + "/erofs-verity-image"}, arguments...)...)
@@ -153,10 +143,6 @@ func (b *build) makeRelease(release int) error {
 	}
 	// The release's kernel is relinked into the kept tree, with the command line, the initramfs, and the build's own
 	// options of kernel.config.
-	tree, err := filepath.Abs(kernelTreeDirectory)
-	if err != nil {
-		return err
-	}
 	if err := kconfig.MergeFiles(kernelTreeDirectory+"/base.config", releaseDirectory+"/kernel.config", kernelTreeDirectory+"/.config"); err != nil {
 		return err
 	}
@@ -165,7 +151,10 @@ func (b *build) makeRelease(release int) error {
 		append(kconfig.MakeLLVM, "-j"+strconv.Itoa(runtime.NumCPU()), "Image"),
 		{"cp", "arch/arm64/boot/Image", releaseMount + "/Image"},
 	} {
-		if err := releaseContainer(stageImage("kernel-toolchain"), []string{"-v", tree + ":/kernel-tree:Z", "-w", "/kernel-tree"}, step...); err != nil {
+		// The kernel tree's build scripts run in the kernel-toolchain stage's root, without a network.
+		if err := stage(append(append([]string{"-in", "kernel-toolchain", "-bind-writable", kernelTreeDirectory + ":" + kernelMount,
+			"-bind-writable", releaseDirectory + ":" + releaseMount, "-working-directory", kernelMount}, b.llvmArguments()...),
+			append([]string{"--"}, step...)...)...); err != nil {
 			return err
 		}
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"commands"
+	"commands/buildstage"
 	"commands/fetch"
 )
 
@@ -19,26 +20,16 @@ const (
 
 const caddyRepository = "caddyserver/caddy"
 
-// stageImage returns the name of the image that the Containerfile's stage builds.
-func stageImage(target string) string { return "localhost/" + target }
-
-func stage(target string, arguments ...string) error {
-	return run(append([]string{"podman", "build", "--layers=false", "--pull=never", "-f", "Containerfile", "--target", target, "-t", stageImage(target)}, append(arguments, ".")...)...)
-}
-
-func (b *build) llvmArguments() []string {
-	return []string{"--build-arg", "llvm_version=" + b.newest.llvm}
-}
-
-func copyFromImage(image, source, destination string) error {
-	container, err := capture("podman", "create", "-q", image, "true")
+func stage(arguments ...string) error {
+	repository, err := os.Getwd()
 	if err != nil {
 		return err
 	}
-	if err := run("podman", "cp", container+":"+source+"/.", destination); err != nil {
-		return err
-	}
-	return run("podman", "rm", container)
+	return run(buildstage.CommandLine(repository, append([]string{"-source-builder", builderTree}, arguments...)...)...)
+}
+
+func (b *build) llvmArguments() []string {
+	return []string{"llvm_version=" + b.newest.llvm}
 }
 
 // commandSources returns the Go files of the commands/ directories, which shape what a program of theirs builds.
@@ -68,10 +59,7 @@ func (b *build) buildKernel(rpmCache *cache) error {
 	if rpmCache.has(entry) {
 		return rpmCache.restore(entry, kernelTreeDirectory)
 	}
-	if err := stage("kernel", append(b.llvmArguments(), "--build-arg", "kernel_version="+b.newest.kernel)...); err != nil {
-		return err
-	}
-	if err := copyFromImage(stageImage("kernel"), "/kernel-tree", kernelTreeDirectory); err != nil {
+	if err := stage(append([]string{"-output", "/kernel-tree:" + kernelTreeDirectory}, append(b.llvmArguments(), "kernel_version="+b.newest.kernel, "kernel")...)...); err != nil {
 		return err
 	}
 	return rpmCache.store(entry, kernelTreeDirectory)
@@ -82,13 +70,7 @@ func (c *cache) compileProgram(entry, target, buildDirectory, destination string
 	if c.has(entry) {
 		return c.restore(entry, destination, members...)
 	}
-	if err := stage(target, arguments...); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(buildDirectory, 0o755); err != nil {
-		return err
-	}
-	if err := copyFromImage(stageImage(target), "/build", buildDirectory); err != nil {
+	if err := stage(append([]string{"-output", "/build:" + buildDirectory}, append(arguments, target)...)...); err != nil {
 		return err
 	}
 	if err := c.store(entry, buildDirectory); err != nil {
@@ -125,7 +107,7 @@ func (b *build) compilePrograms(rpmCache *cache) error {
 			return err
 		}
 		if err := rpmCache.compileProgram("go/"+project+"/"+keyHash+".tar", "projects-compile", "project-builds/"+project, projectBinaries,
-			[]string{"./" + project}, "--build-arg", "project="+project); err != nil {
+			[]string{"./" + project}, "project="+project); err != nil {
 			return err
 		}
 	}
@@ -154,5 +136,5 @@ func (b *build) compilePrograms(rpmCache *cache) error {
 		return err
 	}
 	return rpmCache.compileProgram("go/caddy/"+keyHash+".tar", "caddy-compile", caddyBinary, caddyBinary,
-		[]string{"./caddy", "./caddy-system-calls.list"}, "--build-arg", "caddy_tag="+b.caddyTag)
+		[]string{"./caddy", "./caddy-system-calls.list"}, "caddy_tag="+b.caddyTag)
 }
