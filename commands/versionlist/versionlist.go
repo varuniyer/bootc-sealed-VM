@@ -21,8 +21,9 @@ const (
 
 func Line(keyword, name, version string) string { return keyword + " " + name + " " + version + "\n" }
 
-// ListPackageLines returns a "builder UBI-<name> <version>-<release>" line for each package of the running system.
-func ListPackageLines() (string, error) {
+// ListPackageLines returns a "builder UBI-<stage>-<name> <version>-<release>" line for each package of the running
+// system. The bootstrap and the website's stage take updates at different times, so stage keeps their names apart.
+func ListPackageLines(stage string) (string, error) {
 	installed, err := exec.Command("rpm", "-qa", "--qf", `%{NAME} %{VERSION}-%{RELEASE}\n`).Output()
 	if err != nil {
 		return "", err
@@ -32,7 +33,7 @@ func ListPackageLines() (string, error) {
 		// rpm lists each imported signing key as a package.
 		if !strings.HasPrefix(line, "gpg-pubkey ") {
 			name, version, _ := strings.Cut(line, " ")
-			lines.WriteString(Line(BuilderKeyword, "UBI-"+name, version))
+			lines.WriteString(Line(BuilderKeyword, "UBI-"+stage+"-"+name, version))
 		}
 	}
 	return lines.String(), nil

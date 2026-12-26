@@ -63,7 +63,7 @@ func main() {
 		}
 		var versions string
 		if err == nil {
-			versions, err = versionlist.ListPackageLines()
+			versions, err = versionlist.ListPackageLines("bootstrap")
 		}
 		for _, s := range sources {
 			var line []byte

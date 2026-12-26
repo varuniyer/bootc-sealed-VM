@@ -130,7 +130,7 @@ func build(keyFile, siteDirectory string) error {
 	if err := run("cp", "-a", "public/.", siteDirectory); err != nil {
 		return err
 	}
-	lines, err := versionlist.ListPackageLines()
+	lines, err := versionlist.ListPackageLines("website")
 	if err != nil {
 		return err
 	}
