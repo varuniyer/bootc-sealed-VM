@@ -195,7 +195,7 @@ Resources:
               ArnNotEquals:
                 aws:PrincipalArn: !GetAtt PublisherRole.Arn
 
-  # A publisher instance runs publish-builder, which compiles upstream's releases in containers, so its role
+  # A publisher instance runs publish-builder, which compiles upstream's releases, so its role
   # stays apart from the build's role and its keys.
   PublisherRole:
     Type: AWS::IAM::Role
@@ -217,6 +217,7 @@ Resources:
                 Action: codecommit:GitPull
                 Resource:
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${Repository}
+                  - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${ConfinedRepository}
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${SignedGoBuildRepository}
               - Effect: Allow
                 Action: s3:ListBucket
@@ -651,18 +652,10 @@ Resources:
                   StandardError=append:/var/log/publish-builder.log
                   # The instance terminates when it powers off, at the latest after three hours.
                   ExecStart=shutdown -h +180
-                  ExecStart=dnf install -y -q git-core podman
+                  ExecStart=dnf install -y -q git-core
                   ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/sealed-Go-Linux
-                  ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${SignedGoBuildRepository} /root/signed-go-build
-                  ExecStart=touch go-version
-                  ExecStart=mkdir -p /root/.config/containers/registries.d
-                  ExecStart=cp containers/sigstore-attachments.yaml /root/.config/containers/registries.d/
-                  ExecStart=podman pull -q --signature-policy containers/base-image-policy.json registry.access.redhat.com/ubi10/go-toolset:latest
-                  ExecStart=podman build -q --layers=false --pull=never --target go-release -t localhost/go-release .
-                  ExecStart=podman create --name go-release localhost/go-release true
-                  ExecStart=podman cp go-release:/go /go
-                  ExecStart=chcon -R -t bin_t /go/bin
-                  ExecStart=/go/bin/go -C commands run ./publish-builder
+                  ExecStart=/bin/bash instance/fetch-go.sh
+                  ExecStart=/go/bin/go -C commands run ./publish-builder ${AWS::Region} project-sources/confined=${ConfinedRepository} signed-go-build=${SignedGoBuildRepository}
                   ExecStopPost=-echo "The run ended with $SERVICE_RESULT."
                   ExecStopPost=-aws s3 cp --quiet /var/log/publish-builder.log "s3://${BuildLogBucket}/${PublisherLog}"
                   ExecStopPost=shutdown -h now

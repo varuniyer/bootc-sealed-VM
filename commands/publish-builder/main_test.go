@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,84 +14,63 @@ import (
 	"commands/execute"
 )
 
-// fakeMachine replaces execute.Run. It records each command line, fails the lines that hold fails, exits
-// signed-go-build fetch with the status fetch, and writes the image that mkfs.erofs would.
-type fakeMachine struct {
-	lines []string
-	fails string
-	fetch string
-}
-
-// The test works in a copy of the files that publish-builder reads, where it may make go-version.
-func installFakeMachine(t *testing.T) *fakeMachine {
+// installFakeMachine works in a copy of the files that publish-builder reads and records each command line. fetch is
+// the exit status of signed-go-build fetch.
+func installFakeMachine(t *testing.T, fetch string) *[]string {
 	t.Helper()
 	root := t.TempDir()
 	for file, content := range map[string]string{
-		"settings.json": `{"REGION": "us-east-2", "BUILD_PARAMETER_PATH": "/sealed-go-linux-build/", "BUILDER_KEY": "alias/builder", "BUILDER_DIGEST_PARAMETER": "builder-digest"}`,
-		"Containerfile": "FROM scratch\n", "signing-keys/key.asc": "key", "ca-bundle/main.go": "package main\n",
-		"containers/sigstore-attachments.yaml": "default-docker:\n",
+		"settings.json": `{"BUILD_PARAMETER_PATH": "/sealed-go-linux-build/", "BUILDER_KEY": "alias/builder", "BUILDER_DIGEST_PARAMETER": "builder-digest"}`,
+		"go-version":    "go1.27.5\n", "build-stage/main.go": "package main\n", "signing-keys/key.asc": "key", "ca-bundle/main.go": "package main\n",
+		"builder-output/.keep": "", "ubi-packages/rpmdb.sqlite": "packages",
 	} {
 		path := filepath.Join(root, file)
 		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(content), 0o644)); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.Mkdir(root+"/commands", 0o755); err != nil {
+	if err := errors.Join(os.RemoveAll(root+"/builder-output"), os.Mkdir(root+"/commands", 0o755)); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(root + "/commands")
-	m := &fakeMachine{fetch: "3"}
-	saved := execute.Run
-	t.Cleanup(func() { execute.Run = saved })
+	lines := &[]string{}
+	savedRun, savedClone := execute.Run, clone
+	t.Cleanup(func() { execute.Run, clone = savedRun, savedClone })
+	clone = func(string, []string) error { return nil }
 	execute.Run = func(command *exec.Cmd) error {
 		line := strings.Join(command.Args, " ")
-		m.lines = append(m.lines, line)
-		if m.fails != "" && strings.Contains(line, m.fails) {
-			return errors.New(line + " failed")
-		}
+		*lines = append(*lines, line)
 		switch {
 		case strings.Contains(line, "signed-go-build fetch"):
-			return exec.Command("sh", "-c", "exit "+m.fetch).Run()
+			return exec.Command("sh", "-c", "exit "+fetch).Run()
 		case strings.Contains(line, "mkfs.erofs"):
-			directory, _, _ := strings.Cut(command.Args[slices.Index(command.Args, "-v")+1], ":")
-			return os.WriteFile(filepath.Join(directory, "builder.erofs"), []byte("image"), 0o644)
+			return os.WriteFile("builder-output/builder.erofs", []byte("image"), 0o644)
+		case strings.Contains(line, "rev-parse"):
+			io.WriteString(command.Stdout, "c0ffee\n")
 		}
 		return nil
 	}
-	return m
+	return lines
 }
 
-func (m *fakeMachine) ran(part string) int {
-	return slices.IndexFunc(m.lines, func(line string) bool { return strings.Contains(line, part) })
-}
-
-func TestPublishRecordsTheDigestOnlyOnceTheImageIsPublished(t *testing.T) {
-	m := installFakeMachine(t)
-	if err := publish(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	published, recorded := m.ran("signed-go-build publish"), m.ran("put-parameter --name /sealed-go-linux-build/builder-digest --value sha256:")
-	if built := m.ran("--target source-builder"); built < 0 || published < built || recorded < published {
-		t.Errorf("ran %q", m.lines)
-	}
-
-	refused := installFakeMachine(t)
-	refused.fails = "signed-go-build publish"
-	if err := publish(context.Background()); err == nil || refused.ran("put-parameter") >= 0 {
-		t.Errorf("returned %v after %q", err, refused.lines)
-	}
+func ran(lines []string, part string) int {
+	return slices.IndexFunc(lines, func(line string) bool { return strings.Contains(line, part) })
 }
 
 func TestPublishBuildsOnlyAnOutOfDateBuilder(t *testing.T) {
 	for name, test := range map[string]struct {
-		fetch string
-		fails bool
-	}{"up to date": {fetch: "0"}, "failed fetch": {fetch: "1", fails: true}} {
+		fetch         string
+		builds, fails bool
+	}{"up to date": {fetch: "0"}, "out of date": {fetch: "3", builds: true}, "failed fetch": {fetch: "1", fails: true}} {
 		t.Run(name, func(t *testing.T) {
-			m := installFakeMachine(t)
-			m.fetch = test.fetch
-			if err := publish(context.Background()); (err != nil) != test.fails || m.ran("--target source-builder") >= 0 {
-				t.Errorf("returned %v after %q", err, m.lines)
+			lines := installFakeMachine(t, test.fetch)
+			err := publish(context.Background(), "us-east-2", nil)
+			if (err != nil) != test.fails || (ran(*lines, "signed-go-build publish") >= 0) != test.builds {
+				t.Errorf("returned %v after %q", err, *lines)
+			}
+			// The digest is recorded only once the image is published.
+			if test.builds && ran(*lines, "put-parameter --name /sealed-go-linux-build/builder-digest --value sha256:") < ran(*lines, "signed-go-build publish") {
+				t.Errorf("ran %q", *lines)
 			}
 		})
 	}

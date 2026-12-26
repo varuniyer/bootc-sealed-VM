@@ -1,6 +1,6 @@
-// Command publish-builder publishes the source-builder stage's tree as an EROFS image signed with the builder
-// key, and records the image's digest (see Builder Publishing in docs/architecture.md). It runs on arm64, as in
-// go -C commands run ./publish-builder.
+// Command publish-builder builds the source-builder stage, publishes its tree as an EROFS image signed with the
+// builder key, and records the image's digest (see Builder Publishing in docs/architecture.md). It runs from
+// commands/ on a publisher instance, with the region and the repositories to clone as arguments.
 package main
 
 import (
@@ -21,15 +21,22 @@ import (
 	"syscall"
 
 	"commands"
+	"commands/buildstage"
+	"commands/codecommit"
 	"commands/execute"
-	"commands/ubigo"
 )
 
-// builtImage is the name under which Podman keeps the built source-builder stage.
-const builtImage = "localhost/source-builder"
+var clone = codecommit.Clone
 
-func publish(ctx context.Context) error {
+func publish(ctx context.Context, region string, repositories []string) error {
+	if err := clone(region, repositories); err != nil {
+		return err
+	}
 	if err := os.Chdir(".."); err != nil {
+		return err
+	}
+	root, err := os.Getwd()
+	if err != nil {
 		return err
 	}
 	text, err := os.ReadFile("settings.json")
@@ -40,36 +47,47 @@ func publish(ctx context.Context) error {
 	if !ok {
 		return errors.New("settings.json holds a value that is no string, integer, or array of strings")
 	}
-	if err := errors.Join(os.Setenv("AWS_REGION", settings["REGION"]), os.Setenv("AWS_DEFAULT_REGION", settings["REGION"])); err != nil {
+	if err := os.Setenv("AWS_DEFAULT_REGION", region); err != nil {
 		return err
 	}
-	// The go-release stage copies go-version, so the file must exist.
-	goVersionFile, err := os.OpenFile("go-version", os.O_CREATE, 0o644)
+	goVersion, err := os.ReadFile("go-version")
 	if err != nil {
 		return err
 	}
-	if err := goVersionFile.Close(); err != nil {
-		return err
+	goCommand := execute.GoDirectory + "/go"
+	for _, commandLine := range append(buildstage.CompileCommands(goCommand, "/root/project-sources/confined"),
+		[]string{goCommand, "-C", "/root/signed-go-build", "build", "-o", "/usr/local/bin/signed-go-build", "."}) {
+		if err := execute.Run(exec.CommandContext(ctx, commandLine[0], commandLine[1:]...)); err != nil {
+			return err
+		}
 	}
-	base, err := ubigo.Pull(ctx)
-	if err != nil {
-		return err
+	output := func(commandLine ...string) (string, error) {
+		return execute.TrimmedOutput(exec.CommandContext(ctx, commandLine[0], commandLine[1:]...))
+	}
+	stage := func(arguments ...string) (string, error) {
+		return output(buildstage.CommandLine(root, arguments...)...)
 	}
 
-	releases, err := execute.TrimmedOutput(exec.CommandContext(ctx, "go", "-C", "commands", "run", "./build-toolchain", "versions"))
+	// The builder's inputs are the toolchain's releases, the UBI image's packages, the CA certificates' module, and
+	// the files that build it.
+	releases, err := output(goCommand, "-C", "commands", "run", "./build-toolchain", "versions")
 	if err != nil {
 		return err
 	}
-	roots, err := execute.TrimmedOutput(exec.Command("go", "-C", "ca-bundle", "list", "-m", "-f", "{{.Version}}", "golang.org/x/crypto/x509roots/fallback@latest"))
+	// The UBI image's package database changes with its packages.
+	if _, err := stage("-output", "/usr/lib/sysimage/rpm/rpmdb.sqlite:ubi-packages", "go-toolset"); err != nil {
+		return err
+	}
+	packages, err := os.ReadFile("ubi-packages/rpmdb.sqlite")
 	if err != nil {
 		return err
 	}
-	compiled, err := execute.TrimmedOutput(exec.Command("go", "-C", "commands", "list", "-deps", "-f",
-		`{{if not .Standard}}{{range .GoFiles}}{{$.Dir}}{{"/"}}{{.}}{{"\n"}}{{end}}{{end}}`, "./build-toolchain"))
+	roots, err := output(goCommand, "-C", "ca-bundle", "list", "-m", "-f", "{{.Version}}", "golang.org/x/crypto/x509roots/fallback@latest")
 	if err != nil {
 		return err
 	}
-	root, err := os.Getwd()
+	compiled, err := output(goCommand, "-C", "commands", "list", "-deps", "-f",
+		`{{if not .Standard}}{{range .GoFiles}}{{$.Dir}}{{"/"}}{{.}}{{"\n"}}{{end}}{{end}}`, "./build-toolchain")
 	if err != nil {
 		return err
 	}
@@ -81,10 +99,9 @@ func publish(ctx context.Context) error {
 		}
 		files = append(files, relative)
 	}
-	for _, copied := range []string{"Containerfile", "signing-keys", "ca-bundle"} {
-		if err := filepath.WalkDir(copied, func(path string, entry fs.DirEntry, err error) error {
-			// The Mac's Finder writes these files, which are untracked.
-			if err != nil || entry.IsDir() || entry.Name() == ".DS_Store" || strings.HasPrefix(entry.Name(), "._") {
+	for _, directory := range []string{"build-stage", "signing-keys", "ca-bundle"} {
+		if err := filepath.WalkDir(directory, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil || entry.IsDir() {
 				return err
 			}
 			files = append(files, path)
@@ -94,7 +111,7 @@ func publish(ctx context.Context) error {
 		}
 	}
 	inputs := sha256.New()
-	fmt.Fprintf(inputs, "%s\n%s\n%s\n", releases, base, roots)
+	fmt.Fprintf(inputs, "%s\n%x\n%s\n", releases, sha256.Sum256(packages), roots)
 	for _, file := range files {
 		content, err := os.ReadFile(file)
 		if err != nil {
@@ -103,22 +120,9 @@ func publish(ctx context.Context) error {
 		fmt.Fprintf(inputs, "%s %x\n", file, sha256.Sum256(content))
 	}
 
-	directory, err := os.MkdirTemp("", "publish-builder")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(directory)
-	signedGoBuild := filepath.Join(directory, "signed-go-build")
-	if err := execute.Run(exec.CommandContext(ctx, "go", "-C", "/root/signed-go-build", "build", "-o", signedGoBuild, ".")); err != nil {
-		return err
-	}
-	instanceGo, err := execute.TrimmedOutput(exec.CommandContext(ctx, "go", "env", "GOVERSION"))
-	if err != nil {
-		return err
-	}
-	store := []string{"-region", settings["REGION"], "-bucket", os.Getenv("BUILDER_BUCKET"), "-key", settings["BUILDER_KEY"], "-name", "source-builder",
-		"-version", "go=" + instanceGo, "-version", "inputs=" + hex.EncodeToString(inputs.Sum(nil))}
-	err = execute.Run(exec.CommandContext(ctx, signedGoBuild, slices.Concat([]string{"fetch"}, store, []string{filepath.Join(directory, "published.erofs")})...))
+	store := []string{"-region", region, "-bucket", os.Getenv("BUILDER_BUCKET"), "-key", settings["BUILDER_KEY"], "-name", "source-builder",
+		"-version", "go=" + strings.TrimSpace(string(goVersion)), "-version", "inputs=" + hex.EncodeToString(inputs.Sum(nil))}
+	_, err = output(slices.Concat([]string{"signed-go-build", "fetch"}, store, []string{"published.erofs"})...)
 	if err == nil {
 		fmt.Println("publish-builder: the published builder has these inputs")
 		return nil
@@ -127,21 +131,23 @@ func publish(ctx context.Context) error {
 	if exit, ok := errors.AsType[*exec.ExitError](err); !ok || exit.ExitCode() != 3 {
 		return err
 	}
-	if err := execute.Run(exec.CommandContext(ctx, "podman", "build", "--layers=false", "--pull=never", "--target", "source-builder",
-		"-t", builtImage, "-f", "Containerfile", ".")); err != nil {
+	// The image is made from a copy of the tree, which holds only the stage's own files.
+	if _, err := stage("-output", "/:builder-tree", "source-builder"); err != nil {
 		return err
 	}
-	if err := execute.Run(exec.CommandContext(ctx, "podman", "run", "--rm", "--network=none", "--mount", "type=image,source="+builtImage+",destination=/builder",
-		"-v", directory+":/output:Z", builtImage, "mkfs.erofs", "/output/builder.erofs", "/builder")); err != nil {
+	if err := os.Mkdir("builder-output", 0o755); err != nil {
 		return err
 	}
-	image := filepath.Join(directory, "builder.erofs")
-	commit, err := execute.TrimmedOutput(exec.CommandContext(ctx, "git", "rev-parse", "HEAD"))
+	if _, err := stage("-in", "source-builder", "-bind", "builder-tree:/builder", "-bind-writable", "builder-output:/output", "--",
+		"mkfs.erofs", "/output/builder.erofs", "/builder"); err != nil {
+		return err
+	}
+	image := "builder-output/builder.erofs"
+	commit, err := output("git", "rev-parse", "HEAD")
 	if err != nil {
 		return err
 	}
-	fmt.Println("publish-builder: publishing the builder of commit", commit)
-	if err := execute.Run(exec.CommandContext(ctx, signedGoBuild, slices.Concat([]string{"publish"}, store, []string{"-commit", commit, image})...)); err != nil {
+	if _, err := output(slices.Concat([]string{"signed-go-build", "publish"}, store, []string{"-commit", commit, image})...); err != nil {
 		return err
 	}
 	file, err := os.Open(image)
@@ -153,9 +159,11 @@ func publish(ctx context.Context) error {
 	if _, err := io.Copy(digest, file); err != nil {
 		return err
 	}
+	fmt.Println("publish-builder: published the builder of commit", commit)
 	// A new value of the parameter starts a build.
-	return execute.Run(exec.Command("aws", "ssm", "put-parameter", "--name", settings["BUILD_PARAMETER_PATH"]+settings["BUILDER_DIGEST_PARAMETER"],
-		"--value", "sha256:"+hex.EncodeToString(digest.Sum(nil)), "--type", "String", "--overwrite"))
+	_, err = output("aws", "ssm", "put-parameter", "--name", settings["BUILD_PARAMETER_PATH"]+settings["BUILDER_DIGEST_PARAMETER"],
+		"--value", "sha256:"+hex.EncodeToString(digest.Sum(nil)), "--type", "String", "--overwrite")
+	return err
 }
 
 func main() {
@@ -163,12 +171,12 @@ func main() {
 	defer stop()
 	var err error
 	switch {
-	case len(os.Args) != 1:
-		err = errors.New("usage: publish-builder")
 	case runtime.GOARCH != "arm64":
 		err = errors.New("the builder is an arm64 image, so this runs on arm64")
+	case len(os.Args) < 3:
+		err = errors.New("usage: publish-builder <region> <directory>=<repository> ...")
 	default:
-		err = publish(ctx)
+		err = publish(ctx, os.Args[1], os.Args[2:])
 	}
 	if err != nil {
 		os.Stderr.WriteString("publish-builder: " + err.Error() + "\n")
