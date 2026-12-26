@@ -2,6 +2,8 @@
 
 <p><img src="docs/logo.svg" alt="The logo shows Tux leading three Go gophers, each inside a ring." height="300"></p>
 
+Each blue ring represents the confinement around a service, and the violet ring represents the hardened kernel.
+
 <sub>[Renée French](https://reneefrench.blogspot.com/) designed the Go gopher, and [Takuya Ueda](https://github.com/golang-samples/gopher-vector) vectorized it ([CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)). I added the rings. Larry Ewing (lewing@isc.tamu.edu) created Tux with The GIMP.</sub>
 
 This repository builds a sealed image that runs personal mail, calendar, contact, file, key-value, and web services on one AWS Graviton VM. PID 1 is [confined](https://github.com/varuniyer/confined), an init that confines each service it starts, and [DAVid](https://github.com/varuniyer/DAVid), [SoloMail](https://github.com/varuniyer/SoloMail), and [GoLogDB](https://github.com/varuniyer/GoLogDB) are the servers. All four are written in Go, and each of their binaries holds its own code and Go's standard library alone (see [Project Sources](docs/architecture.md)). Caddy and Tailscale come from their upstream projects.
