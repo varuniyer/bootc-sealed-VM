@@ -38,8 +38,7 @@ var toolchainCompile = declare(&stage{name: "toolchain-compile", steps: func(r *
 
 var toolchainBootstrap = declare(&stage{name: "toolchain-bootstrap", steps: func(r *stageRoot) {
 	r.from(goToolset)
-	r.run("dnf", "install", "-y", "--setopt=install_weak_deps=False", "gcc", "gcc-c++", "make", "gawk", "m4", "python3",
-		"perl-interpreter", "git-core", "diffutils", "findutils", "patch", "sed", "grep", "tar", "xz", "gzip", "gnupg2")
+	r.run("dnf", "install", "-y", "--setopt=install_weak_deps=False", "gnupg2", "xz", "diffutils")
 }})
 
 var toolchain = declare(&stage{name: "toolchain", argumentNames: []string{"jobs"}, steps: func(r *stageRoot) {
@@ -111,7 +110,7 @@ var tailscaleRelease = declare(&stage{name: "tailscale-release", steps: func(r *
 
 var siteCompile = declare(&stage{name: "site-compile", steps: func(r *stageRoot) {
 	r.from(goRelease)
-	r.run("dnf", "install", "-y", "--setopt=install_weak_deps=False", "brotli", "perl", "tar", "xz")
+	r.run("dnf", "install", "-y", "--setopt=install_weak_deps=False", "xz")
 	r.copyFrom(commandsCompile, "/usr/local/bin/", "/usr/local/bin/build-site")
 	r.copy("/signing-keys/", "signing-keys/texlive.asc")
 	r.copy("/website/", "website/")

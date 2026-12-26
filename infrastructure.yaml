@@ -593,7 +593,7 @@ Resources:
                   StandardOutput=append:/var/log/build.log
                   # The instance terminates when it powers off, which it does once the build ends and at the latest after three hours. The state machine terminates it if this unit fails to start.
                   ExecStart=shutdown -h +180
-                  ExecStart=dnf install -y -q git-core awscli2 podman
+                  ExecStart=dnf install -y -q git-core podman
                   ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/sealed-Go-Linux
                   # install-go fills an empty go-version with go.dev's newest release, and the go-release stage takes that.
                   ExecStart=touch go-version
@@ -663,7 +663,7 @@ Resources:
                   StandardError=append:/var/log/publish-builder.log
                   # The instance terminates when it powers off, at the latest after three hours.
                   ExecStart=shutdown -h +180
-                  ExecStart=dnf install -y -q git-core awscli2 podman
+                  ExecStart=dnf install -y -q git-core podman
                   ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/sealed-Go-Linux
                   ExecStart=touch go-version
                   ExecStart=mkdir -p /root/.config/containers/registries.d
@@ -883,7 +883,7 @@ Resources:
                   StandardOutput=append:/var/log/test.log
                   # The instance terminates when it powers off, at the latest after two and a half hours. The state machine terminates it if this unit fails to start.
                   ExecStart=shutdown -h +150
-                  ExecStart=dnf install -y -q git-core awscli2 podman
+                  ExecStart=dnf install -y -q git-core podman
                   ExecStart=git -c "credential.helper=!aws codecommit credential-helper" -c credential.UseHttpPath=true clone -q --branch main https://git-codecommit.${AWS::Region}.amazonaws.com/v1/repos/${Repository} /root/sealed-Go-Linux
                   # install-go fills an empty go-version with go.dev's newest release, and the go-release stage takes that.
                   ExecStart=touch go-version

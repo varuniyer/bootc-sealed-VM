@@ -26,7 +26,7 @@ RUN ["go", "build", "-trimpath", "-o", "/usr/local/bin/", "./build-toolchain"]
 # rpm, and the GNU base tools.
 FROM ${go_toolset} AS toolchain-bootstrap
 USER 0
-RUN ["dnf", "install", "-y", "--setopt=install_weak_deps=False", "gcc", "gcc-c++", "make", "gawk", "m4", "python3", "perl-interpreter", "git-core", "diffutils", "findutils", "patch", "sed", "grep", "tar", "xz", "gzip", "gnupg2"]
+RUN ["dnf", "install", "-y", "--setopt=install_weak_deps=False", "gnupg2", "xz", "diffutils"]
 
 # The jobs build argument sets the number of compilers that run at once, otherwise one for each CPU.
 # "build-toolchain cross" takes every source only under its signature and builds, with a cross compiler that the
@@ -86,7 +86,7 @@ RUN ["fetch-tailscale-release"]
 # The site comes from main in the website's CodeCommit repository, which build-image copies to website/. Hugo
 # comes from its Go module's newest release, which the Go checksum database authenticates.
 FROM go-release AS site-compile
-RUN ["dnf", "install", "-y", "--setopt=install_weak_deps=False", "brotli", "perl", "tar", "xz"]
+RUN ["dnf", "install", "-y", "--setopt=install_weak_deps=False", "xz"]
 COPY --from=commands-compile /usr/local/bin/build-site /usr/local/bin/
 COPY signing-keys/texlive.asc /signing-keys/
 COPY website/ /website/
