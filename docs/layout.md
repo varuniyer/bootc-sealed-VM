@@ -13,7 +13,7 @@
 - `commands/build-image/publish.go` runs signed-go-build to publish each build's GitHub release (see [GitHub Releases](architecture.md)).
 - `commands/compile-projects/` is the program of the `projects-compile` stage (see [Project Sources](architecture.md)).
 - `commands/test-projects/` builds each project's `./check` with `go build` and runs it on a test instance, and `commands/sources/` names the sources of its verdict for that program and `build-image` (see [Tests](architecture.md)).
-- `docs/` holds the documentation pages that `README.md` indexes.
+- `docs/` holds the documentation pages that `README.md` indexes and the logo that it shows, `logo.svg`.
 - `AGENTS.md` holds the rules for work on this repository, and `test-checklist.md` lists the untested claims of `AGENTS.md`.
 - `kernel/config-fragment` holds the deployment's kernel options (see [Kernel](architecture.md)).
 - `selinux/` holds confined's SELinux module (see [SELinux](hardening.md#host)).
