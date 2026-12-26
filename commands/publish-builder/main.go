@@ -1,6 +1,6 @@
 // Command publish-builder pushes the source-builder stage's image to ECR, signs it with the builder key, and
 // records its digest (see Builder Publishing in docs/architecture.md). It runs on arm64, as in
-// go -C commands run ./publish-builder [update].
+// go -C commands run ./publish-builder.
 package main
 
 import (
@@ -26,7 +26,7 @@ import (
 	"commands/ubigo"
 )
 
-func publish(ctx context.Context, update bool) error {
+func publish(ctx context.Context) error {
 	if err := os.Chdir(".."); err != nil {
 		return err
 	}
@@ -48,10 +48,6 @@ func publish(ctx context.Context, update bool) error {
 		return err
 	}
 	recorded := strings.Fields(values)
-	if update && len(recorded) == 0 {
-		fmt.Println("publish-builder: the operator has yet to publish the first builder")
-		return nil
-	}
 	// The go-release stage copies go-version, so the file must exist.
 	goVersionFile, err := os.OpenFile("go-version", os.O_CREATE, 0o644)
 	if err != nil {
@@ -184,15 +180,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	var err error
-	switch arguments := os.Args[1:]; {
+	switch {
+	case len(os.Args) != 1:
+		err = errors.New("usage: publish-builder")
 	case runtime.GOARCH != "arm64":
 		err = errors.New("the builder is an arm64 image, so this runs on arm64")
-	case len(arguments) == 0:
-		err = publish(ctx, false)
-	case len(arguments) == 1 && arguments[0] == "update":
-		err = publish(ctx, true)
 	default:
-		err = errors.New("usage: publish-builder [update]")
+		err = publish(ctx)
 	}
 	if err != nil {
 		os.Stderr.WriteString("publish-builder: " + err.Error() + "\n")

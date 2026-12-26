@@ -39,10 +39,9 @@ You need an AWS account, a domain on deSEC, and a Tailscale tailnet with MagicDN
    git remote set-url --add --push origin https://git-codecommit.<REGION>.amazonaws.com/v1/repos/sealed-Go-Linux
    git push origin main
    ```
-5. Create the keys and the stack, and publish the first builder from this arm64 machine with `publish-builder`. The first `provision` stops once the stack exists:
+5. Create the keys and the stack. The first `provision` starts a publisher instance, which publishes the first builder, and stops. Go on once Parameter Store holds the builder's digest:
    ```bash
    ./vm-resources provision
-   go -C commands run ./publish-builder
    ```
 6. Create a deSEC token-management token named `token-management` and a one-time Tailscale auth key, then provision the VM. The command prompts for its secrets, starts the first build, and waits until the VM's first boot has stored them:
    ```bash

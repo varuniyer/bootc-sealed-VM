@@ -107,10 +107,9 @@ func TestProvisionCreatesTheDeployment(t *testing.T) {
 			t.Errorf("the key %s: %+v, %v", key.Alias, stored, err)
 		}
 	}
-	// The fake caller is a session of a role with a path, which aws:PrincipalArn names by the role's ARN.
 	builderKey, err := account.keyFor(account.settings.BuilderKey)
 	if err != nil || builderKey.policy != `{"Statement":[{"Action":"kms:*","Effect":"Allow","Principal":{"AWS":"arn:aws:iam::123456789012:root"},"Resource":"*"},`+
-		`{"Action":"kms:Sign","Condition":{"ArnNotEquals":{"aws:PrincipalArn":["arn:aws:iam::123456789012:role/sealed-go-linux-publisher","arn:aws:iam::123456789012:role/operators/Admin"]}},"Effect":"Deny","Principal":{"AWS":"*"},"Resource":"*"}],"Version":"2012-10-17"}` {
+		`{"Action":"kms:Sign","Condition":{"ArnNotEquals":{"aws:PrincipalArn":"arn:aws:iam::123456789012:role/sealed-go-linux-publisher"}},"Effect":"Deny","Principal":{"AWS":"*"},"Resource":"*"}],"Version":"2012-10-17"}` {
 		t.Errorf("the builder key: %+v, %v", builderKey, err)
 	}
 	for key, want := range map[string]string{
@@ -289,15 +288,20 @@ func TestProvisionAdoptsOnlyKMSGeneratedSigningKeys(t *testing.T) {
 	}
 }
 
-func TestProvisionAsksForNoSecretBeforeABuilderIsPublished(t *testing.T) {
+func TestProvisionStartsOnePublisherAndAsksForNoSecretBeforeABuilderIsPublished(t *testing.T) {
 	account := newFakeAccount(t)
 	delete(account.parameters, account.settings.BuildParameterPath+account.settings.BuilderDigestParameter)
 	account.answers = nil
 	failure := account.environment().provision()
 	writes := account.writes(0)
-	if !strings.Contains(failure, "publish-builder") || !slices.Contains(writes, "KMS.CreateKey") || account.stack.parameters["BuilderKey"] != account.settings.BuilderKey ||
+	if !strings.Contains(failure, "first builder") || !slices.Contains(writes, "SFN.StartExecution") || !slices.Contains(writes, "KMS.CreateKey") || account.stack.parameters["BuilderKey"] != account.settings.BuilderKey ||
 		slices.Contains(writes, "SSM.PutParameter /sealed-go-linux-vm/pending-secrets") {
 		t.Errorf("provision returned %q and wrote %v", failure, writes)
+	}
+	recorded := len(account.aws.Calls)
+	account.environment().provision()
+	if again := account.writes(recorded); slices.Contains(again, "SFN.StartExecution") {
+		t.Errorf("a second run wrote %v", again)
 	}
 }
 

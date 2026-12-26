@@ -664,7 +664,7 @@ Resources:
                   ExecStart=podman create --name go-release localhost/go-release true
                   ExecStart=podman cp go-release:/go /go
                   ExecStart=chcon -R -t bin_t /go/bin
-                  ExecStart=/go/bin/go -C commands run ./publish-builder update
+                  ExecStart=/go/bin/go -C commands run ./publish-builder
                   ExecStopPost=-echo "The run ended with $SERVICE_RESULT."
                   ExecStopPost=-aws s3 cp --quiet /var/log/publish-builder.log "s3://${BuildLogBucket}/${PublisherLog}"
                   ExecStopPost=shutdown -h now
@@ -1176,7 +1176,7 @@ Resources:
         - Id: publisher
           Arn: !Ref PublisherStateMachine
           RoleArn: !GetAtt BuildRuleRole.Arn
-  # A newer builder starts a build. The first one, which the operator publishes, creates the parameter, and
+  # A newer builder starts a build. The first one, which a publisher instance publishes, creates the parameter, and
   # provision starts that build once the deployment holds what it needs.
   BuilderBuild:
     Type: AWS::Events::Rule
@@ -1355,6 +1355,8 @@ Outputs:
     Value: !Ref ReleaseTestBucket
   BuildStateMachineArn:
     Value: !Ref BuildStateMachine
+  PublisherStateMachineArn:
+    Value: !Ref PublisherStateMachine
   VmInterface:
     Value: !Ref VmInterface
   VmPlacementGroup:

@@ -105,26 +105,6 @@ func PutEmailIdentityMailFromDomain(name string, mailFromDomain string) string {
 	return ""
 }
 
-// FetchPrincipalARN returns the ARN that key policies see as aws:PrincipalArn for the caller, which for a
-// role session is the role's ARN.
-func FetchPrincipalARN() (string, string) {
-	identity, err := sts.NewFromConfig(*awsConfig).GetCallerIdentity(signalContext, &sts.GetCallerIdentityInput{})
-	if err != nil {
-		return "", err.Error()
-	}
-	_, session, assumed := strings.Cut(aws.ToString(identity.Arn), ":assumed-role/")
-	if !assumed {
-		return aws.ToString(identity.Arn), ""
-	}
-	// The session's ARN lacks the role's path, which GetRole returns.
-	name, _, _ := strings.Cut(session, "/")
-	role, err := iam.NewFromConfig(*awsConfig).GetRole(signalContext, &iam.GetRoleInput{RoleName: aws.String(name)})
-	if err != nil {
-		return "", err.Error()
-	}
-	return aws.ToString(role.Role.Arn), ""
-}
-
 // CreateSMTPAccessKey gives the IAM user userName the inline policy policy and one new access key,
 // and deletes the keys the user held, creating the user first when it does not exist.
 func CreateSMTPAccessKey(userName string, policy string) (SMTPAccessKey, string) {

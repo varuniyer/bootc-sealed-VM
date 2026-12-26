@@ -41,11 +41,9 @@ func Policy(accountID string) string {
 	return signerPolicy(accountID, string(commands.AppendQuoted(nil, "arn:aws:iam::"+accountID+":role/sealed-go-linux-build")))
 }
 
-// BuilderPolicy returns the builder key's policy, under which only the publisher instances' role and
-// the principal of callerARN sign.
-func BuilderPolicy(accountID string, callerARN string) string {
-	return signerPolicy(accountID, string(append(commands.AppendQuoted(append(commands.AppendQuoted([]byte("["),
-		"arn:aws:iam::"+accountID+":role/sealed-go-linux-publisher"), ','), callerARN), ']')))
+// BuilderPolicy returns the builder key's policy, under which only the publisher instances' role signs.
+func BuilderPolicy(accountID string) string {
+	return signerPolicy(accountID, string(commands.AppendQuoted(nil, "arn:aws:iam::"+accountID+":role/sealed-go-linux-publisher")))
 }
 
 // signerPolicy lets IAM policies grant every action, and its explicit deny of kms:Sign to every

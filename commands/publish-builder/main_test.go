@@ -74,7 +74,7 @@ func (m *fakeMachine) ran(part string) int {
 
 func TestPublishRecordsTheDigestOnlyOnceItsSignatureVerifies(t *testing.T) {
 	m := installFakeMachine(t)
-	if err := publish(context.Background(), false); err != nil {
+	if err := publish(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	previous := -1
@@ -89,17 +89,12 @@ func TestPublishRecordsTheDigestOnlyOnceItsSignatureVerifies(t *testing.T) {
 
 	refused := installFakeMachine(t)
 	refused.fails = "podman pull -q --authfile"
-	if err := publish(context.Background(), false); err == nil || refused.ran("put-parameter") >= 0 {
+	if err := publish(context.Background()); err == nil || refused.ran("put-parameter") >= 0 {
 		t.Errorf("returned %v after %q", err, refused.lines)
 	}
 }
 
 func TestPublishBuildsOnlyWhenTheInputsChange(t *testing.T) {
-	m := installFakeMachine(t)
-	if err := publish(context.Background(), true); err != nil || m.ran("podman") >= 0 {
-		t.Errorf("update with no recorded builder returned %v after %q", err, m.lines)
-	}
-
 	for name, test := range map[string]struct {
 		release string
 		builds  bool
@@ -107,14 +102,14 @@ func TestPublishBuildsOnlyWhenTheInputsChange(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			first := installFakeMachine(t)
 			first.answers["build-toolchain versions"] = "gcc 16.2.0"
-			if err := publish(context.Background(), false); err != nil {
+			if err := publish(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 			_, tag, _ := strings.Cut(first.lines[first.ran("podman push")], "sealed-go-linux-builder:")
 			second := installFakeMachine(t)
 			second.answers["build-toolchain versions"] = test.release
 			second.answers["get-parameters"], second.answers["describe-images"] = pushed, tag
-			if err := publish(context.Background(), true); err != nil || (second.ran("--target source-builder") >= 0) != test.builds {
+			if err := publish(context.Background()); err != nil || (second.ran("--target source-builder") >= 0) != test.builds {
 				t.Errorf("returned %v after %q", err, second.lines)
 			}
 		})

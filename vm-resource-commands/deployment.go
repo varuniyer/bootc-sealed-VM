@@ -80,15 +80,10 @@ func findVM() (string, bool, string) {
 	return ids[0], true, ""
 }
 
-// ensureBuilderKey makes the builder key while none carries its alias, and lets the operator who
-// runs the command sign with it beside the publisher instances.
+// ensureBuilderKey makes the builder key while none carries its alias.
 func (env environment) ensureBuilderKey(accountID string) string {
-	callerARN, failure := machine.FetchPrincipalARN()
-	if failure != "" {
-		return failure
-	}
 	key := kms.BuilderKey(env.settings)
-	if failure := kms.EnsureKey(key, kms.BuilderPolicy(accountID, callerARN)); failure != "" {
+	if failure := kms.EnsureKey(key, kms.BuilderPolicy(accountID)); failure != "" {
 		return "could not configure the key " + key.Alias + ": " + failure
 	}
 	return ""

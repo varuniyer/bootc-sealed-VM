@@ -251,9 +251,6 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 		return &codecommit.GetBranchOutput{}, nil
 	case *sts.GetCallerIdentityInput:
 		return &sts.GetCallerIdentityOutput{Account: aws.String(fakeAccountID), Arn: aws.String("arn:aws:sts::" + fakeAccountID + ":assumed-role/Admin/session")}, nil
-	case *iam.GetRoleInput:
-		return &iam.GetRoleOutput{Role: &iamtypes.Role{Arn: aws.String("arn:aws:iam::" + fakeAccountID + ":role/operators/" + aws.ToString(request.RoleName))}}, nil
-
 	case *ssm.GetParameterInput:
 		parameter, found := account.parameters[aws.ToString(request.Name)]
 		if !found {
@@ -504,7 +501,7 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 			status = cloudformationtypes.StackStatusCreateComplete
 		}
 		account.stack = &fakeStack{status: status, template: changeSet.template, parameters: changeSet.parameters, outputs: map[string]string{
-			"BuildLogBucket": "sealed-go-linux-build-logs-" + fakeAccountID, "BuildRpmBucket": "sealed-go-linux-build-rpms-" + fakeAccountID, "ReleaseBucket": "sealed-go-linux-releases-" + fakeAccountID, "BuildStateMachineArn": "arn:aws:states:us-east-2:" + fakeAccountID + ":stateMachine:sealed-go-linux-build", "VmInterface": "eni-1", "VmPlacementGroup": "sealed-go-linux-vm",
+			"BuildLogBucket": "sealed-go-linux-build-logs-" + fakeAccountID, "BuildRpmBucket": "sealed-go-linux-build-rpms-" + fakeAccountID, "ReleaseBucket": "sealed-go-linux-releases-" + fakeAccountID, "BuildStateMachineArn": "arn:aws:states:us-east-2:" + fakeAccountID + ":stateMachine:sealed-go-linux-build", "PublisherStateMachineArn": "arn:aws:states:us-east-2:" + fakeAccountID + ":stateMachine:sealed-go-linux-publisher", "VmInterface": "eni-1", "VmPlacementGroup": "sealed-go-linux-vm",
 		}}
 		account.rpmBucketPolicy = true
 		return &cloudformation.ExecuteChangeSetOutput{}, nil
@@ -516,6 +513,10 @@ func (account *fakeAccount) handle(call awsfake.Call) (any, error) {
 		return &cloudformation.DeleteStackOutput{}, nil
 
 	case *sfn.StartExecutionInput:
+		if strings.HasSuffix(aws.ToString(request.StateMachineArn), "-publisher") {
+			account.instances = append(account.instances, &fakeInstance{id: account.newID("i"), name: account.settings.PublisherInstanceName, state: "running"})
+			return &sfn.StartExecutionOutput{ExecutionArn: aws.String("publisher")}, nil
+		}
 		account.instances = append(account.instances, &fakeInstance{id: account.newID("i"), name: account.settings.BuildInstanceName, state: "running"})
 		account.vmAMI = &ec2types.Image{ImageId: aws.String(account.newID("ami")), Name: aws.String(account.settings.VMAMIName), State: ec2types.ImageStatePending}
 		return &sfn.StartExecutionOutput{ExecutionArn: aws.String(fakeBuildExecutionARN)}, nil

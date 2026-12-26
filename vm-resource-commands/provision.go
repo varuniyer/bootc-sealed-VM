@@ -129,13 +129,27 @@ func (env environment) provision() string {
 	if failure != "" {
 		return failure
 	}
-	// Publishing the first builder needs the key and repository made above, and the build needs the builder.
+	// The build needs a builder, which a publisher instance publishes with the key and repository made above.
 	_, published, failure := parameters.Fetch(s.BuildParameterPath, s.BuilderDigestParameter)
 	if failure != "" {
 		return failure
 	}
 	if !published {
-		return "no builder is published. Run go -C commands run ./publish-builder on arm64, then provision again (see README)"
+		publishers, failure := findInstances(s.PublisherInstanceName, []string{"pending", "running"})
+		if failure != "" {
+			return failure
+		}
+		if len(publishers) == 0 {
+			stateMachine, failure := stack.FetchOutputValue("PublisherStateMachineArn")
+			if failure != "" {
+				return failure
+			}
+			if _, failure := machine.StartExecution(stateMachine); failure != "" {
+				return failure
+			}
+		}
+		return "a publisher instance is publishing the first builder. Run provision again once Parameter Store holds " +
+			s.BuildParameterPath + s.BuilderDigestParameter + " (see README)"
 	}
 
 	mailPassword, failure := prompt.ReadPassword("Mail password for " + s.MailUser + "@" + s.Domain)
