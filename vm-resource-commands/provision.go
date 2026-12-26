@@ -129,7 +129,7 @@ func (env environment) provision() string {
 	if failure != "" {
 		return failure
 	}
-	// The build needs a builder, which a publisher instance publishes with the key and repository made above.
+	// The build needs a builder, which a publisher instance publishes with the key and bucket made above.
 	_, published, failure := parameters.Fetch(s.BuildParameterPath, s.BuilderDigestParameter)
 	if failure != "" {
 		return failure

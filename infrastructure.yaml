@@ -168,23 +168,6 @@ Resources:
               ArnNotEquals:
                 aws:PrincipalArn: !GetAtt BuildRole.Arn
 
-  # publish-builder pushes the builder here and signs its digest with the builder key, and the builds pull it
-  # by digest under that signature. A signature is an image of its own, tagged sha256-<digest>.sig.
-  BuilderRepository:
-    Type: AWS::ECR::Repository
-    Properties:
-      RepositoryName: sealed-go-linux-builder
-      EmptyOnDelete: true
-      LifecyclePolicy:
-        LifecyclePolicyText: >-
-          {"rules": [
-          {"rulePriority": 1, "action": {"type": "expire"},
-           "selection": {"tagStatus": "tagged", "tagPrefixList": ["inputs-"], "countType": "imageCountMoreThan", "countNumber": 3}},
-          {"rulePriority": 2, "action": {"type": "expire"},
-           "selection": {"tagStatus": "tagged", "tagPrefixList": ["sha256-"], "countType": "imageCountMoreThan", "countNumber": 6}},
-          {"rulePriority": 3, "action": {"type": "expire"},
-           "selection": {"tagStatus": "untagged", "countType": "sinceImagePushed", "countUnit": "days", "countNumber": 7}}]}
-
   # publish-builder writes the builder's image here under the builder key's signature, and the builds fetch it.
   BuilderBucket:
     Type: AWS::S3::Bucket
@@ -236,27 +219,15 @@ Resources:
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${Repository}
                   - !Sub arn:aws:codecommit:${AWS::Region}:${AWS::AccountId}:${SignedGoBuildRepository}
               - Effect: Allow
-                Action: s3:PutObject
+                Action: s3:ListBucket
+                Resource: !GetAtt BuilderBucket.Arn
+              - Effect: Allow
+                Action:
+                  - s3:GetObject
+                  - s3:PutObject
                 Resource: !Sub ${BuilderBucket.Arn}/*
               - Effect: Allow
-                Action: ecr:GetAuthorizationToken
-                Resource: '*'
-              - Effect: Allow
                 Action:
-                  - ecr:DescribeRepositories
-                  - ecr:DescribeImages
-                  - ecr:BatchCheckLayerAvailability
-                  - ecr:BatchGetImage
-                  - ecr:GetDownloadUrlForLayer
-                  - ecr:InitiateLayerUpload
-                  - ecr:UploadLayerPart
-                  - ecr:CompleteLayerUpload
-                  - ecr:PutImage
-                Resource: !GetAtt BuilderRepository.Arn
-              # cosign describes the key and reads its public half before it has KMS sign.
-              - Effect: Allow
-                Action:
-                  - kms:DescribeKey
                   - kms:GetPublicKey
                   - kms:Sign
                 Resource: !Sub arn:aws:kms:${AWS::Region}:${AWS::AccountId}:key/*
@@ -265,7 +236,6 @@ Resources:
                     kms:ResourceAliases: !Ref BuilderKey
               - Effect: Allow
                 Action:
-                  - ssm:GetParameters
                   - ssm:PutParameter
                 Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${BuildParameterPath}${BuilderDigestParameter}
               - Effect: Allow

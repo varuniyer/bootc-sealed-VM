@@ -38,7 +38,7 @@
 ## Build
 
 - Each build assembles every stage in a new work directory. The RPM bucket is the one cache, of the kernel tree and the compiled Go programs.
-- The publisher role stays apart from the test role, so third-party test code cannot reach `kms:Sign` on the builder key or push to ECR. The builder's signature is in cosign's legacy format, which podman 6.2.1 reads, and cosign reads registry credentials from DOCKER_CONFIG's config.json. Against a temporary ECR repository, podman 6.2.1 accepted a legacy signature, rejected a new-format one and an unsigned image, and cosign with REGISTRY_AUTH_FILE beside an existing ~/.docker answered 401 (2026-12-24). Two publisher runs may overlap, and the later put-parameter wins.
+- The publisher role stays apart from the test role, so third-party test code cannot reach `kms:Sign` on the builder key or write the builder bucket. The builder is one EROFS image that signed-go-build publishes under the builder key, which the operator chose (2026-12-26). Two publisher runs may overlap, and the later put-parameter wins.
 
 ## Shells
 
