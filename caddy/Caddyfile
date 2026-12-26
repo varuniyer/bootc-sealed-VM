@@ -50,8 +50,10 @@
 	redir https://{$DOMAIN}{uri} permanent
 }
 
-# MTA_STS_ALIAS_NAMES holds mta-sts.<alias> for each mail alias domain, and is empty when there is none.
-mta-sts.{$DOMAIN} {$MTA_STS_ALIAS_NAMES} {
+# solomail's loopback listener serves the MTA-STS policy and the Web Key Directory. MTA_STS_ALIAS_NAMES holds
+# mta-sts.<alias> for each mail alias domain, and OPENPGPKEY_NAME holds openpgpkey.<DOMAIN> while the image has a
+# public key. Each is otherwise empty.
+mta-sts.{$DOMAIN} {$MTA_STS_ALIAS_NAMES} {$OPENPGPKEY_NAME} {
 	bind fd/4
 	import security_headers
 	reverse_proxy 127.0.0.1:8480

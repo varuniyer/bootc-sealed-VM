@@ -1,6 +1,7 @@
 package resources
 
 import (
+	"commands"
 	"encoding/hex"
 	"slices"
 	"strconv"
@@ -27,6 +28,7 @@ type deploymentNames struct {
 	mtaSTSPolicy        string
 	websiteAliasDomains []string
 	mailAliasDomains    []string
+	publishesPGPKey     bool
 }
 
 // mtaSTSPolicy returns the policy that solomail serves, which Caddy proxies at mta-sts.<DOMAIN> and
@@ -75,6 +77,9 @@ func rrsetsOf(names deploymentNames) []plannedRRset {
 	caddyNames := append([]string{names.domain, "mta-sts." + names.domain}, names.websiteAliasDomains...)
 	for i := 0; i < len(names.mailAliasDomains); i++ {
 		caddyNames = append(caddyNames, "mta-sts."+names.mailAliasDomains[i])
+	}
+	if names.publishesPGPKey {
+		caddyNames = append(caddyNames, commands.PGPKeyNameOf(names.domain))
 	}
 	for i := 0; i < len(caddyNames); i++ {
 		rrsets = appendRRset(rrsets, caddyNames[i], "A", names.address)

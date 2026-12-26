@@ -31,6 +31,18 @@ Edit `settings.json` and run `./vm-resources apply-settings`. It writes a change
 
 It also deploys `infrastructure.yaml` with `BUILD_INSTANCE_TYPE`, `TEST_INSTANCE_TYPE`, and `PUBLISHER_INSTANCE_TYPE`, points the build and test instances at the newest Fedora cloud AMI of `BUILD_FEDORA_RELEASE`, puts the key policy on each signing key whose policy differs, and makes the RPM cache key and the builder key while no key carries its alias. The next build uses that key while the VM keeps running. It names and refuses a changed `DOMAIN`, `MAIL_USER`, `VM_INSTANCE_TYPE`, `VM_BOOT_VOLUME_SIZE`, or resource name, and a missing Secure Boot, PCR, or image key, which only a new VM takes (see [Reprovisioning](reprovisioning.md)). It looks for those three keys before it changes any key policy. A rerun with unchanged settings changes nothing.
 
+## How do I publish my PGP key?
+
+Export your public key in binary form into this repository, commit it, and push `main`:
+
+```
+mkdir -p etc/solomail && gpg --export --output etc/solomail/pgp-public-key.gpg <address>
+```
+
+Once the VM has installed the release that holds the key, run `./vm-resources apply-settings`, which writes the A and CAA records of `openpgpkey.<DOMAIN>`. SoloMail then serves the key through [Web Key Directory](https://datatracker.ietf.org/doc/draft-koch-openpgp-webkey-service/), and Caddy proxies `openpgpkey.<DOMAIN>` to it under a certificate of its own, so a mail client such as Thunderbird finds the key from your address. The key needs a user ID with that address, at `<DOMAIN>`. SoloMail refuses a secret key and an armored file.
+
+The key is optional, and mail works the same without it. To stop publishing it, remove the file with `git rm`, push, and run `./vm-resources apply-settings` again, which deletes the records.
+
 ## How do I change the mail password?
 
 Run `./vm-resources change-mail-password` from a machine on the tailnet. It changes nothing while SoloMail accepts the typed password over IMAP and no hash from a stopped run is pending. Otherwise it sends the VM the password's hashes for SoloMail and DAVid through `pending-secrets` and reboots the VM.

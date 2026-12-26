@@ -108,6 +108,7 @@ KMS creates each of the four keys whose alias is missing: `alias/sealed-go-linux
 
 Every run sets these records through deSEC's API before it creates the VM, and writes only the ones whose values differ. Each write replaces the whole record list of its name and type, so no stale value stays beside a new one. An SPF write replaces only the `v=spf1` value of its TXT set, which keeps its other values, such as site verifications.
 - The A records of `<DOMAIN>`, `mail.<DOMAIN>`, `mta-sts.<DOMAIN>`, every `WEBSITE_ALIAS_DOMAINS` domain, and `mta-sts.` under every `MAIL_ALIAS_DOMAINS` domain hold the `sealed-go-linux-ip` address.
+- A PGP public key in the repository adds records of its own (see [How do I publish my PGP key?](faq.md#how-do-i-publish-my-pgp-key)).
 - CAA records let only Let's Encrypt issue certificates for those names, through the HTTP-01 and TLS-ALPN-01 challenges that Caddy answers, and for `mail.<DOMAIN>` through the DNS-01 challenges that SoloMail answers.
 - `<DOMAIN>` and every `MAIL_ALIAS_DOMAINS` domain each get an MX record naming `mail.<DOMAIN>`.
 - `<DOMAIN>` gets the DKIM key's public half at `mail._domainkey.<DOMAIN>` and the SPF value `v=spf1 include:amazonses.com -all`, which names SES's servers as the domain's only senders.

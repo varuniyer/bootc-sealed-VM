@@ -12,6 +12,20 @@ const (
 	gologdbUser  = 2004
 )
 
+// PGPPublicKeyFile is the optional PGP public key, by its path in the repository and, after a "/", in the image.
+// With it, solomail publishes the key through Web Key Directory at openpgpkey.<DOMAIN>.
+const PGPPublicKeyFile = "etc/solomail/pgp-public-key.gpg"
+
+// PublishesPGPKey reports whether the tree at root, a checkout or the image, holds PGPPublicKeyFile, as exists tells.
+func PublishesPGPKey(root string, exists func(path string) bool) bool {
+	return exists(root + PGPPublicKeyFile)
+}
+
+// PGPKeyNameOf returns the DNS name under which the domain's PGP public key is published.
+func PGPKeyNameOf(domain string) string {
+	return "openpgpkey." + domain
+}
+
 // tailscaleAuthKey is the path where BootConfiguration writes the auth key for TailscaleUp.
 const tailscaleAuthKey = "/run/boot-configuration/tailscale-auth-key"
 
@@ -93,8 +107,13 @@ func BootConfiguration(stateDirectory string, runtimeDirectory string) bool {
 		mtaSTSAliasNames = "mta-sts." + strings.ReplaceAll(mailAliasDomains, ", ", " mta-sts.")
 		recipients += ", " + mailAliasDomains
 	}
+	publishesPGPKey := PublishesPGPKey("/", fileExists)
 	// Caddy reads this file with --envfile and fills the Caddyfile's {$VAR} placeholders from it.
-	if !writeFile("/run/caddy/environment", "DOMAIN="+domain+"\nACME_EMAIL="+acmeEmail+"\nWEBSITE_ALIAS_DOMAINS="+strings.ReplaceAll(websiteAliasDomains, ",", " ")+"\nMTA_STS_ALIAS_NAMES="+mtaSTSAliasNames+"\n") {
+	caddyEnvironment := "DOMAIN=" + domain + "\nACME_EMAIL=" + acmeEmail + "\nWEBSITE_ALIAS_DOMAINS=" + strings.ReplaceAll(websiteAliasDomains, ",", " ") + "\nMTA_STS_ALIAS_NAMES=" + mtaSTSAliasNames + "\nOPENPGPKEY_NAME="
+	if publishesPGPKey {
+		caddyEnvironment += PGPKeyNameOf(domain)
+	}
+	if !writeFile("/run/caddy/environment", caddyEnvironment+"\n") {
 		logLine("Writing /run/caddy/environment failed.")
 		return false
 	}
@@ -140,14 +159,18 @@ func BootConfiguration(stateDirectory string, runtimeDirectory string) bool {
 	if !ok {
 		return false
 	}
+	solomailArguments := []string{"-hostname", "mail." + domain, "-recipients", recipients, "-user", mailUser, "-relay", relayHost + ":465",
+		"-relay-user", relayUsername, "-dkim-domain", domain, "-dkim-selector", dkimSelector,
+		"-mta-sts-mode", mtaSTSMode, "-mta-sts-max-age", mtaSTSMaxAge}
+	if publishesPGPKey {
+		solomailArguments = append(solomailArguments, "-pgp-public-key", "/"+PGPPublicKeyFile)
+	}
 	for _, file := range []struct {
 		name      string
 		arguments []string
 	}{
 		{"david-arguments", []string{"-user", mailUser}},
-		{"solomail-arguments", []string{"-hostname", "mail." + domain, "-recipients", recipients, "-user", mailUser, "-relay", relayHost + ":465",
-			"-relay-user", relayUsername, "-dkim-domain", domain, "-dkim-selector", dkimSelector,
-			"-mta-sts-mode", mtaSTSMode, "-mta-sts-max-age", mtaSTSMaxAge}},
+		{"solomail-arguments", solomailArguments},
 	} {
 		if !writeFile(runtimeDirectory+"/"+file.name, strings.Join(file.arguments, "\n")+"\n") {
 			logLine("Writing " + file.name + " failed.")

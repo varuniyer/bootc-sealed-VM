@@ -43,6 +43,7 @@ Each item names a claim of AGENTS.md and the run or check that settles it.
 - The kernel arguments and sysctls hold on the sealed image while GoLogDB, DAVid, SoloMail, Caddy, and tailscaled run. The first boot must show every sysctl read back and no failed service.
 - Caddy sends `Strict-Transport-Security` on an alias domain's redirect over TLS. A request to an alias domain must show the header.
 - Caddy requests a certificate for an alias domain's MTA-STS name. A new alias domain must receive one.
+- With a PGP public key in the repository, Caddy requests a certificate for `openpgpkey.<DOMAIN>`, and a mail client finds the key from the address. `gpg --locate-keys` must find it on a deployment.
 - The boot-configuration and tailscale-up services of `vm-boot` have run against a fake IMDS, Parameter Store, and `tailscale`. The first boot must show each succeed with real AWS and tailnet answers.
 - dhcp-client configures the ENA interface and /etc/resolv.conf under the transient /etc. The first boot must pass the network service within 90 seconds.
 - `tailscale up` joins the tailnet with the one-time key under `--netfilter-mode=off`. A second boot, with the used key still in the secret store, must join again.

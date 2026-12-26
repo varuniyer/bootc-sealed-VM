@@ -20,7 +20,7 @@
 - `selinux/` holds confined's SELinux module (see [SELinux](hardening.md#host)).
 - `ca-bundle/` writes the image's CA certificates (see [CA Certificates](architecture.md)).
 - `signing-keys/` holds the public keys that the build checks the kernel's, LLVM's, the reference policy's, and SELinux's releases against, and each release that the `source-builder` stage takes (see [Source Builder](architecture.md)).
-- `etc/` holds the image's `passwd`, `group`, `hosts`, and `selinux/config`.
+- `etc/` holds the image's `passwd`, `group`, `hosts`, `selinux/config`, and `solomail/pgp-public-key.gpg`, the optional PGP public key.
 
 ## VM Boot and Update Files
 - `confined.json` holds the init's steps and services (see [Init](architecture.md)).

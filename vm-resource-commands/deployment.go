@@ -1,6 +1,7 @@
 package resources
 
 import (
+	"commands"
 	"encoding/hex"
 	"strconv"
 	"strings"
@@ -22,17 +23,21 @@ const (
 	vmDesecTokenName = "solomail"
 )
 
-// environment holds what the commands that change the deployment take from settings.json, and the
-// address of deSEC's API, which a test replaces. Every call outside the program goes through
+// environment holds what the commands that change the deployment take from settings.json and the checkout, and the
+// address of deSEC's API, which a test replaces. publishesPGPKey tells whether the checkout holds commands.PGPPublicKeyFile. Every call outside the program goes through
 // machine, whose test hooks replace AWS, the terminal, and the VM's servers.
 type environment struct {
-	settings settings.Settings
-	desecAPI string
+	settings        settings.Settings
+	desecAPI        string
+	publishesPGPKey bool
 }
 
 func loadEnvironment() (environment, string) {
 	deploymentSettings, failure := loadSettingsAndAWS()
-	return environment{settings: deploymentSettings, desecAPI: "https://desec.io/api/v1"}, failure
+	return environment{settings: deploymentSettings, desecAPI: "https://desec.io/api/v1", publishesPGPKey: commands.PublishesPGPKey("", func(path string) bool {
+		_, found := machine.ReadFile(path)
+		return found
+	})}, failure
 }
 
 // withRunToken returns the failures of run and of the token's deletion, which happens even when

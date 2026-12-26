@@ -144,8 +144,11 @@ func (env environment) applySettings() string {
 	names := deploymentNames{
 		domain: s.Domain, address: address.PublicIP, dkimSelector: dkimSelector,
 		dkimPublicKey: dkimPublicKey, mtaSTSPolicy: policy, websiteAliasDomains: s.WebsiteAliasDomains, mailAliasDomains: s.MailAliasDomains,
+		publishesPGPKey: env.publishesPGPKey,
 	}
 	stored := names
+	// The records of a key that the checkout no longer holds are cleared.
+	stored.publishesPGPKey = true
 	stored.websiteAliasDomains = commands.SplitDomains(valueOrEmpty(existing, parameters.WebsiteAliasDomains))
 	stored.mailAliasDomains = commands.SplitDomains(valueOrEmpty(existing, parameters.MailAliasDomains))
 	tokenManagementToken, failure := prompt.ReadSecret("deSEC token-management token")

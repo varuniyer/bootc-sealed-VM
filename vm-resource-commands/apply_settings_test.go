@@ -55,3 +55,18 @@ func TestApplySettingsChecksAllVMKeysBeforeWritingAnyPolicy(t *testing.T) {
 		t.Errorf("apply-settings wrote %v or changed the policy, prompts, or DNS", writes)
 	}
 }
+
+func TestApplySettingsWritesAndClearsTheRecordsOfThePGPKey(t *testing.T) {
+	account := provisioned(t)
+	env := account.environment()
+	for _, publishes := range []bool{true, false} {
+		env.publishesPGPKey = publishes
+		if failure := env.applySettings(); failure != "" {
+			t.Fatal(failure)
+		}
+		address, caa := account.desec.Records["openpgpkey.example.org A"], account.desec.Records["openpgpkey.example.org CAA"]
+		if publishes && (!slices.Equal(address, []string{"192.0.2.7"}) || !slices.Equal(caa, account.desec.Records["mta-sts.example.org CAA"])) || !publishes && len(address)+len(caa) != 0 {
+			t.Errorf("publishing %v left openpgpkey.example.org with %v and %v", publishes, address, caa)
+		}
+	}
+}

@@ -328,6 +328,7 @@ func (env environment) provision() string {
 		rrsets := rrsetsOf(deploymentNames{
 			domain: s.Domain, address: address.PublicIP, dkimSelector: dkimSelector, dkimPublicKey: dkimPublicKey,
 			mtaSTSPolicy: policy, websiteAliasDomains: s.WebsiteAliasDomains, mailAliasDomains: s.MailAliasDomains,
+			publishesPGPKey: env.publishesPGPKey,
 		})
 		rrsets = append(rrsets, plannedRRset{name: tlsaNameOf(s.Domain), Type: "TLSA", records: []string{}})
 		zoneNames, _, failure := writeRRsets(runToken, rrsets)

@@ -93,7 +93,7 @@ func TestBootConfiguration(t *testing.T) {
 		t.Fatalf("logs %v", m.logs)
 	}
 	for path, want := range map[string]string{
-		"/run/caddy/environment":   "DOMAIN=example.org\nACME_EMAIL=me@example.org\nWEBSITE_ALIAS_DOMAINS=a.net  b.net\nMTA_STS_ALIAS_NAMES=mta-sts.c.net mta-sts.d.net\n",
+		"/run/caddy/environment":   "DOMAIN=example.org\nACME_EMAIL=me@example.org\nWEBSITE_ALIAS_DOMAINS=a.net  b.net\nMTA_STS_ALIAS_NAMES=mta-sts.c.net mta-sts.d.net\nOPENPGPKEY_NAME=\n",
 		"/runtime/david-arguments": "-user\nme\n",
 		"/runtime/solomail-arguments": "-hostname\nmail.example.org\n-recipients\nexample.org, c.net, d.net\n-user\nme\n-relay\nrelay.example.com:465\n-relay-user\nAKIAABCDEFGHIJKLMNOP\n" +
 			"-dkim-domain\nexample.org\n-dkim-selector\nsel1\n-mta-sts-mode\nenforce\n-mta-sts-max-age\n604800\n",
@@ -127,11 +127,24 @@ func TestBootConfigurationOfALaterBoot(t *testing.T) {
 	if !BootConfiguration("/store", "/runtime") {
 		t.Fatalf("logs %v", m.logs)
 	}
-	if !strings.HasSuffix(m.files["/run/caddy/environment"], "MTA_STS_ALIAS_NAMES=\n") || !strings.Contains(m.files["/runtime/solomail-arguments"], "-recipients\nexample.org\n") {
+	if !strings.HasSuffix(m.files["/run/caddy/environment"], "MTA_STS_ALIAS_NAMES=\nOPENPGPKEY_NAME=\n") || !strings.Contains(m.files["/runtime/solomail-arguments"], "-recipients\nexample.org\n") {
 		t.Errorf("files %v", m.files)
 	}
 	if owner, ok := m.secrets["/run/boot-configuration/tailscale-auth-key"]; !ok || owner != 0 || len(m.synced) != 0 || m.stdout != "" {
 		t.Errorf("secrets %v, synced %v, stdout %q", m.secrets, m.synced, m.stdout)
+	}
+}
+
+func TestBootConfigurationWithAPGPKey(t *testing.T) {
+	m := installFakeBoot(t)
+	m.parameters(bootParameters())
+	m.files["/etc/solomail/pgp-public-key.gpg"] = "key"
+	if !BootConfiguration("/store", "/runtime") {
+		t.Fatalf("logs %v", m.logs)
+	}
+	if !strings.HasSuffix(m.files["/run/caddy/environment"], "\nOPENPGPKEY_NAME=openpgpkey.example.org\n") ||
+		!strings.HasSuffix(m.files["/runtime/solomail-arguments"], "\n-pgp-public-key\n/etc/solomail/pgp-public-key.gpg\n") {
+		t.Errorf("files %v", m.files)
 	}
 }
 

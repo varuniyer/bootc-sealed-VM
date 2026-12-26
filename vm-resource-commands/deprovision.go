@@ -230,6 +230,8 @@ func (env environment) deprovision() string {
 			mailAliasDomains:    commands.SplitDomains(valueOrEmpty(vmValues, parameters.MailAliasDomains)),
 		}
 	}
+	// The checkout may have lost the public key since its records were written.
+	names.publishesPGPKey = true
 	deleted := []plannedRRset{{name: tlsaNameOf(names.domain), Type: "TLSA"}}
 	for _, rrset := range rrsetsOf(names) {
 		if rrset.Type != "MX" && (rrset.name != mailNameOf(names.domain) || rrset.Type != "A") {
